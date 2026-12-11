@@ -96,9 +96,16 @@
     var withDur = all.filter(function (m) { return m.dur > 0; });
     S.longest = withDur.slice().sort(function (a, b) { return b.dur - a.dur; })[0] || null;
     S.quickWin = withDur.filter(function (m) { return m.won && m.dur >= 240; }).sort(function (a, b) { return a.dur - b.dur; })[0] || null;
-    // rating on the ladder played most
-    var main = S.ladders[0] && S.ladders[0].name, meta = main && player.ladders[main] && player.ladders[main].meta;
-    S.rating = meta && meta.latestRating ? { ladder: main, now: meta.latestRating, peak: meta.peakRating } : null;
+    // what they play on: console ladders are the controller, PC ladders are the keyboard and mouse
+    var con = all.filter(function (m) { return /console/i.test(m.ladder); }).length, pcn = S.games - con;
+    S.device = con && pcn ? (Math.min(con, pcn) / S.games > 0.2 ? 'both' : con > pcn ? 'controller' : 'keyboard') : con ? 'controller' : 'keyboard';
+    // the highest rating the player holds right now, on any ladder
+    S.topRating = null;
+    Object.keys(player.ladders || {}).forEach(function (l) {
+      var mt = (player.ladders[l] || {}).meta || {};
+      if (mt.latestRating && (!S.topRating || mt.latestRating > S.topRating.now)) S.topRating = { ladder: l, now: mt.latestRating, peak: mt.peakRating };
+    });
+    S.pct = {};
     return S;
   }
 
@@ -109,6 +116,14 @@
   function pop(t, delay, dur) { return ease((t - delay) / (dur || 0.55)); }
   function hms(sec) { var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = Math.floor(sec % 60); return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') : m + ':' + String(s).padStart(2, '0'); }
   function nice(n) { return Math.round(n).toLocaleString('en-US'); }
+  function devicePhrase(S) { return S.device === 'controller' ? 'on the controller' : S.device === 'both' ? 'on controller and keyboard' : 'on keyboard and mouse'; }
+  // "top X%" from 101 cut-offs (the value at each percentile of tracked players), or null when it is not worth bragging about
+  function topFrom(cuts, v) {
+    if (!cuts || cuts.length < 101 || v == null) return null;
+    var below = 0; for (var i = 0; i <= 100; i++) if (cuts[i] <= v) below = i;
+    var top = Math.max(1, 100 - below); return top <= 50 ? top : null;
+  }
+  function topLine(top, what) { return top ? 'Top ' + top + '% of tracked players' + (what ? ' ' + what : '') : ''; }
   function niceDate(d) { if (!d) return ''; var p = d.split('-'); return MONTHS[Number(p[1]) - 1] + ' ' + Number(p[2]); }
   function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
   function fit(c, text, maxW, font, size, minSize) {
@@ -185,8 +200,9 @@
       txt(c, nice(n), W / 2, 960, { size: 360, font: HEAD, a: pop(t, 0.45, 0.4), color: '#fff', shadow: true, maxW: W - 100 });
       txt(c, 'games in ' + YEAR, W / 2, 1100, { size: 84, a: pop(t, 2.0), color: ac });
       var days = S.hours / 24;
-      txt(c, nice(S.hours) + ' hours at the keyboard or controller', W / 2, 1330, { size: 50, a: pop(t, 2.9), maxW: W - 120 });
+      txt(c, nice(S.hours) + ' hours ' + devicePhrase(S), W / 2, 1330, { size: 50, a: pop(t, 2.9), maxW: W - 120 });
       txt(c, days >= 1 ? 'That is ' + days.toFixed(1) + ' full days of Age of Empires' : 'Every minute counted', W / 2, 1410, { size: 44, a: pop(t, 3.3) * 0.85, weight: '600', maxW: W - 120 });
+      if (S.pct.games) txt(c, topLine(S.pct.games, 'for games played'), W / 2, 1530, { size: 46, a: pop(t, 3.8), color: ac, maxW: W - 120 });
       footer(c, 1);
     } });
     if (S.favFormat) sl.push({ dur: 6, theme: 'amber', draw: function (c, t, S, ac) {
@@ -213,6 +229,7 @@
       txt(c, nice(S.wins) + ' wins', W / 2 - 230, 1330, { size: 76, a: pop(t, 2.1), color: ac, maxW: 440 });
       txt(c, nice(S.losses) + ' losses', W / 2 + 230, 1330, { size: 76, a: pop(t, 2.4), color: '#ffb0b0', maxW: 440 });
       var lad = S.ladders.filter(function (l) { return l.g >= 20; }).sort(function (a, b) { return b.w / b.g - a.w / a.g; })[0];
+      if (S.pct.winRate) txt(c, topLine(S.pct.winRate, 'for win rate') + ' (100+ games)', W / 2, 1560, { size: 44, a: pop(t, 3.5), color: ac, maxW: W - 120 });
       if (lad && S.ladders.length > 1) txt(c, 'Strongest ladder: ' + lad.name + ' (' + Math.round(100 * lad.w / lad.g) + '%)', W / 2, 1480, { size: 46, a: pop(t, 3.1), maxW: W - 120, weight: '600' });
       footer(c, 1);
     } });
@@ -247,6 +264,7 @@
       txt(c, 'Longest win streak', W / 2, 470, { size: 68, a: pop(t, 0.1), maxW: W - 120 });
       txt(c, nice(Math.round(S.bestStreak.n * ease((t - 0.4) / 1.4))), W / 2, 880, { size: 440, font: HEAD, a: pop(t, 0.35, 0.4), color: '#fff', shadow: true });
       txt(c, 'wins in a row' + (S.bestStreak.end ? ', ending ' + niceDate(S.bestStreak.end) : ''), W / 2, 1010, { size: 54, a: pop(t, 1.9), color: ac, maxW: W - 120 });
+      if (S.pct.bestStreak) txt(c, topLine(S.pct.bestStreak, 'for win streaks'), W / 2, 1140, { size: 46, a: pop(t, 2.4), color: ac, maxW: W - 120 });
       txt(c, 'Longest losing streak: ' + S.worstStreak.n, W / 2, 1300, { size: 52, a: pop(t, 3), maxW: W - 120 });
       txt(c, S.worstStreak.n >= 6 ? 'We do not talk about it.' : 'It happens to everyone.', W / 2, 1375, { size: 42, a: pop(t, 3.5) * 0.8, weight: '600' });
       footer(c, 1);
@@ -295,20 +313,34 @@
       }
       footer(c, 1);
     } });
-    sl.push({ dur: 8, theme: 'green', last: true, draw: function (c, t, S, ac) {
-      txt(c, S.name + "'s " + YEAR + ' in games', W / 2, 190, { size: 62, a: pop(t, 0.1), maxW: W - 120, color: ac });
-      var items = [[nice(S.games), 'games'], [nice(S.hours) + 'h', 'played'], [Math.round(S.winRate * 100) + '%', 'win rate'], [S.favFormat ? S.favFormat.name : '', 'favorite format'], [S.civs[0] ? S.civs[0].name : '', 'top civ'], [S.maps[0] ? S.maps[0].name : '', 'top map'], [S.bestStreak.n + '', 'best win streak'], [S.rating ? nice(S.rating.now) : '', S.rating ? S.rating.ladder + ' rating' : '']];
-      items = items.filter(function (r) { return r[0]; });
-      items.forEach(function (r, i) {
-        var col = i % 2, row = Math.floor(i / 2), x = 70 + col * 480, y = 290 + row * 330, a = pop(t, 0.3 + i * 0.18);
-        c.save(); c.globalAlpha *= a; c.fillStyle = 'rgba(255,255,255,.12)'; rr(c, x, y, 450, 290, 34); c.fill(); c.restore();
-        txt(c, r[0], x + 225, y + 160, { size: 110, font: HEAD, a: a, maxW: 400, min: 40, color: '#fff' });
-        txt(c, r[1], x + 225, y + 235, { size: 36, a: a, color: ac, weight: '600', maxW: 400 });
-      });
-      txt(c, 'Get yours at aoe2autoscout.com', W / 2, 1760, { size: 48, a: pop(t, 2.4), weight: '700', maxW: W - 120 });
-      txt(c, 'Player Spotlight > ' + YEAR + ' Wrapped', W / 2, 1830, { size: 34, a: pop(t, 2.7) * 0.75, weight: '600' });
-    } });
+    sl.push({ dur: 8, theme: 'green', last: true, draw: function (c, t, S, ac) { drawRecap(c, t, S, ac); } });
     return sl;
+  }
+
+  // the recap: the year on one screen (the last slide, and what "Save recap image" saves)
+  function drawRecap(c, t, S, ac) {
+    txt(c, 'AOE2 AUTO SCOUT', W / 2, 110, { size: 30, a: pop(t, 0, 0.3), color: ac, spacing: 7 });
+    txt(c, S.name + "'s " + YEAR + ' Wrapped', W / 2, 205, { size: 74, a: pop(t, 0.1), maxW: W - 120, font: HEAD, color: '#fff' });
+    var tr = S.topRating;
+    var items = [
+      [nice(S.games), 'games', S.pct.games ? topLine(S.pct.games) : ''],
+      [nice(S.hours) + 'h', 'played ' + devicePhrase(S), S.pct.hours ? topLine(S.pct.hours) : ''],
+      [Math.round(S.winRate * 100) + '%', 'win rate', S.pct.winRate ? topLine(S.pct.winRate) : ''],
+      [S.favFormat ? S.favFormat.name : '', 'favorite format', S.favFormat ? Math.round(100 * S.favFormat.g / S.games) + '% of games' : ''],
+      [S.civs[0] ? S.civs[0].name : '', 'top civ', S.civs[0] ? S.civs[0].g + ' games, ' + Math.round(100 * S.civs[0].w / S.civs[0].g) + '% wins' : ''],
+      [S.maps[0] ? S.maps[0].name : '', 'top map', S.maps[0] ? S.maps[0].g + ' games, ' + Math.round(100 * S.maps[0].w / S.maps[0].g) + '% wins' : ''],
+      [S.bestStreak.n + '', 'best win streak', S.pct.bestStreak ? topLine(S.pct.bestStreak) : ''],
+      [tr ? nice(tr.now) : '', tr ? 'highest rating (' + tr.ladder + ')' : '', S.pct.rating ? topLine(S.pct.rating, 'on ' + tr.ladder) : (tr && tr.peak && tr.peak > tr.now ? 'peak ' + nice(tr.peak) : '')]
+    ].filter(function (r) { return r[0]; });
+    items.forEach(function (r, i) {
+      var col = i % 2, row = Math.floor(i / 2), x = 60 + col * 490, y = 290 + row * 345, a = pop(t, 0.3 + i * 0.16);
+      c.save(); c.globalAlpha *= a; c.fillStyle = 'rgba(255,255,255,.13)'; rr(c, x, y, 470, 320, 34); c.fill(); c.restore();
+      txt(c, r[0], x + 235, y + 150, { size: 118, font: HEAD, a: a, maxW: 420, min: 40, color: '#fff' });
+      txt(c, r[1], x + 235, y + 212, { size: 34, a: a, color: ac, weight: '700', maxW: 430 });
+      if (r[2]) txt(c, r[2], x + 235, y + 272, { size: 31, a: a, color: r[2].indexOf('Top') === 0 ? '#ffd76a' : 'rgba(255,255,255,.75)', weight: '700', maxW: 430 });
+    });
+    txt(c, 'Get yours at aoe2autoscout.com', W / 2, 1760, { size: 48, a: pop(t, 2.2), weight: '700', maxW: W - 120 });
+    txt(c, 'Player Spotlight > ' + YEAR + ' Wrapped', W / 2, 1830, { size: 34, a: pop(t, 2.5) * 0.75, weight: '600' });
   }
 
   // ------------------------------------------------------------------------------------------------ music: generated here, so there is nothing to license
@@ -391,8 +423,25 @@
     '.wr-ctl button:hover{border-color:#ffcb6b}.wr-ctl button.primary{background:#ffcb6b;color:#2a1805;border-color:#ffcb6b}' +
     '.wr-note{font-size:12px;color:#9a8f80;min-height:16px;text-align:center}';
 
-  function open(entry, player, isMe) {
-    var S = computeStats(player, entry);
+  // where the player stands among everyone tracked: the rating from the roster the page already loaded, the rest from data/wrapped-YEAR.json (built weekly)
+  function loadPct(S, ctx) {
+    ctx = ctx || {};
+    if (ctx.tracked && S.topRating) {
+      var rs = []; ctx.tracked.forEach(function (p) { var r = p.ratings && p.ratings[S.topRating.ladder]; if (r > 0) rs.push(r); });
+      if (rs.length >= 50) { var above = rs.filter(function (r) { return r > S.topRating.now; }).length, top = Math.max(1, Math.ceil(100 * (above + 1) / rs.length)); if (top <= 50) S.pct.rating = top; }
+    }
+    if (ctx.base) {
+      fetch(ctx.base + '/wrapped-' + YEAR + '.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+        if (!d || !d.metrics) return; var m = d.metrics;
+        S.pct.games = topFrom(m.games, S.games); S.pct.hours = topFrom(m.hours, S.hours);
+        if (S.games >= 100) S.pct.winRate = topFrom(m.winRate, S.winRate);
+        S.pct.bestStreak = topFrom(m.bestStreak, S.bestStreak.n);
+      }).catch(function () {});
+    }
+  }
+
+  function open(entry, player, isMe, ctx) {
+    var S = computeStats(player, entry); loadPct(S, ctx);
     var who = isMe ? 'You' : entry.name, whose = isMe ? 'Your' : entry.name + "'s";
     var modal = document.createElement('div'); modal.className = 'wr-modal';
     var st = document.createElement('style'); st.textContent = css; modal.appendChild(st);
@@ -457,9 +506,9 @@
     add('↺ Restart', function () { seek(0); play(); });
     var muteBtn = add('🔊 Sound', function () { muted = !muted; music.mute(muted); muteBtn.innerHTML = muted ? '🔇 Muted' : '🔊 Sound'; });
     var vidBtn = add('⬇ Save as video', function () { recording ? stopRecording() : startRecording(); });
-    add('🖼 Save image', function () {
-      var keep = T; var shown = Math.min(T, total - 0.001); frame(shown);
-      canvas.toBlob(function (b) { if (!b) return; var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fileBase() + '-slide.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); say('Image saved.'); count('image'); });
+    add('🖼 Save recap image', function () {
+      var cv = document.createElement('canvas'); cv.width = W; cv.height = H; var cc = cv.getContext('2d'); var acc = bg(cc, 'green', 2); drawRecap(cc, 10, S, acc);
+      cv.toBlob(function (b) { if (!b) return; var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fileBase() + '-recap.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); say('Recap image saved: the whole year on one screen.'); count('image'); });
     });
     add('🔗 Copy link', function () {
       var url = SITE + 'player.html?id=' + entry.profileId + '&wrapped=1';
@@ -499,20 +548,21 @@
   }
   function escapeHtmlSafe(s) { return String(s).replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); }
 
-  function attach(entry, player) {
+  function attach(entry, player, ctx) {
     var badges = document.getElementById('player-badges'); if (!badges || document.getElementById('wr-wrap')) return;
     var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     var isMe = false; try { var me = (JSON.parse(localStorage.getItem('autoscout-start-2') || 'null') || {}).me; isMe = !!(me && String(me.id) === String(entry.profileId)); } catch (e) {}
     var wrap = document.createElement('div'); wrap.id = 'wr-wrap'; wrap.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:5px;margin-top:12px';
-    wrap.innerHTML = '<button type="button" class="wr-btn">✨ ' + YEAR + ' Wrapped</button><span class="share-hint">A story-style slideshow of the year, with music. Save it as a video.</span>';
+    wrap.innerHTML = '<button type="button" class="wr-btn">✨ ' + YEAR + ' Wrapped</button><span class="share-hint">A story-style slideshow of the year, with music. Save it as a video, or a one-screen recap image.</span>';
     var share = document.querySelector('.share-wrap'), anchor = share || badges;
     anchor.insertAdjacentElement('afterend', wrap);
-    wrap.querySelector('button').addEventListener('click', function () { open(entry, player, isMe); });
-    try { if (new URLSearchParams(location.search).get('wrapped') === '1') open(entry, player, false); } catch (e) {}
+    wrap.querySelector('button').addEventListener('click', function () { open(entry, player, isMe, ctx); });
+    try { if (new URLSearchParams(location.search).get('wrapped') === '1') open(entry, player, false, ctx); } catch (e) {}
   }
   // one slide drawn at one moment (for checking the look, and for thumbnails): returns a canvas
-  function preview(entry, player, i, t) {
-    var S = computeStats(player, entry), slides = buildSlides(S, entry.name, entry.name + "'s"), s = slides[i];
+  function preview(entry, player, i, t, pct) {
+    var S = computeStats(player, entry); if (pct) Object.keys(pct).forEach(function (k) { S.pct[k] = pct[k]; });
+    var slides = buildSlides(S, entry.name, entry.name + "'s"), s = slides[i];
     var cv = document.createElement('canvas'); cv.width = W; cv.height = H; var c = cv.getContext('2d');
     var ac = bg(c, s.theme, 3); s.draw(c, t == null ? s.dur - 0.1 : t, S, ac); return { canvas: cv, count: slides.length };
   }
