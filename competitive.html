@@ -1383,15 +1383,20 @@ document.getElementById('standings-table').innerHTML = `
   </tbody>
 `;
 
-// ---- Player win rates (every finished game counts once; built from SET_RESULTS) ----
+// ---- Player win rates (every finished game counts once; built from SET_RESULTS plus the final) ----
+// The final's games count here (they're real games), but not in the standings, which only score the round-robin series.
 (function () {
   const rec = new Map();
-  SET_RESULTS.filter(r => !nullified(r)).forEach(r => {
+  const rosterName = new Map(TEAMS.flatMap(t => t.players.map(p => [p.profileId, p.name])));
+  const WR_GAMES =SET_RESULTS.filter(r => !nullified(r))
+    .concat(FINALS.games.map(g => ({ teams: FINALS.teams, fmt: '4v4', winner: g.winner, winners: g.winners, losers: g.losers })));
+  WR_GAMES.forEach(r => {
     const loserTeam = r.teams.find(id => id !== r.winner);
     [[r.winners, true, r.winner], [r.losers, false, loserTeam]].forEach(([list, won, team]) => {
       list.forEach(p => {
-        let x = rec.get(p.name);
-        if (!x) { x = { name: p.name, id: p.id, team, w: 0, l: 0, fm: {} }; rec.set(p.name, x); }
+        // Keyed by profile id (the same player can be spelled two ways across entries) and shown under the roster spelling.
+        let x = rec.get(p.id);
+        if (!x) { x = { name: rosterName.get(p.id) || p.name, id: p.id, team, w: 0, l: 0, fm: {} }; rec.set(p.id, x); }
         if (won) x.w++; else x.l++;
         const f = x.fm[r.fmt] || (x.fm[r.fmt] = [0, 0]);
         f[won ? 0 : 1]++;
@@ -1418,7 +1423,7 @@ document.getElementById('standings-table').innerHTML = `
       draw();
     }));
   }
-  document.getElementById('winrates-hint').textContent = rows.length + ' players · ' + SET_RESULTS.filter(r => !nullified(r)).length + ' games';
+  document.getElementById('winrates-hint').textContent = rows.length + ' players · ' + WR_GAMES.length + ' games';
   draw();
 })();
 
