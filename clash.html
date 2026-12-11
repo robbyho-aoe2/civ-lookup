@@ -271,7 +271,31 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
 // Factions as drawn. Mew joins the Old World as a replacement for a player who is not decided yet.
 const NEW_WORLD = ['Sammy Diamonds', 'Desyres', 'Not a theist', 'I love villagers', 'Chuz', 'Aziz merguez', 'Prince of persia', 'Gdn_steiner'];
 const OLD_WORLD = ['Ryanp1001', 'Anglo K', 'Shot_A_Burger', 'Spacy Babushka', 'Agent_kNoUKilLs', 'CaboOsEo304', 'Shahwajeh5', 'Stell4rBurst'];
-const SUBS = { 'Mew': { faction: 'old', note: 'Replaces one of the Old World players (not decided yet)' } };
+const SUBS = { 'Mew': { faction: 'old', replaces: 'Anglo K', note: 'Replaces Anglo K until further notice' } };
+const REPLACED = Object.fromEntries(Object.entries(SUBS).map(([n, v]) => [v.replaces, n]));   // 'Anglo K' -> 'Mew'
+const OW_ACTIVE = OLD_WORLD.map(n => REPLACED[n] || n);                                          // who actually plays in Anglo K's slot
+
+// Who is who. Names come from the match posts and replay files. A trailing ? means a guess, ? alone means unknown:
+// players, please tell us if anything here is wrong.
+const WHO = {
+  'Sammy Diamonds':   { discord: 'Sammy Diamonds',          aoe2: 'SammyDiamonds' },
+  'Desyres':          { discord: 'Cryyo (drafts say Bevo)', aoe2: 'Desyres' },
+  'Not a theist':     { discord: 'Not A Theist',            aoe2: '?' },
+  'I love villagers': { discord: 'Ro?',                     aoe2: 'I love villagers?' },
+  'Chuz':             { discord: 'Chuz',                    aoe2: '?' },
+  'Aziz merguez':     { discord: 'Yung (YoungFragger)',     aoe2: 'AZIZ MERGUEZ' },
+  'Prince of persia': { discord: 'Robin Hood',              aoe2: 'Prince_Of_Persia' },
+  'Gdn_steiner':      { discord: 'Steiner [7Ps]',           aoe2: 'GdN_Steiner' },
+  'Ryanp1001':        { discord: 'Ryanp1001',               aoe2: 'ryanp1001' },
+  'Anglo K':          { discord: '?',                       aoe2: '?' },
+  'Shot_A_Burger':    { discord: 'Shot-A-Burger',           aoe2: '?' },
+  'Spacy Babushka':   { discord: 'SpacyBabushka',           aoe2: '?' },
+  'Agent_kNoUKilLs':  { discord: '?',                       aoe2: 'Agent_kNoUKilLs' },
+  'CaboOsEo304':      { discord: 'CaBoOsE0304',             aoe2: '?' },
+  'Shahwajeh5':       { discord: 'Shaggy?',                 aoe2: 'Shahwajeh5' },
+  'Stell4rBurst':     { discord: '?',                       aoe2: '?' },
+  'Mew':              { discord: '?',                       aoe2: '?' },
+};
 
 // Stage 1 results (best of 3), one row per match: [New World player, Old World player, NW games won, OW games won]
 const STAGE1 = [
@@ -353,12 +377,17 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
 // ============================ Rosters ============================
 (function () {
   const subs = Object.entries(SUBS);
+  const person = (n, tag, struck, note) => {
+    const w = WHO[n] || { discord: '?', aoe2: '?' };
+    return `<li><span${struck ? ' style="text-decoration:line-through;opacity:.6"' : ''}>${esc(n)}</span>${tag}<div class="sub" style="margin:2px 0 0">Discord: ${esc(w.discord)} &middot; AoE2: ${esc(w.aoe2)}${note ? ' &middot; ' + esc(note) : ''}</div></li>`;
+  };
   const col = (cls, title, sub, list, subFaction) => `<div class="team-card ${cls}"><h3>${title}</h3><div class="sub">${sub}</div><ul>${
-    list.map(n => `<li>${esc(n)}</li>`).join('')}${
-    subs.filter(([, v]) => v.faction === subFaction).map(([n, v]) => `<li>${esc(n)}<span class="tag">Replacement</span><div class="sub" style="margin:2px 0 0">${esc(v.note)}</div></li>`).join('')}</ul></div>`;
+    list.map(n => person(n, REPLACED[n] ? `<span class="tag">Replaced by ${esc(REPLACED[n])}</span>` : '', REPLACED[n])).join('')}${
+    subs.filter(([, v]) => v.faction === subFaction).map(([n, v]) => person(n, '<span class="tag">Replacement</span>', false, v.note)).join('')}</ul></div>`;
   document.getElementById('rosters').innerHTML =
     col('nwc', 'Team Mesoamerica', 'The New World · American civs', NEW_WORLD, 'new') +
-    col('owc', 'Team Europe', 'The Old World · European civs', OLD_WORLD, 'old');
+    col('owc', 'Team Europe', 'The Old World · European civs', OLD_WORLD, 'old') +
+    '<p class="note" style="grid-column:1/-1;margin:0">Names are our best reading of the match posts and replay files. A <b>?</b> after a name is a guess and a lone <b>?</b> means we do not know yet. If anything is wrong, tell us and we will fix it.</p>';
 })();
 
 // ============================ Stage 1 ============================
@@ -366,7 +395,7 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
   const BO = 3;
   const stats = {};
   const ensure = n => stats[n] || (stats[n] = { name: n, w: 0, l: 0, gw: 0, gl: 0, played: 0 });
-  NEW_WORLD.concat(OLD_WORLD).forEach(ensure);
+  NEW_WORLD.concat(OW_ACTIVE).forEach(ensure);
   STAGE1.forEach(([nw, ow, a, b]) => {
     const A = ensure(nw), B = ensure(ow);
     A.gw += a; A.gl += b; B.gw += b; B.gl += a;
@@ -379,16 +408,14 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
       rows.map((r, i) => `<tr class="${i === 3 ? 'cut' : ''}"><td class="rank">${i + 1}</td><td>${esc(r.name)}${SUBS[r.name] ? '*' : ''}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td><td class="num">${r.played}/8</td></tr>`).join('')
       }</tbody></table></div></div>`;
   };
-  // A replacement gets a row in his faction's table once he has played.
-  const withSubs = (list, faction) => list.concat(Object.keys(SUBS).filter(k => SUBS[k].faction === faction && stats[k] && stats[k].played > 0));
-  document.getElementById('s1-tables').innerHTML = table(NEW_WORLD, 'nwc', 'Team Mesoamerica') + table(withSubs(OLD_WORLD, 'old'), 'owc', 'Team Europe');
+  document.getElementById('s1-tables').innerHTML = table(NEW_WORLD, 'nwc', 'Team Mesoamerica') + table(OW_ACTIVE, 'owc', 'Team Europe');
   const note = document.createElement('p');
   note.className = 'note';
   note.innerHTML = 'The dashed line is the cut: above it goes to the <b>Gold League</b>, below it to the <b>Silver League</b>. The handbook does not say how ties on wins are broken, so the order inside a tie (game difference, then name) is only a placeholder until that is decided.';
   document.getElementById('s1-tables').after(note);
 
   // grid
-  const cols = OLD_WORLD.concat(Object.keys(SUBS).filter(k => SUBS[k].faction === 'old'));
+  const cols = OW_ACTIVE;
   const find = (nw, ow) => STAGE1.find(m => m[0] === nw && m[1] === ow);
   document.getElementById('s1-grid').innerHTML =
     `<thead><tr><th>New World \\ Old World</th>${cols.map(c => `<th>${esc(c)}${SUBS[c] ? '*' : ''}</th>`).join('')}</tr></thead><tbody>` +
@@ -398,8 +425,7 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
       const cls = decided(m, BO) ? (m[2] > m[3] ? 'w' : 'l') : 'p';
       return `<td class="${cls}">${m[2]}&ndash;${m[3]}</td>`;
     }).join('')}</tr>`).join('') + '</tbody>';
-  const mew = Object.entries(SUBS).filter(([, v]) => v.faction === 'old').map(([n]) => n);
-  document.getElementById('mew-note').innerHTML = mew.length ? `* ${esc(mew.join(', '))} will replace one Old World player; that player's column drops off once it is decided.` : '';
+  document.getElementById('mew-note').innerHTML = Object.entries(SUBS).map(([n, v]) => `* ${esc(n)} plays in place of ${esc(v.replaces)} until further notice.`).join(' ');
 })();
 
 // ============================ Stage 2 ============================
