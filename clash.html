@@ -67,6 +67,8 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
 .grid td.e{color:var(--text3);}
 .team-card tr.locked td{background:rgba(74,222,128,.12);}
 .team-card tr.locked td:first-child{box-shadow:inset 3px 0 0 var(--green);}
+.team-card a,.grid a{color:inherit;text-decoration:none;}
+.team-card a:hover,.grid a:hover{color:var(--accent);text-decoration:underline;}
 .lock-tag{font-size:10px;font-weight:700;color:var(--green);margin-left:8px;}
 .lock-key{color:var(--green);font-weight:700;}
 .note{font-size:12px;color:var(--text2);line-height:1.6;margin:10px 0 0;}
@@ -292,27 +294,29 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
 const NEW_WORLD = ['Sammy Diamonds', 'Desyres', 'Not a theist', 'I love villagers', 'Chuz', 'Aziz merguez', 'Prince of persia', 'Gdn_steiner'];
 const OLD_WORLD = ['Ryanp1001', 'Mew', 'Shot_A_Burger', 'Spacy Babushka', 'Agent_kNoUKilLs', 'CaboOsEo304', 'Shahwajeh5', 'Stell4rBurst'];
 const SUBS = {};   // replacements, if ever needed: { 'Name': { faction: 'old', replaces: 'Old name', note: '...' } }
+const nameLink = n => WHO[n] && WHO[n].id ? `<a href="player.html?id=${WHO[n].id}">${esc(n)}</a>` : esc(n);   // links to Player Spotlight
 const REPLACED = Object.fromEntries(Object.entries(SUBS).map(([n, v]) => [v.replaces, n]));   // 'Anglo K' -> 'Mew'
 const OW_ACTIVE = OLD_WORLD.map(n => REPLACED[n] || n);                                          // who actually plays in Anglo K's slot
 
-// Who is who. Names come from the match posts and replay files. A trailing ? means a guess, ? alone means unknown:
+// Who is who. Discord names come from the match posts; AoE2 names and profile ids come from AoE2Companion, cross-checked against
+// the matches these players really played against each other. A trailing ? means a guess, ? alone means unknown:
 // players, please tell us if anything here is wrong.
 const WHO = {
-  'Sammy Diamonds':   { discord: 'Sammy Diamonds',          aoe2: 'SammyDiamonds' },
-  'Desyres':          { discord: 'Cryyo (drafts say Bevo)', aoe2: 'Desyres' },
-  'Not a theist':     { discord: 'Not a theist',            aoe2: 'Not a theist' },
-  'I love villagers': { discord: 'Ro?',                     aoe2: 'I love villagers?' },
-  'Chuz':             { discord: 'Chuz',                    aoe2: '?' },
-  'Aziz merguez':     { discord: 'Yung (YoungFragger)',     aoe2: 'AZIZ MERGUEZ' },
-  'Prince of persia': { discord: 'Robin Hood',              aoe2: 'Prince_Of_Persia' },
-  'Gdn_steiner':      { discord: 'Steiner [7Ps]',           aoe2: 'GdN_Steiner' },
-  'Ryanp1001':        { discord: 'Ryanp1001',               aoe2: 'ryanp1001' },
-  'Shot_A_Burger':    { discord: 'Shot-A-Burger',           aoe2: '?' },
-  'Spacy Babushka':   { discord: 'SpacyBabushka',           aoe2: '?' },
-  'Agent_kNoUKilLs':  { discord: '?',                       aoe2: 'Agent_kNoUKilLs' },
-  'CaboOsEo304':      { discord: 'CaBoOsE0304',             aoe2: '?' },
-  'Shahwajeh5':       { discord: 'Shaggy?',                 aoe2: 'Shahwajeh5' },
-  'Stell4rBurst':     { discord: '?',                       aoe2: '?' },
+  'Sammy Diamonds':   { discord: 'Sammy Diamonds',          aoe2: 'SammyDiamonds', id: 22753596 },
+  'Desyres':          { discord: 'Cryyo (drafts say Bevo)', aoe2: 'Desyres', id: 506341 },
+  'Not a theist':     { discord: 'Not a theist',            aoe2: 'Not a theist', id: 14602117 },
+  'I love villagers': { discord: 'Ro?',                     aoe2: 'I love villagers', id: 16283013 },
+  'Chuz':             { discord: 'Chuz',                    aoe2: 'Chuz', id: 4539440 },
+  'Aziz merguez':     { discord: 'Yung (YoungFragger)',     aoe2: 'Aziz Merguez', id: 25475659 },
+  'Prince of persia': { discord: 'Robin Hood',              aoe2: 'Prince_of_Persia', id: 15301374 },
+  'Gdn_steiner':      { discord: 'Steiner [7Ps]',           aoe2: 'GdN_Steiner', id: 2213440 },
+  'Ryanp1001':        { discord: 'Ryanp1001',               aoe2: 'ryanp1001', id: 13885770 },
+  'Shot_A_Burger':    { discord: 'Shot-A-Burger',           aoe2: 'Shot-A-Burger', id: 17170892 },
+  'Spacy Babushka':   { discord: 'SpacyBabushka',           aoe2: 'SpacyBabushka', id: 22902277 },
+  'Agent_kNoUKilLs':  { discord: '?',                       aoe2: 'AgenT_kNoUKilLs', id: 6647764 },
+  'CaboOsEo304':      { discord: 'CaBoOsE0304',             aoe2: 'CaBoOsE0304', id: 11632800 },
+  'Shahwajeh5':       { discord: 'Shaggy?',                 aoe2: 'shahwajeh5', id: 26107227 },
+  'Stell4rBurst':     { discord: '?',                       aoe2: 'Stell4rBurst', id: 17181621 },
   'Mew':              { discord: 'Mew',                       aoe2: '?' },
 };
 
@@ -398,7 +402,7 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
   const subs = Object.entries(SUBS);
   const person = (n, tag, struck, note) => {
     const w = WHO[n] || { discord: '?', aoe2: '?' };
-    return `<li><span${struck ? ' style="text-decoration:line-through;opacity:.6"' : ''}>${esc(n)}</span>${tag}<div class="sub" style="margin:2px 0 0">Discord: ${esc(w.discord)} &middot; AoE2: ${esc(w.aoe2)}${note ? ' &middot; ' + esc(note) : ''}</div></li>`;
+    return `<li><span${struck ? ' style="text-decoration:line-through;opacity:.6"' : ''}>${nameLink(n)}</span>${tag}<div class="sub" style="margin:2px 0 0">Discord: ${esc(w.discord)} &middot; AoE2: ${esc(w.aoe2)}${note ? ' &middot; ' + esc(note) : ''}</div></li>`;
   };
   const col = (cls, title, sub, list, subFaction) => `<div class="team-card ${cls}"><h3>${title}</h3><div class="sub">${sub}</div><ul>${
     list.map(n => person(n, REPLACED[n] ? `<span class="tag">Replaced by ${esc(REPLACED[n])}</span>` : '', REPLACED[n])).join('')}${
@@ -438,7 +442,7 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
     const rows = list.map(n => stats[n]).sort((x, y) => y.w - x.w || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
     return `<div class="team-card ${cls}"><h3>${label}</h3><div class="overflow-x"><table>
       <thead><tr><th class="rank">#</th><th>Player</th><th class="num">Matches</th><th class="num">Games</th><th class="num">Played</th></tr></thead><tbody>${
-      rows.map((r, i) => `<tr class="${(i === 3 ? 'cut ' : '') + (safe.has(r.name) ? 'locked' : '')}"><td class="rank">${i + 1}</td><td>${esc(r.name)}${SUBS[r.name] ? '*' : ''}${safe.has(r.name) ? '<span class="lock-tag">Gold locked</span>' : ''}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td><td class="num">${r.played}/8</td></tr>`).join('')
+      rows.map((r, i) => `<tr class="${(i === 3 ? 'cut ' : '') + (safe.has(r.name) ? 'locked' : '')}"><td class="rank">${i + 1}</td><td>${nameLink(r.name)}${SUBS[r.name] ? '*' : ''}${safe.has(r.name) ? '<span class="lock-tag">Gold locked</span>' : ''}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td><td class="num">${r.played}/8</td></tr>`).join('')
       }</tbody></table></div></div>`;
   };
   document.getElementById('s1-tables').innerHTML = table(NEW_WORLD, 'nwc', 'Team Mesoamerica') + table(OW_ACTIVE, 'owc', 'Team Europe');
@@ -455,8 +459,8 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
   const cols = OW_ACTIVE;
   const find = (nw, ow) => STAGE1.find(m => m[0] === nw && m[1] === ow);
   document.getElementById('s1-grid').innerHTML =
-    `<thead><tr><th>New World \\ Old World</th>${cols.map(c => `<th>${esc(c)}${SUBS[c] ? '*' : ''}</th>`).join('')}</tr></thead><tbody>` +
-    NEW_WORLD.map(nw => `<tr><td>${esc(nw)}</td>${cols.map(ow => {
+    `<thead><tr><th>New World \\ Old World</th>${cols.map(c => `<th>${nameLink(c)}${SUBS[c] ? '*' : ''}</th>`).join('')}</tr></thead><tbody>` +
+    NEW_WORLD.map(nw => `<tr><td>${nameLink(nw)}</td>${cols.map(ow => {
       const m = find(nw, ow);
       if (!m) return '<td class="e">&middot;</td>';
       const cls = decided(m, BO) ? (m[2] > m[3] ? 'w' : 'l') : 'p';
@@ -478,7 +482,7 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
     });
     const rows = Object.values(s).sort((x, y) => y.w - x.w || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
     return `<div class="team-card"><h3>${name}</h3><div class="overflow-x"><table><thead><tr><th class="rank">#</th><th>Player</th><th class="num">Matches</th><th class="num">Games</th></tr></thead><tbody>${
-      rows.map((r, i) => `<tr class="${i === 1 ? 'cut' : ''}"><td class="rank">${i + 1}</td><td>${esc(r.name)}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td></tr>`).join('')}</tbody></table></div></div>`;
+      rows.map((r, i) => `<tr class="${i === 1 ? 'cut' : ''}"><td class="rank">${i + 1}</td><td>${nameLink(r.name)}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
   const block = (label, lg) => `<h3>${label}</h3><div class="two">${group(label + ' · Group A', lg.A)}${group(label + ' · Group B', lg.B)}</div>`;
   document.getElementById('s2').innerHTML = block('Gold League', STAGE2.gold) + block('Silver League', STAGE2.silver) +
@@ -489,7 +493,7 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
 (function () {
   const row = (m, bo, label) => {
     const w = winnerOf(m, bo);
-    return `<div class="match"><span>${label ? `<span style="color:var(--text3);font-size:11px;margin-right:8px">${label}</span>` : ''}<span class="${w === m[0] ? 'win' : 'lose'}">${esc(m[0])}</span></span><span class="sc">${m[2]}&ndash;${m[3]}</span><span class="${w === m[1] ? 'win' : 'lose'}">${esc(m[1])}</span></div>`;
+    return `<div class="match"><span>${label ? `<span style="color:var(--text3);font-size:11px;margin-right:8px">${label}</span>` : ''}<span class="${w === m[0] ? 'win' : 'lose'}">${nameLink(m[0])}</span></span><span class="sc">${m[2]}&ndash;${m[3]}</span><span class="${w === m[1] ? 'win' : 'lose'}">${nameLink(m[1])}</span></div>`;
   };
   let html = '<h3>Semifinals (Bo5)</h3>' + (SEMIS.length ? SEMIS.map((m, i) => row(m, 5, 'SF' + (i + 1))).join('') : '<div class="empty">Set once the leagues finish.</div>');
   html += '<h3>Grand Final (Bo7)</h3>' + (FINAL ? row(FINAL, 7) : '<div class="empty">Set once the semifinals finish.</div>');
