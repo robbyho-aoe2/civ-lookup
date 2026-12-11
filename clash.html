@@ -65,6 +65,8 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
 .grid td.l{color:var(--red);font-weight:700;}
 .grid td.p{color:var(--yellow);font-weight:700;}
 .grid td.e{color:var(--text3);}
+.grid td a{color:inherit;text-decoration:underline dotted;text-underline-offset:3px;}
+.grid td a:hover{text-decoration:underline;}
 .note{font-size:12px;color:var(--text2);line-height:1.6;margin:10px 0 0;}
 .note b{color:var(--text);}
 .empty{font-size:12.5px;color:var(--text3);padding:6px 0;font-style:italic;}
@@ -296,36 +298,36 @@ const WHO = {
   'Mew':              { discord: 'Mew',                       aoe2: '?' },
 };
 
-// Stage 1 results (best of 3), one row per match: [New World player, Old World player, NW games won, OW games won]
+// Stage 1 results (best of 3), one row per match: [New World player, Old World player, NW games won, OW games won, optional aoe2cm map draft id]
 const STAGE1 = [
   ['Prince of persia', 'Agent_kNoUKilLs', 1, 2],
   ['Sammy Diamonds', 'CaboOsEo304', 2, 0],
   ['Chuz', 'Ryanp1001', 1, 2],
   ['Aziz merguez', 'Shahwajeh5', 1, 2],
-  ['Sammy Diamonds', 'Spacy Babushka', 2, 0],
-  ['Chuz', 'CaboOsEo304', 2, 1],
-  ['Gdn_steiner', 'Ryanp1001', 2, 0],
-  ['Prince of persia', 'CaboOsEo304', 0, 2],
-  ['Aziz merguez', 'Agent_kNoUKilLs', 1, 2],
-  ['Gdn_steiner', 'CaboOsEo304', 2, 0],
-  ['Prince of persia', 'Spacy Babushka', 0, 2],
-  ['Gdn_steiner', 'Spacy Babushka', 2, 0],
-  ['Aziz merguez', 'CaboOsEo304', 2, 1],
-  ['Prince of persia', 'Shahwajeh5', 2, 0],
-  ['Prince of persia', 'Shot_A_Burger', 1, 2],
+  ['Sammy Diamonds', 'Spacy Babushka', 2, 0, 'iIybU'],
+  ['Chuz', 'CaboOsEo304', 2, 1, 'rvlIh'],
+  ['Gdn_steiner', 'Ryanp1001', 2, 0, 'SCMwn'],
+  ['Prince of persia', 'CaboOsEo304', 0, 2, 'ijaZv'],
+  ['Aziz merguez', 'Agent_kNoUKilLs', 1, 2, '_IZQXa'],
+  ['Gdn_steiner', 'CaboOsEo304', 2, 0, 'NnpaN'],
+  ['Prince of persia', 'Spacy Babushka', 0, 2, 'OCDEh'],
+  ['Gdn_steiner', 'Spacy Babushka', 2, 0, 'iRNVT'],
+  ['Aziz merguez', 'CaboOsEo304', 2, 1, '_xYXNL'],
+  ['Prince of persia', 'Shahwajeh5', 2, 0, 'mPsGx'],
+  ['Prince of persia', 'Shot_A_Burger', 1, 2, 'xzJqm'],
   ['Sammy Diamonds', 'Shahwajeh5', 2, 0],
   ['Sammy Diamonds', 'Ryanp1001', 2, 1],
-  ['Chuz', 'Shot_A_Burger', 2, 0],
-  ['Sammy Diamonds', 'Shot_A_Burger', 2, 0],
-  ['Aziz merguez', 'Shot_A_Burger', 0, 2],
+  ['Chuz', 'Shot_A_Burger', 2, 0, 'DzopA'],
+  ['Sammy Diamonds', 'Shot_A_Burger', 2, 0, 'itNxm'],
+  ['Aziz merguez', 'Shot_A_Burger', 0, 2, 'gwBSu'],
   ['Sammy Diamonds', 'Agent_kNoUKilLs', 2, 0],
-  ['Prince of persia', 'Ryanp1001', 0, 2],   // posted as Robin Hood 0-2 Ryan
-  ['Aziz merguez', 'Ryanp1001', 0, 2],       // posted as Ryan 2-0 Yung
+  ['Prince of persia', 'Ryanp1001', 0, 2, 'OVihn'],   // posted as Robin Hood 0-2 Ryan
+  ['Aziz merguez', 'Ryanp1001', 0, 2, 'WhHdj'],       // posted as Ryan 2-0 Yung
   ['Not a theist', 'Mew', 2, 1],
   // Bevo (posts as Cryyo on Discord) is Desyres: the replay files list the player as Desyres.
-  ['Desyres', 'CaboOsEo304', 2, 0],
-  ['Desyres', 'Ryanp1001', 1, 2],            // posted as Bo5 but scored 1-2 (a Bo3 result); four replay files exist
-  ['Desyres', 'Stell4rBurst', 2, 0],
+  ['Desyres', 'CaboOsEo304', 2, 0, 'wNyMk'],
+  ['Desyres', 'Ryanp1001', 1, 2, 'kiahz'],            // posted as Bo5 but scored 1-2 (a Bo3 result); four replay files exist
+  ['Desyres', 'Stell4rBurst', 2, 0, 'cyTea'],
   // Ro is I love villagers by elimination (not confirmed by a replay).
   ['I love villagers', 'Shahwajeh5', 2, 1],
 ];
@@ -422,9 +424,10 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
       const m = find(nw, ow);
       if (!m) return '<td class="e">&middot;</td>';
       const cls = decided(m, BO) ? (m[2] > m[3] ? 'w' : 'l') : 'p';
-      return `<td class="${cls}">${m[2]}&ndash;${m[3]}</td>`;
+      const score = `${m[2]}&ndash;${m[3]}`;
+      return `<td class="${cls}">${m[4] ? `<a href="https://aoe2cm.net/draft/${m[4]}" target="_blank" rel="noopener" title="Open this match's map draft">${score}</a>` : score}</td>`;
     }).join('')}</tr>`).join('') + '</tbody>';
-  document.getElementById('mew-note').innerHTML = Object.entries(SUBS).map(([n, v]) => `* ${esc(n)} plays in place of ${esc(v.replaces)} until further notice.`).join(' ');
+  document.getElementById('mew-note').innerHTML = Object.entries(SUBS).map(([n, v]) => `* ${esc(n)} plays in place of ${esc(v.replaces)} until further notice. `).join('') + 'Click an underlined score to open that match&rsquo;s map draft on aoe2cm.net. Matches without a link have no draft posted yet.';
 })();
 
 // ============================ Stage 2 ============================
