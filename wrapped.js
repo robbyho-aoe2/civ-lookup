@@ -96,9 +96,8 @@
     var withDur = all.filter(function (m) { return m.dur > 0; });
     S.longest = withDur.slice().sort(function (a, b) { return b.dur - a.dur; })[0] || null;
     S.quickWin = withDur.filter(function (m) { return m.won && m.dur >= 240; }).sort(function (a, b) { return a.dur - b.dur; })[0] || null;
-    // what they play on: console ladders are the controller, PC ladders are the keyboard and mouse
-    var con = all.filter(function (m) { return /console/i.test(m.ladder); }).length, pcn = S.games - con;
-    S.device = con && pcn ? (Math.min(con, pcn) / S.games > 0.2 ? 'both' : con > pcn ? 'controller' : 'keyboard') : con ? 'controller' : 'keyboard';
+    // what they play on: console players (tracked as console) are on the controller, everyone else is on keyboard and mouse
+    S.device = ((entry && entry.group) || player.group) === 'console' ? 'controller' : 'keyboard';
     // the highest rating the player holds right now, on any ladder
     S.topRating = null;
     Object.keys(player.ladders || {}).forEach(function (l) {
@@ -116,7 +115,7 @@
   function pop(t, delay, dur) { return ease((t - delay) / (dur || 0.55)); }
   function hms(sec) { var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = Math.floor(sec % 60); return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') : m + ':' + String(s).padStart(2, '0'); }
   function nice(n) { return Math.round(n).toLocaleString('en-US'); }
-  function devicePhrase(S) { return S.device === 'controller' ? 'on the controller' : S.device === 'both' ? 'on controller and keyboard' : 'on keyboard and mouse'; }
+  function devicePhrase(S) { return S.device === 'controller' ? 'on the controller' : 'on keyboard and mouse'; }
   // "top X%" from 101 cut-offs (the value at each percentile of tracked players), or null when it is not worth bragging about
   function topFrom(cuts, v) {
     if (!cuts || cuts.length < 101 || v == null) return null;
