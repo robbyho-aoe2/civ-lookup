@@ -4,7 +4,7 @@
 // origin (live match data, player data, API calls) is never touched, so numbers are never stale.
 const CACHE = 'autoscout-v7';
 const SHELL = [
-  './', 'index.html', 'console-live.html', 'player.html', 'insights.html', 'leaderboard.html', 'competitive.html', 'civ-insights.html', 'ccl.html', 'podcast.html',
+  './', 'index.html', 'console-live.html', 'player.html', 'insights.html', 'leaderboard.html', 'competitive.html', 'clash.html', 'civ-insights.html', 'ccl.html', 'podcast.html',
   'build-order.html', 'investigations.html', 'tournament-player.html', 'launch.html', 'manifest.webmanifest', 'pwa.js', 'scout.js', 'continent-map.js', 'tierlist.js', 'imposters.js',
   'app-icons/icon-192.png', 'app-icons/icon-512.png', 'app-icons/favicon.svg',
 ];
