@@ -306,6 +306,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
       <span class="pill prize">Prize Pool: currently $450 (message Old Peenuts on Discord to donate)</span>
       <span class="pill format">Round Robin · 1v1 / 2v2 / 3v3 / 4v4</span>
       <span class="pill">6 Teams</span>
+      <span class="pill prize">&#127942; Champions: Canada (3&ndash;2 over USA in the final)</span>
       <span class="pill date">Start: October 10th</span>
       <span class="pill org">Organized by <a href="player.html?id=12637242" style="color:inherit;">Worst Underwear</a></span>
       <a class="pill liqui" href="https://liquipedia.net/ageofempires/Nations_Cup_Console" target="_blank" rel="noopener">Liquipedia page</a>
@@ -634,6 +635,12 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
       </div>
     </div>
   </details>
+
+  <div class="card" id="finals-card">
+    <h2>&#127942; The Final</h2>
+    <p class="desc" id="finals-desc"></p>
+    <div id="finals-games"></div>
+  </div>
 
   <div class="card standings-card">
     <h2>Standings</h2>
@@ -1109,8 +1116,34 @@ const SET_RESULTS = [
     losers: [{ name: 'DarK Slaayer', id: 13107937, civ: 'Khmer' }, { name: 'Calum1Ltv', id: 16972769, civ: 'Teutons' }] },
   { teams: ['canada', 'uk'], fmt: '3v3', winner: 'uk', map: 'African Clearing', video: null, t: 0,
     winners: [{ name: 'DarK Slaayer', id: 13107937, civ: 'Chinese' }, { name: 'Fiz 98', id: 12710758, civ: 'Berbers' }, { name: 'Calum1Ltv', id: 16972769, civ: 'Vietnamese' }],
-    losers: [{ name: 'Dbs Elm', id: 14276793, civ: 'Chinese' }, { name: 'volcanloup', id: 12893749, civ: 'Huns' }, { name: 'GOAT Gobz', id: 8154765, civ: 'Koreans' }] },
+    losers: [{ name: 'Dbs Elm', id: 14276793, civ: 'Chinese' }, { name: 'volcanloup', id: 12893749, civ: 'Huns' }, { name: 'GOAT Gobz', id: 8154765, civ: 'Koreans' }] },  { teams: ['canada', 'uk'], fmt: '1v1', winner: 'canada', map: 'Steppe', video: null, t: 0,
+    winners: [{ name: 'VolcanLoup', id: 12893749, civ: 'Mongols' }],
+    losers: [{ name: 'DarK Slaayer', id: 13107937, civ: 'Mongols' }] },
+  { teams: ['canada', 'uk'], fmt: '4v4', winner: 'canada', map: 'Arabia', video: null, t: 0,
+    winners: [{ name: 'Arbiters Son', id: 7096003, civ: 'Franks' }, { name: 'GOAT Gobz', id: 8154765, civ: 'Persians' }, { name: 'VolcanLoup', id: 12893749, civ: 'Ethiopians' }, { name: 'Dbs Elm', id: 14276793, civ: 'Britons' }],
+    losers: [{ name: 'DarK Slaayer', id: 13107937, civ: 'Britons' }, { name: 'Fiz 98', id: 12710758, civ: 'Persians' }, { name: 'Calum1Ltv', id: 16972769, civ: 'Lithuanians' }, { name: 'ALPO4769', id: 13623295, civ: 'Italians' }] },
+  { teams: ['mexico', 'uk'], fmt: '4v4', winner: 'mexico', map: 'Black Forest', video: null, t: 0,
+    winners: [{ name: 'Cristiano102277', id: 13480709, civ: 'Spanish' }, { name: 'UxDora', id: 25013161, civ: 'Bohemians' }, { name: 'MORIS0202', id: 12868111, civ: 'Persians' }, { name: 'UxLiho', id: 12459914, civ: 'Bengalis' }],
+    losers: [{ name: 'Fiz 98', id: 12710758, civ: 'Byzantines' }, { name: 'Huskarls4', id: 11828362, civ: 'Persians' }, { name: 'DarK Slaayer', id: 13107937, civ: 'Britons' }, { name: 'D4NI3L J0N35', id: 13410632, civ: 'Teutons' }] },
 ];
+// The final (Nov 29, 2026): Canada v USA, best of 5, every game a 4v4. Lobby: VolcanLoup's Game. Match ids are aoe2insights.com/match/<id>.
+const FINALS = { teams: ['canada', 'usa'], date: 'Nov 29, 2026', champion: 'canada', games: [
+  { n: 1, map: 'Glade', winner: 'canada', len: '39:47', match: 524504392,
+    winners: [{ name: 'Arbiters Son', id: 7096003, civ: 'Portuguese' }, { name: 'GOAT Gobz', id: 8154765, civ: 'Magyars' }, { name: 'VolcanLoup', id: 12893749, civ: 'Cumans' }, { name: 'Dbs Elm', id: 14276793, civ: 'Britons' }],
+    losers: [{ name: 'Faith2Adventure', id: 12527010, civ: 'Cumans' }, { name: 'PrEyOnU1', id: 13467931, civ: 'Britons' }, { name: 'Cain2point0', id: 13479761, civ: 'Berbers' }, { name: 'Ice2207', id: 17828880, civ: 'Malay' }] },
+  { n: 2, map: 'Arena', winner: 'usa', len: '5:21', match: 524517543,
+    winners: [{ name: 'Faith2Adventure', id: 12527010, civ: 'Goths' }, { name: 'Donald2O16Trump', id: 12554124, civ: 'Romans' }, { name: 'PrEyOnU1', id: 13467931, civ: 'Italians' }, { name: 'Cain2point0', id: 13479761, civ: 'Hindustanis' }],
+    losers: [{ name: 'Arbiters Son', id: 7096003, civ: 'Burgundians' }, { name: 'GOAT Gobz', id: 8154765, civ: 'Gurjaras' }, { name: 'VolcanLoup', id: 12893749, civ: 'Spanish' }, { name: 'Dbs Elm', id: 14276793, civ: 'Malay' }] },
+  { n: 3, map: 'Steppe', winner: 'usa', len: '3:35', match: 524527565,
+    winners: [{ name: 'Faith2Adventure', id: 12527010, civ: 'Magyars' }, { name: 'Donald2O16Trump', id: 12554124, civ: 'Maya' }, { name: 'PrEyOnU1', id: 13467931, civ: 'Ethiopians' }, { name: 'Cain2point0', id: 13479761, civ: 'Varangians' }],
+    losers: [{ name: 'Arbiters Son', id: 7096003, civ: 'Franks' }, { name: 'GOAT Gobz', id: 8154765, civ: 'Persians' }, { name: 'VolcanLoup', id: 12893749, civ: 'Ethiopians' }, { name: 'Dbs Elm', id: 14276793, civ: 'Italians' }] },
+  { n: 4, map: 'Steppe', winner: 'canada', len: '27:41', match: 524530309,
+    winners: [{ name: 'Arbiters Son', id: 7096003, civ: 'Franks' }, { name: 'GOAT Gobz', id: 8154765, civ: 'Persians' }, { name: 'VolcanLoup', id: 12893749, civ: 'Ethiopians' }, { name: 'Dbs Elm', id: 14276793, civ: 'Italians' }],
+    losers: [{ name: 'Faith2Adventure', id: 12527010, civ: 'Magyars' }, { name: 'Donald2O16Trump', id: 12554124, civ: 'Maya' }, { name: 'PrEyOnU1', id: 13467931, civ: 'Ethiopians' }, { name: 'Cain2point0', id: 13479761, civ: 'Varangians' }] },
+  { n: 5, map: 'Black Forest', winner: 'canada', len: '20:54', match: 524536967,
+    winners: [{ name: 'Arbiters Son', id: 7096003, civ: 'Mongols' }, { name: 'GOAT Gobz', id: 8154765, civ: 'Khmer' }, { name: 'VolcanLoup', id: 12893749, civ: 'Bohemians' }, { name: 'Dbs Elm', id: 14276793, civ: 'Goths' }],
+    losers: [{ name: 'Faith2Adventure', id: 12527010, civ: 'Mongols' }, { name: 'Donald2O16Trump', id: 12554124, civ: 'Turks' }, { name: 'PrEyOnU1', id: 13467931, civ: 'Bohemians' }, { name: 'Cain2point0', id: 13479761, civ: 'Dravidians' }] }
+] };
 // Map drafts from aoe2cm.net. Each event is [who, action, map id]: who is 'host', 'guest' or 'none' (the admin map).
 const MAP_NAMES = { 'african-clearing': 'African Clearing', arena: 'Arena', arabia: 'Arabia', 'black-forest': 'Black Forest', glade: 'Glade', oasis: 'Oasis', pilgrims: 'Pilgrims', 'team-islands': 'Team Islands', steppe: 'Steppe' };
 const mapSlug = name => String(name).toLowerCase().replace(/ /g, '-');
@@ -1308,6 +1341,18 @@ const unscheduled = FIXTURES.filter(f => !scheduled.has(f));
 if (unscheduled.length) fixtureGroups.push({ label: 'Not yet scheduled', list: unscheduled });
 document.getElementById('fixtures-grid').innerHTML = fixtureGroups
   .map(g => `<h3 class="fixture-week">${g.label}</h3>${g.list.map(fixtureCardHtml).join('')}`).join('');
+
+// The final: best of 5, every game a 4v4
+(function () {
+  const wins = {};
+  FINALS.games.forEach(g => { wins[g.winner] = (wins[g.winner] || 0) + 1; });
+  const [x, y] = FINALS.teams;
+  document.getElementById('finals-desc').innerHTML = `<b>${teamName(FINALS.champion)} are the Nations Cup champions</b>, beating ${teamName(FINALS.champion === x ? y : x)} ${wins[FINALS.champion]}&ndash;${wins[FINALS.champion === x ? y : x] || 0} in a best of 5 of 4v4s on ${FINALS.date}. Click a player for their page.`;
+  document.getElementById('finals-games').innerHTML = FINALS.games.map(g => `
+    <div class="set-row"><span class="set-label">Game ${g.n}</span><span class="set-status won">${teamName(g.winner)} won &middot; ${g.len}</span></div>
+    <div class="set-detail"><div class="sd-col sd-win">${g.winners.map(plink).join('')}</div><span class="sd-vs">beat</span><div class="sd-col sd-lose">${g.losers.map(plink).join('')}</div><span class="sd-map">${mapIcon(g.map)}${g.map}</span></div>
+  `).join('');
+})();
 
 // Standings -- points plus a win/loss record that counts every finished game
 // (each 1v1, 2v2, 3v3 and 4v4 is one win for one team and one loss for the other).
