@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Clash of Continents — AoE2 Auto Scout</title>
+<style>
+:root{
+  --bg:#100E0C;--surf:#17130F;--surf2:#1F1A15;--border:#241F1A;--border2:#362E24;
+  --amber:#3F9B72;--amberL:#5FB88C;--amberBg:rgba(63,155,114,.12);
+  --text:#EDE8DD;--text2:#8F8578;--text3:#5C544A;
+  --blue:#60a5fa;--yellow:#fbbf24;--red:#f87171;--green:#4ade80;
+  --nw:#CA6A3C;--ow:#5B8DEF;
+  --radius:9px;
+}
+*{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 20px 60px;}
+header{display:flex;align-items:center;gap:14px;margin-bottom:22px;padding-bottom:18px;border-bottom:1px solid var(--border);}
+header h1{font-size:20px;margin:0;}
+header .subtitle{font-size:12px;color:var(--text3);margin-top:2px;}
+header .support-line{font-size:12px;color:var(--text3);margin:8px 0 0;line-height:1.5;}
+header .support-line a{color:var(--amberL);text-decoration:none;font-weight:600;white-space:nowrap;}
+header .support-line a:hover{text-decoration:underline;}
+.page-tabs{display:flex;gap:6px;margin:0 0 22px;border-bottom:1px solid var(--border);flex-wrap:wrap;}
+.page-tabs a{padding:10px 16px;font-size:13px;font-weight:600;color:var(--text2);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;}
+.page-tabs a:hover{color:var(--text);}
+.page-tabs a.on{color:var(--amberL);border-bottom-color:var(--amber);}
+.card{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:22px 22px 18px;margin-bottom:22px;}
+.card h2{font-size:15px;margin:0 0 4px;color:var(--amberL);}
+.card .desc{font-size:12px;color:var(--text2);margin:0 0 16px;line-height:1.6;}
+.card h3{font-size:13px;margin:18px 0 6px;color:var(--text);}
+.tourney-head h2{font-size:22px;margin:0 0 6px;color:var(--text);}
+.pill-row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px;}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:5px 10px;border-radius:20px;background:var(--surf2);border:1px solid var(--border2);color:var(--text2);white-space:nowrap;}
+.pill.format{color:var(--amberL);border-color:rgba(95,184,140,.3);}
+.pill.elo{color:var(--yellow);border-color:rgba(251,191,36,.3);}
+.pill.nw{color:var(--nw);border-color:rgba(202,106,60,.45);}
+.pill.ow{color:var(--ow);border-color:rgba(91,141,239,.45);}
+.tab-row{display:flex;gap:8px;margin:0 0 22px;}
+.tab-row button{background:var(--surf2);border:1px solid var(--border2);color:var(--text2);font:inherit;font-size:13px;font-weight:700;padding:8px 16px;border-radius:20px;cursor:pointer;}
+.tab-row button:hover{color:var(--text);}
+.tab-row button.on{background:var(--amberBg);color:var(--amberL);border-color:rgba(95,184,140,.4);}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+@media (max-width:760px){.two{grid-template-columns:1fr;}}
+.team-card{background:var(--surf2);border:1px solid var(--border2);border-radius:var(--radius);padding:14px 16px;border-left:3px solid var(--accent);}
+.team-card h3{margin:0 0 2px;font-size:15px;color:var(--accent);}
+.team-card .sub{font-size:11px;color:var(--text3);margin-bottom:10px;}
+.team-card ul{list-style:none;margin:0;padding:0;font-size:13px;}
+.team-card li{padding:4px 0;color:var(--text);border-top:1px solid var(--border);}
+.team-card li:first-child{border-top:none;}
+.team-card li .tag{font-size:10px;font-weight:700;color:var(--yellow);background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:20px;padding:1px 7px;margin-left:6px;vertical-align:1px;}
+.nwc{--accent:var(--nw);}
+.owc{--accent:var(--ow);}
+table{width:100%;border-collapse:collapse;margin-top:6px;font-size:12.5px;}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:middle;}
+th{color:var(--text3);font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.03em;white-space:nowrap;}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
+tr.cut td{border-bottom:2px dashed var(--amber);}
+.overflow-x{overflow-x:auto;}
+.rank{color:var(--text3);width:22px;}
+.grid th,.grid td{text-align:center;padding:5px 6px;white-space:nowrap;}
+.grid th:first-child,.grid td:first-child{text-align:left;}
+.grid td.w{color:var(--green);font-weight:700;}
+.grid td.l{color:var(--red);font-weight:700;}
+.grid td.p{color:var(--yellow);font-weight:700;}
+.grid td.e{color:var(--text3);}
+.note{font-size:12px;color:var(--text2);line-height:1.6;margin:10px 0 0;}
+.note b{color:var(--text);}
+.empty{font-size:12.5px;color:var(--text3);padding:6px 0;font-style:italic;}
+.civ-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:8px;}
+.civ-tile{display:flex;align-items:center;gap:8px;background:var(--surf2);border:1px solid var(--border2);border-radius:9px;padding:5px 10px 5px 5px;font-size:12.5px;font-weight:600;}
+.civ-tile img{width:30px;height:30px;border-radius:6px;flex:none;object-fit:contain;}
+.map-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:8px;}
+.map-tile{display:flex;align-items:flex-start;gap:10px;background:var(--surf2);border:1px solid var(--border2);border-radius:9px;padding:8px 10px;}
+.map-tile img{width:40px;height:40px;border-radius:6px;flex:none;object-fit:cover;}
+.map-tile .ph{width:40px;height:40px;border-radius:6px;flex:none;background:var(--surf);border:1px solid var(--border2);}
+.map-tile b{display:block;font-size:13px;}
+.map-tile span{font-size:11.5px;color:var(--text2);line-height:1.45;}
+.stage{border-left:3px solid var(--amber);padding:2px 0 2px 14px;margin:12px 0;}
+.stage b{color:var(--text);}
+.stage p{margin:4px 0 0;font-size:12.5px;line-height:1.7;color:var(--text2);}
+.stage ul{margin:4px 0 0;padding-left:18px;font-size:12.5px;line-height:1.7;color:var(--text2);}
+.draft-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-top:8px;}
+.draft-link{display:block;background:var(--amberBg);border:1px solid var(--amber);color:var(--amberL);font-size:12.5px;font-weight:700;padding:8px 14px;border-radius:20px;text-decoration:none;text-align:center;}
+.draft-link:hover{background:var(--amber);color:#100E0C;}
+.footer{font-size:11px;color:var(--text3);text-align:center;margin-top:30px;padding-top:16px;border-top:1px solid var(--border);}
+.footer a{color:var(--text2);text-decoration:none;}
+.footer a:hover{color:var(--amberL);}
+.match{display:flex;align-items:center;gap:10px;justify-content:space-between;background:var(--surf2);border:1px solid var(--border2);border-radius:var(--radius);padding:8px 12px;font-size:13px;margin-top:8px;}
+.match .sc{font-weight:800;font-variant-numeric:tabular-nums;color:var(--amberL);}
+.match .win{font-weight:700;}
+.match .lose{color:var(--text2);}
+@media (max-width:700px){
+  .wrap{padding:14px 10px 40px;}
+  .card{padding:14px 12px 12px;margin-bottom:14px;border-radius:10px;}
+  th,td{padding:5px 5px;}
+  .page-tabs{flex-wrap:nowrap;overflow-x:auto;gap:0;margin-bottom:12px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+  .page-tabs::-webkit-scrollbar{display:none;}
+  .page-tabs a{flex:none;padding:8px 10px;font-size:12px;white-space:nowrap;}
+}
+</style>
+<script data-goatcounter="https://robbyho.goatcounter.com/count"
+        async src="//gc.zgo.at/count.js"></script>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#100E0C">
+<link rel="icon" type="image/svg+xml" href="app-icons/favicon.svg?v=2">
+<link rel="icon" type="image/png" sizes="32x32" href="app-icons/favicon-32.png?v=2">
+<link rel="apple-touch-icon" href="app-icons/apple-touch-icon.png?v=2">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Auto Scout">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<script src="pwa.js?v=312" defer></script>
+<meta name="description" content="Clash of Continents: New World vs Old World, an 850-1100 ELO tournament. Rosters, results, civ pools, map pool and the full handbook.">
+<link rel="canonical" href="https://aoe2autoscout.com/clash.html">
+<meta property="og:site_name" content="AoE2 Auto Scout">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Clash of Continents — AoE2 Auto Scout">
+<meta property="og:description" content="Clash of Continents: New World vs Old World, an 850-1100 ELO tournament. Rosters, results, civ pools, map pool and the full handbook.">
+<meta property="og:url" content="https://aoe2autoscout.com/clash.html">
+<meta property="og:image" content="https://aoe2autoscout.com/app-icons/share-square.png">
+<meta property="og:image:width" content="1024">
+<meta property="og:image:height" content="1024">
+<meta name="twitter:card" content="summary">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Clash of Continents</h1>
+      <div class="subtitle">Community tournaments &amp; events</div>
+      <p class="support-line">Auto Scout is free to use. A tip to the channel is the best way to help keep it going. <a href="https://streamelements.com/notatheist/tip" target="_blank" rel="noopener">💛 Leave a tip</a></p>
+    </div>
+  </header>
+
+  <nav class="page-tabs">
+    <a href="index.html">🏠 Auto Scout</a>
+    <a href="console-live.html">🎮 Console Live</a>
+    <a href="player.html">🔎 Player Spotlight</a>
+    <a href="competitive.html">Nations Cup</a>
+    <a href="clash.html" class="on">⚔️ Clash of Continents</a>
+    <a href="insights.html">📊 Console Insights</a>
+    <a href="leaderboard.html">🏆 Leaderboard</a>
+    <a href="civ-insights.html">🧮 Civ Insights</a>
+    <a href="ccl.html">CCL</a>
+    <a href="podcast.html">🎙️ Podcast</a>
+    <a href="build-order.html">🛠️ Build Order</a>
+    <a href="investigations.html">🕵️ Investigations</a>
+  </nav>
+
+  <div class="card">
+    <div class="tourney-head"><h2>⚔️ Clash of Continents</h2></div>
+    <p class="desc">
+      A thematic clash of cultures for players rated 850&ndash;1100. The 16 players are split into two factions of eight, the New World
+      and the Old World, and each side can only pick civilizations from its own continent in the first stage. After that the faction
+      lock is lifted and the field is re-seeded into Gold and Silver leagues, then playoffs.
+    </p>
+    <div class="pill-row">
+      <span class="pill elo">850 &ndash; 1100 ELO</span>
+      <span class="pill format">16 players · 2 factions of 8</span>
+      <span class="pill nw">Team Mesoamerica · New World</span>
+      <span class="pill ow">Team Europe · Old World</span>
+      <span class="pill">Stage 1 Bo3 · Leagues Bo5 · Semis Bo5 · Final Bo7</span>
+    </div>
+  </div>
+
+  <div class="tab-row" role="tablist">
+    <button type="button" class="on" data-tab="tournament" role="tab">Tournament</button>
+    <button type="button" data-tab="handbook" role="tab">Handbook</button>
+  </div>
+
+  <div id="tab-tournament">
+    <div class="card">
+      <h2>Rosters</h2>
+      <p class="desc">Randomly split into factions. Each faction picks only from its own civilization pool during the group stage.</p>
+      <div class="two" id="rosters"></div>
+    </div>
+
+    <div class="card">
+      <h2>Stage 1: Cross-Cultural Group Stage</h2>
+      <p class="desc">Best of 3. Every New World player plays every Old World player once (8 matches each). Players are ranked within their own faction by match wins. The top 4 of each faction go to the Gold League, the bottom 4 drop to Silver.</p>
+      <div class="two" id="s1-tables"></div>
+      <h3>Match grid</h3>
+      <p class="desc" style="margin-bottom:6px">Read across: each cell is the New World player's game score against that Old World player. <span style="color:var(--green)">Green</span> is a New World match win, <span style="color:var(--red)">red</span> an Old World win, <span style="color:var(--yellow)">yellow</span> still in progress.</p>
+      <div class="overflow-x"><table class="grid" id="s1-grid"></table></div>
+      <p class="note" id="mew-note"></p>
+    </div>
+
+    <div class="card">
+      <h2>Stage 2: Gold &amp; Silver Leagues</h2>
+      <p class="desc">Best of 5. The faction lock is lifted, so players can draft any civilization from either continent. Each league is two mixed groups of four, round robin, and the top 2 of every group advance to the playoffs.</p>
+      <div id="s2"></div>
+    </div>
+
+    <div class="card">
+      <h2>Stage 3: Playoffs</h2>
+      <p class="desc">Semifinals are best of 5. The two semifinal winners play a best of 7 Grand Final for the title.</p>
+      <div id="s3"></div>
+    </div>
+  </div>
+
+  <div id="tab-handbook" hidden>
+    <div class="card">
+      <h2>Overview &amp; faction format</h2>
+      <p class="desc">This event is a thematic clash of cultures. The 16 registered players are randomly split into two factions of eight for the first stage.</p>
+      <ul class="note" style="padding-left:18px;margin-top:0">
+        <li><b>Team Mesoamerica</b> (the New World)</li>
+        <li><b>Team Europe</b> (the Old World)</li>
+      </ul>
+      <p class="note">During the group stage you are locked into your faction and may only pick civilizations from its pool. No repeats: whether you won or lost with a civilization, once you have used it you cannot use it again in that match.</p>
+    </div>
+
+    <div class="card">
+      <h2>Civilization pools (group stage only)</h2>
+      <h3 style="color:var(--nw)">Team Mesoamerica</h3>
+      <div class="civ-grid" id="civs-nw"></div>
+      <h3 style="color:var(--ow)">Team Europe</h3>
+      <div class="civ-grid" id="civs-ow"></div>
+    </div>
+
+    <div class="card">
+      <h2>Tournament structure &amp; progression</h2>
+      <div class="stage"><b>Stage 1: The cross-cultural group stage</b> (Bo3)
+        <ul>
+          <li>Every player on Team Mesoamerica plays one match against every player on Team Europe (cross-group round robin). You play exactly 8 matches.</li>
+          <li><b>The cut:</b> once all matches are done, players are ranked within their own team by total wins.</li>
+          <li>The top 4 from each faction advance to the Gold League. The bottom 4 from each faction drop to the Silver League.</li>
+        </ul>
+      </div>
+      <div class="stage"><b>Stage 2: The Gold &amp; Silver leagues, lifting the lock</b> (Bo5)
+        <ul>
+          <li>Faction restrictions are lifted. For the rest of the tournament players can draft any civilization from either the Mesoamerican or European pools.</li>
+          <li>Gold and Silver are each split into two mixed groups of 4 players.</li>
+          <li>Round robin within your group of 4 (you play everyone in your group once).</li>
+          <li>The top 2 players from each group of 4 advance to the playoffs.</li>
+        </ul>
+      </div>
+      <div class="stage"><b>Stage 3: The playoffs</b>
+        <ul>
+          <li><b>Semifinals</b> (Bo5): the top two players from the Gold and Silver groups cross over for a direct-elimination semifinal.</li>
+          <li><b>Grand Final</b> (Bo7): the two semifinal winners face off to crown the champion.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>The map pool</h2>
+      <p class="desc">13 maps, chosen to capture exploration, dense jungles and fortress sieges.</p>
+      <div id="maps"></div>
+    </div>
+
+    <div class="card">
+      <h2>Civ &amp; map drafts</h2>
+      <p class="desc">Drafts run on aoe2cm.net.</p>
+      <div class="draft-list">
+        <a class="draft-link" href="https://aoe2cm.net/preset/tBWev" target="_blank" rel="noopener">Bo3 maps</a>
+        <a class="draft-link" href="https://aoe2cm.net/preset/gizCf" target="_blank" rel="noopener">Bo5 maps</a>
+        <a class="draft-link" href="https://aoe2cm.net/preset/kemTt" target="_blank" rel="noopener">Bo5 civs</a>
+        <a class="draft-link" href="https://aoe2cm.net/preset/uowJa" target="_blank" rel="noopener">Bo7 maps</a>
+        <a class="draft-link" href="https://aoe2cm.net/preset/GlqVN" target="_blank" rel="noopener">Bo7 civs</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer"><a href="index.html">AoE2 Auto Scout</a> · Community tournaments</div>
+</div>
+
+<script>
+// ============================ DATA (edit here) ============================
+// Factions as drawn. Mew joins the Old World as a replacement for a player who is not decided yet.
+const NEW_WORLD = ['Sammy Diamonds', 'Desyres', 'Not a theist', 'I love villagers', 'Chuz', 'Aziz merguez', 'Prince of persia', 'Gdn_steiner'];
+const OLD_WORLD = ['Ryanp1001', 'Anglo K', 'Shot_A_Burger', 'Spacy Babushka', 'Agent_kNoUKilLs', 'CaboOsEo304', 'Shahwajeh5', 'Stell4rBurst'];
+const SUBS = { 'Mew': { faction: 'old', note: 'Replaces one of the Old World players (not decided yet)' } };
+
+// Stage 1 results (best of 3), one row per match: [New World player, Old World player, NW games won, OW games won]
+const STAGE1 = [
+  ['Prince of persia', 'Agent_kNoUKilLs', 1, 2],
+  ['Sammy Diamonds', 'CaboOsEo304', 2, 0],
+  ['Chuz', 'Ryanp1001', 1, 2],
+  ['Aziz merguez', 'Shahwajeh5', 1, 2],
+  ['Sammy Diamonds', 'Spacy Babushka', 2, 0],
+  ['Chuz', 'CaboOsEo304', 2, 1],
+  ['Gdn_steiner', 'Ryanp1001', 2, 0],
+  ['Prince of persia', 'CaboOsEo304', 0, 2],
+  ['Aziz merguez', 'Agent_kNoUKilLs', 1, 2],
+  ['Gdn_steiner', 'CaboOsEo304', 2, 0],
+  ['Prince of persia', 'Spacy Babushka', 0, 2],
+  ['Gdn_steiner', 'Spacy Babushka', 2, 0],
+  ['Aziz merguez', 'CaboOsEo304', 2, 1],
+  ['Prince of persia', 'Shahwajeh5', 2, 0],
+  ['Prince of persia', 'Shot_A_Burger', 1, 2],
+  ['Sammy Diamonds', 'Shahwajeh5', 2, 0],
+  ['Sammy Diamonds', 'Ryanp1001', 2, 1],
+  ['Chuz', 'Shot_A_Burger', 2, 0],
+  ['Sammy Diamonds', 'Shot_A_Burger', 2, 0],
+  ['Aziz merguez', 'Shot_A_Burger', 0, 2],
+  ['Sammy Diamonds', 'Agent_kNoUKilLs', 2, 0],
+  // Waiting on who these Discord names are (not roster names): Bevo 2-0 Caboose, Bevo 1-2 Ryan (marked Bo5),
+  // Bevo 2-0 Stell4rburst, Robin Hood 0-2 Ryan, Yung 0-2 Ryan, Ro 2-1 Shahwajeh5.
+];
+
+// Stage 2 (best of 5). Groups are filled in after Stage 1: { players: [...], matches: [[playerA, playerB, gamesA, gamesB], ...] }
+const STAGE2 = {
+  gold:   { A: { players: [], matches: [] }, B: { players: [], matches: [] } },
+  silver: { A: { players: [], matches: [] }, B: { players: [], matches: [] } },
+};
+
+// Stage 3: semifinals (Bo5) and the Grand Final (Bo7), as [playerA, playerB, gamesA, gamesB]
+const SEMIS = [];
+const FINAL = null;
+
+const CIVS_NW = [['Aztecs', 'aztecs'], ['Incas', 'incas'], ['Mayans', 'maya'], ['Muisca', 'muisca'], ['Mapuche', 'mapuche'], ['Tupi', 'tupi']];
+const CIVS_OW = [['Britons', 'britons'], ['Burgundians', 'burgundians'], ['Franks', 'franks'], ['Italians', 'italians'], ['Portuguese', 'portuguese'], ['Sicilians', 'sicilians'], ['Spanish', 'spanish'], ['Teutons', 'teutons']];
+const MAPS = [
+  ['The Voyage maps (water and hybrid)', [
+    ['Migration', null, 'Start on resource-starved home islands and battle to colonize a massive, resource-rich central mainland.'],
+    ['Islands', null, 'A classic naval arena testing water macro and island defense.'],
+    ['Coastal Forest', null, 'A hybrid map with fish-heavy shorelines and tight woodlines.'],
+    ['Baltic', null, 'A central sea surrounded by land, allowing simultaneous naval and land warfare.'],
+  ]],
+  ['The jungle and frontier maps (semi-open and aggressive)', [
+    ['Nomad', null, 'No starting Town Center. Players scatter to build their bases, leading to chaotic early scrambles.'],
+    ['Valley', null, 'An open valley lined with high huntable food sources, forcing players to fight for map control.'],
+    ['Serengeti', null, 'A wide-open savanna with low wood density that heavily rewards high-mobility raiding.'],
+    ['Black Forest', 'black-forest', 'A dense, choked forest map that guarantees a massive late-game post-Imperial brawl.'],
+  ]],
+  ['The conquered fortresses (closed maps)', [
+    ['Arena', 'arena', 'Standard stone-walled bases built for booming or execution-heavy Castle Age pushes.'],
+    ['Hideout', null, 'Bases surrounded by palisade walls, a vulnerable early game but a safe economic start.'],
+    ['Fortress', null, 'Start with stone walls, defensive towers and pre-built military structures.'],
+  ]],
+  ['The classic battlegrounds (open maps)', [
+    ['Arabia', 'arabia', 'The universal standard for open, aggressive and highly strategic land play.'],
+    ['Gold Rush', null, 'A massive gold reserve sits in the wolf-infested center of the map, forcing a fight for late-game resources.'],
+  ]],
+];
+
+// ============================ helpers ============================
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const need = bo => Math.ceil(bo / 2);
+// A match [a, b, ga, gb] is decided once someone has won enough games.
+const decided = (m, bo) => Math.max(m[2], m[3]) >= need(bo);
+const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
+
+// ============================ Rosters ============================
+(function () {
+  const subs = Object.entries(SUBS);
+  const col = (cls, title, sub, list, subFaction) => `<div class="team-card ${cls}"><h3>${title}</h3><div class="sub">${sub}</div><ul>${
+    list.map(n => `<li>${esc(n)}</li>`).join('')}${
+    subs.filter(([, v]) => v.faction === subFaction).map(([n, v]) => `<li>${esc(n)}<span class="tag">Replacement</span><div class="sub" style="margin:2px 0 0">${esc(v.note)}</div></li>`).join('')}</ul></div>`;
+  document.getElementById('rosters').innerHTML =
+    col('nwc', 'Team Mesoamerica', 'The New World · American civs', NEW_WORLD, 'new') +
+    col('owc', 'Team Europe', 'The Old World · European civs', OLD_WORLD, 'old');
+})();
+
+// ============================ Stage 1 ============================
+(function () {
+  const BO = 3;
+  const stats = {};
+  const ensure = n => stats[n] || (stats[n] = { name: n, w: 0, l: 0, gw: 0, gl: 0, played: 0 });
+  NEW_WORLD.concat(OLD_WORLD).forEach(ensure);
+  STAGE1.forEach(([nw, ow, a, b]) => {
+    const A = ensure(nw), B = ensure(ow);
+    A.gw += a; A.gl += b; B.gw += b; B.gl += a;
+    if (decided([nw, ow, a, b], BO)) { A.played++; B.played++; if (a > b) { A.w++; B.l++; } else { B.w++; A.l++; } }
+  });
+  const table = (list, cls, label) => {
+    const rows = list.map(n => stats[n]).sort((x, y) => y.w - x.w || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
+    return `<div class="team-card ${cls}"><h3>${label}</h3><div class="overflow-x"><table>
+      <thead><tr><th class="rank">#</th><th>Player</th><th class="num">Matches</th><th class="num">Games</th><th class="num">Played</th></tr></thead><tbody>${
+      rows.map((r, i) => `<tr class="${i === 3 ? 'cut' : ''}"><td class="rank">${i + 1}</td><td>${esc(r.name)}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td><td class="num">${r.played}/8</td></tr>`).join('')
+      }</tbody></table></div></div>`;
+  };
+  document.getElementById('s1-tables').innerHTML = table(NEW_WORLD, 'nwc', 'Team Mesoamerica') + table(OLD_WORLD, 'owc', 'Team Europe');
+  const note = document.createElement('p');
+  note.className = 'note';
+  note.innerHTML = 'The dashed line is the cut: above it goes to the <b>Gold League</b>, below it to the <b>Silver League</b>. The handbook does not say how ties on wins are broken, so the order inside a tie (game difference, then name) is only a placeholder until that is decided.';
+  document.getElementById('s1-tables').after(note);
+
+  // grid
+  const cols = OLD_WORLD.concat(Object.keys(SUBS).filter(k => SUBS[k].faction === 'old'));
+  const find = (nw, ow) => STAGE1.find(m => m[0] === nw && m[1] === ow);
+  document.getElementById('s1-grid').innerHTML =
+    `<thead><tr><th>New World \\ Old World</th>${cols.map(c => `<th>${esc(c)}${SUBS[c] ? '*' : ''}</th>`).join('')}</tr></thead><tbody>` +
+    NEW_WORLD.map(nw => `<tr><td>${esc(nw)}</td>${cols.map(ow => {
+      const m = find(nw, ow);
+      if (!m) return '<td class="e">&middot;</td>';
+      const cls = decided(m, BO) ? (m[2] > m[3] ? 'w' : 'l') : 'p';
+      return `<td class="${cls}">${m[2]}&ndash;${m[3]}</td>`;
+    }).join('')}</tr>`).join('') + '</tbody>';
+  const mew = Object.entries(SUBS).filter(([, v]) => v.faction === 'old').map(([n]) => n);
+  document.getElementById('mew-note').innerHTML = mew.length ? `* ${esc(mew.join(', '))} will replace one Old World player; that player's column drops off once it is decided.` : '';
+})();
+
+// ============================ Stage 2 ============================
+(function () {
+  const BO = 5;
+  function group(name, g) {
+    if (!g.players.length) return `<div class="team-card"><h3>${name}</h3><div class="empty">Drawn after Stage 1.</div></div>`;
+    const s = {}; g.players.forEach(p => s[p] = { name: p, w: 0, l: 0, gw: 0, gl: 0 });
+    g.matches.forEach(m => {
+      if (!s[m[0]] || !s[m[1]]) return;
+      s[m[0]].gw += m[2]; s[m[0]].gl += m[3]; s[m[1]].gw += m[3]; s[m[1]].gl += m[2];
+      if (decided(m, BO)) { const w = winnerOf(m, BO); s[w].w++; s[w === m[0] ? m[1] : m[0]].l++; }
+    });
+    const rows = Object.values(s).sort((x, y) => y.w - x.w || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
+    return `<div class="team-card"><h3>${name}</h3><div class="overflow-x"><table><thead><tr><th class="rank">#</th><th>Player</th><th class="num">Matches</th><th class="num">Games</th></tr></thead><tbody>${
+      rows.map((r, i) => `<tr class="${i === 1 ? 'cut' : ''}"><td class="rank">${i + 1}</td><td>${esc(r.name)}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td></tr>`).join('')}</tbody></table></div></div>`;
+  }
+  const block = (label, lg) => `<h3>${label}</h3><div class="two">${group(label + ' · Group A', lg.A)}${group(label + ' · Group B', lg.B)}</div>`;
+  document.getElementById('s2').innerHTML = block('Gold League', STAGE2.gold) + block('Silver League', STAGE2.silver) +
+    '<p class="note">The dashed line marks the top 2 of each group, who advance to the playoffs.</p>';
+})();
+
+// ============================ Stage 3 ============================
+(function () {
+  const row = (m, bo, label) => {
+    const w = winnerOf(m, bo);
+    return `<div class="match"><span>${label ? `<span style="color:var(--text3);font-size:11px;margin-right:8px">${label}</span>` : ''}<span class="${w === m[0] ? 'win' : 'lose'}">${esc(m[0])}</span></span><span class="sc">${m[2]}&ndash;${m[3]}</span><span class="${w === m[1] ? 'win' : 'lose'}">${esc(m[1])}</span></div>`;
+  };
+  let html = '<h3>Semifinals (Bo5)</h3>' + (SEMIS.length ? SEMIS.map((m, i) => row(m, 5, 'SF' + (i + 1))).join('') : '<div class="empty">Set once the leagues finish.</div>');
+  html += '<h3>Grand Final (Bo7)</h3>' + (FINAL ? row(FINAL, 7) : '<div class="empty">Set once the semifinals finish.</div>');
+  document.getElementById('s3').innerHTML = html;
+})();
+
+// ============================ Handbook ============================
+(function () {
+  const civ = ([n, f]) => `<div class="civ-tile"><img src="img/civs/${f}.png" alt="" width="30" height="30" loading="lazy">${n}</div>`;
+  document.getElementById('civs-nw').innerHTML = CIVS_NW.map(civ).join('');
+  document.getElementById('civs-ow').innerHTML = CIVS_OW.map(civ).join('');
+  document.getElementById('maps').innerHTML = MAPS.map(([title, list]) => `<h3>${title}</h3><div class="map-grid">${list.map(([n, img, d]) =>
+    `<div class="map-tile">${img ? `<img src="img/maps/${img}.jpg" alt="" width="40" height="40" loading="lazy">` : '<div class="ph"></div>'}<div><b>${n}</b><span>${d}</span></div></div>`).join('')}</div>`).join('');
+})();
+
+// ============================ Tabs (URL hash keeps the choice) ============================
+(function () {
+  const tabs = { tournament: document.getElementById('tab-tournament'), handbook: document.getElementById('tab-handbook') };
+  const btns = document.querySelectorAll('.tab-row button');
+  function show(name) {
+    if (!tabs[name]) name = 'tournament';
+    Object.entries(tabs).forEach(([k, el]) => { el.hidden = k !== name; });
+    btns.forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+    history.replaceState(null, '', name === 'tournament' ? location.pathname + location.search : '#' + name);
+  }
+  btns.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+  show(location.hash.slice(1));
+})();
+</script>
+</body>
+</html>
