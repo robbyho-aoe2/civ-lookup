@@ -296,8 +296,11 @@ const STAGE1 = [
   ['Sammy Diamonds', 'Shot_A_Burger', 2, 0],
   ['Aziz merguez', 'Shot_A_Burger', 0, 2],
   ['Sammy Diamonds', 'Agent_kNoUKilLs', 2, 0],
-  // Waiting on who these Discord names are (not roster names): Bevo 2-0 Caboose, Bevo 1-2 Ryan (marked Bo5),
-  // Bevo 2-0 Stell4rburst, Robin Hood 0-2 Ryan, Yung 0-2 Ryan, Ro 2-1 Shahwajeh5.
+  ['Prince of persia', 'Ryanp1001', 0, 2],   // posted as Robin Hood 0-2 Ryan
+  ['Aziz merguez', 'Ryanp1001', 0, 2],       // posted as Ryan 2-0 Yung
+  ['Not a theist', 'Mew', 2, 1],
+  // Waiting on who these Discord names are (they should be Desyres / I love villagers, but not which is which):
+  // Bevo (reporter Cryyo): 2-0 Caboose, 1-2 Ryan (marked Bo5), 2-0 Stell4rburst. Ro: 2-1 Shahwajeh5.
 ];
 
 // Stage 2 (best of 5). Groups are filled in after Stage 1: { players: [...], matches: [[playerA, playerB, gamesA, gamesB], ...] }
@@ -369,10 +372,12 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
     const rows = list.map(n => stats[n]).sort((x, y) => y.w - x.w || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
     return `<div class="team-card ${cls}"><h3>${label}</h3><div class="overflow-x"><table>
       <thead><tr><th class="rank">#</th><th>Player</th><th class="num">Matches</th><th class="num">Games</th><th class="num">Played</th></tr></thead><tbody>${
-      rows.map((r, i) => `<tr class="${i === 3 ? 'cut' : ''}"><td class="rank">${i + 1}</td><td>${esc(r.name)}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td><td class="num">${r.played}/8</td></tr>`).join('')
+      rows.map((r, i) => `<tr class="${i === 3 ? 'cut' : ''}"><td class="rank">${i + 1}</td><td>${esc(r.name)}${SUBS[r.name] ? '*' : ''}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td><td class="num">${r.played}/8</td></tr>`).join('')
       }</tbody></table></div></div>`;
   };
-  document.getElementById('s1-tables').innerHTML = table(NEW_WORLD, 'nwc', 'Team Mesoamerica') + table(OLD_WORLD, 'owc', 'Team Europe');
+  // A replacement gets a row in his faction's table once he has played.
+  const withSubs = (list, faction) => list.concat(Object.keys(SUBS).filter(k => SUBS[k].faction === faction && stats[k] && stats[k].played > 0));
+  document.getElementById('s1-tables').innerHTML = table(NEW_WORLD, 'nwc', 'Team Mesoamerica') + table(withSubs(OLD_WORLD, 'old'), 'owc', 'Team Europe');
   const note = document.createElement('p');
   note.className = 'note';
   note.innerHTML = 'The dashed line is the cut: above it goes to the <b>Gold League</b>, below it to the <b>Silver League</b>. The handbook does not say how ties on wins are broken, so the order inside a tie (game difference, then name) is only a placeholder until that is decided.';
