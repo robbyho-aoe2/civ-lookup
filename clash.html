@@ -65,8 +65,10 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
 .grid td.l{color:var(--red);font-weight:700;}
 .grid td.p{color:var(--yellow);font-weight:700;}
 .grid td.e{color:var(--text3);}
-.grid td a{color:inherit;text-decoration:underline dotted;text-underline-offset:3px;}
-.grid td a:hover{text-decoration:underline;}
+.team-card tr.locked td{background:rgba(74,222,128,.12);}
+.team-card tr.locked td:first-child{box-shadow:inset 3px 0 0 var(--green);}
+.lock-tag{font-size:10px;font-weight:700;color:var(--green);margin-left:8px;}
+.lock-key{color:var(--green);font-weight:700;}
 .note{font-size:12px;color:var(--text2);line-height:1.6;margin:10px 0 0;}
 .note b{color:var(--text);}
 .empty{font-size:12.5px;color:var(--text3);padding:6px 0;font-style:italic;}
@@ -187,18 +189,34 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
       <p class="desc" style="margin-bottom:6px">Read across: each cell is the New World player's game score against that Old World player. <span style="color:var(--green)">Green</span> is a New World match win, <span style="color:var(--red)">red</span> an Old World win, <span style="color:var(--yellow)">yellow</span> still in progress.</p>
       <div class="overflow-x"><table class="grid" id="s1-grid"></table></div>
       <p class="note" id="mew-note"></p>
+      <h3>Draft</h3>
+      <div class="draft-list">
+        <a class="draft-link" href="https://aoe2cm.net/preset/tBWev" target="_blank" rel="noopener">Bo3 maps draft</a>
+      </div>
     </div>
 
     <div class="card">
       <h2>Stage 2: Gold &amp; Silver Leagues</h2>
       <p class="desc">Best of 5. The faction lock is lifted, so players can draft any civilization from either continent. Each league is two mixed groups of four, round robin, and the top 2 of every group advance to the playoffs.</p>
       <div id="s2"></div>
+      <h3>Drafts</h3>
+      <div class="draft-list">
+        <a class="draft-link" href="https://aoe2cm.net/preset/gizCf" target="_blank" rel="noopener">Bo5 maps draft</a>
+        <a class="draft-link" href="https://aoe2cm.net/preset/kemTt" target="_blank" rel="noopener">Bo5 civs draft</a>
+      </div>
     </div>
 
     <div class="card">
       <h2>Stage 3: Playoffs</h2>
       <p class="desc">Semifinals are best of 5. The two semifinal winners play a best of 7 Grand Final for the title.</p>
       <div id="s3"></div>
+      <h3>Drafts</h3>
+      <div class="draft-list">
+        <a class="draft-link" href="https://aoe2cm.net/preset/gizCf" target="_blank" rel="noopener">Bo5 maps draft</a>
+        <a class="draft-link" href="https://aoe2cm.net/preset/kemTt" target="_blank" rel="noopener">Bo5 civs draft</a>
+        <a class="draft-link" href="https://aoe2cm.net/preset/uowJa" target="_blank" rel="noopener">Bo7 maps draft</a>
+        <a class="draft-link" href="https://aoe2cm.net/preset/GlqVN" target="_blank" rel="noopener">Bo7 civs draft</a>
+      </div>
     </div>
   </div>
 
@@ -298,36 +316,36 @@ const WHO = {
   'Mew':              { discord: 'Mew',                       aoe2: '?' },
 };
 
-// Stage 1 results (best of 3), one row per match: [New World player, Old World player, NW games won, OW games won, optional aoe2cm map draft id]
+// Stage 1 results (best of 3), one row per match: [New World player, Old World player, NW games won, OW games won]
 const STAGE1 = [
   ['Prince of persia', 'Agent_kNoUKilLs', 1, 2],
   ['Sammy Diamonds', 'CaboOsEo304', 2, 0],
   ['Chuz', 'Ryanp1001', 1, 2],
   ['Aziz merguez', 'Shahwajeh5', 1, 2],
-  ['Sammy Diamonds', 'Spacy Babushka', 2, 0, 'iIybU'],
-  ['Chuz', 'CaboOsEo304', 2, 1, 'rvlIh'],
-  ['Gdn_steiner', 'Ryanp1001', 2, 0, 'SCMwn'],
-  ['Prince of persia', 'CaboOsEo304', 0, 2, 'ijaZv'],
-  ['Aziz merguez', 'Agent_kNoUKilLs', 1, 2, '_IZQXa'],
-  ['Gdn_steiner', 'CaboOsEo304', 2, 0, 'NnpaN'],
-  ['Prince of persia', 'Spacy Babushka', 0, 2, 'OCDEh'],
-  ['Gdn_steiner', 'Spacy Babushka', 2, 0, 'iRNVT'],
-  ['Aziz merguez', 'CaboOsEo304', 2, 1, '_xYXNL'],
-  ['Prince of persia', 'Shahwajeh5', 2, 0, 'mPsGx'],
-  ['Prince of persia', 'Shot_A_Burger', 1, 2, 'xzJqm'],
+  ['Sammy Diamonds', 'Spacy Babushka', 2, 0],
+  ['Chuz', 'CaboOsEo304', 2, 1],
+  ['Gdn_steiner', 'Ryanp1001', 2, 0],
+  ['Prince of persia', 'CaboOsEo304', 0, 2],
+  ['Aziz merguez', 'Agent_kNoUKilLs', 1, 2],
+  ['Gdn_steiner', 'CaboOsEo304', 2, 0],
+  ['Prince of persia', 'Spacy Babushka', 0, 2],
+  ['Gdn_steiner', 'Spacy Babushka', 2, 0],
+  ['Aziz merguez', 'CaboOsEo304', 2, 1],
+  ['Prince of persia', 'Shahwajeh5', 2, 0],
+  ['Prince of persia', 'Shot_A_Burger', 1, 2],
   ['Sammy Diamonds', 'Shahwajeh5', 2, 0],
   ['Sammy Diamonds', 'Ryanp1001', 2, 1],
-  ['Chuz', 'Shot_A_Burger', 2, 0, 'DzopA'],
-  ['Sammy Diamonds', 'Shot_A_Burger', 2, 0, 'itNxm'],
-  ['Aziz merguez', 'Shot_A_Burger', 0, 2, 'gwBSu'],
+  ['Chuz', 'Shot_A_Burger', 2, 0],
+  ['Sammy Diamonds', 'Shot_A_Burger', 2, 0],
+  ['Aziz merguez', 'Shot_A_Burger', 0, 2],
   ['Sammy Diamonds', 'Agent_kNoUKilLs', 2, 0],
-  ['Prince of persia', 'Ryanp1001', 0, 2, 'OVihn'],   // posted as Robin Hood 0-2 Ryan
-  ['Aziz merguez', 'Ryanp1001', 0, 2, 'WhHdj'],       // posted as Ryan 2-0 Yung
+  ['Prince of persia', 'Ryanp1001', 0, 2],   // posted as Robin Hood 0-2 Ryan
+  ['Aziz merguez', 'Ryanp1001', 0, 2],       // posted as Ryan 2-0 Yung
   ['Not a theist', 'Mew', 2, 1],
   // Bevo (posts as Cryyo on Discord) is Desyres: the replay files list the player as Desyres.
-  ['Desyres', 'CaboOsEo304', 2, 0, 'wNyMk'],
-  ['Desyres', 'Ryanp1001', 1, 2, 'kiahz'],            // posted as Bo5 but scored 1-2 (a Bo3 result); four replay files exist
-  ['Desyres', 'Stell4rBurst', 2, 0, 'cyTea'],
+  ['Desyres', 'CaboOsEo304', 2, 0],
+  ['Desyres', 'Ryanp1001', 1, 2],            // posted as Bo5 but scored 1-2 (a Bo3 result); four replay files exist
+  ['Desyres', 'Stell4rBurst', 2, 0],
   // Ro is I love villagers by elimination (not confirmed by a replay).
   ['I love villagers', 'Shahwajeh5', 2, 1],
 ];
@@ -402,17 +420,35 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
     A.gw += a; A.gl += b; B.gw += b; B.gl += a;
     if (decided([nw, ow, a, b], BO)) { A.played++; B.played++; if (a > b) { A.w++; B.l++; } else { B.w++; A.l++; } }
   });
+  // Locked into the Gold League: a player is safe once at most 3 teammates can still finish level with or ahead of him,
+  // even if he loses every match he has left. Players in a faction never face each other, so their results are independent,
+  // and because the handbook has no tiebreaker a tie is counted against him.
+  const MATCHES = 8;
+  const locked = list => {
+    const out = new Set();
+    list.forEach(n => {
+      const me = stats[n].w;
+      const rivals = list.filter(o => o !== n && stats[o].w + (MATCHES - stats[o].played) >= me).length;
+      if (rivals <= 3) out.add(n);
+    });
+    return out;
+  };
   const table = (list, cls, label) => {
+    const safe = locked(list);
     const rows = list.map(n => stats[n]).sort((x, y) => y.w - x.w || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
     return `<div class="team-card ${cls}"><h3>${label}</h3><div class="overflow-x"><table>
       <thead><tr><th class="rank">#</th><th>Player</th><th class="num">Matches</th><th class="num">Games</th><th class="num">Played</th></tr></thead><tbody>${
-      rows.map((r, i) => `<tr class="${i === 3 ? 'cut' : ''}"><td class="rank">${i + 1}</td><td>${esc(r.name)}${SUBS[r.name] ? '*' : ''}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td><td class="num">${r.played}/8</td></tr>`).join('')
+      rows.map((r, i) => `<tr class="${(i === 3 ? 'cut ' : '') + (safe.has(r.name) ? 'locked' : '')}"><td class="rank">${i + 1}</td><td>${esc(r.name)}${SUBS[r.name] ? '*' : ''}${safe.has(r.name) ? '<span class="lock-tag">Gold locked</span>' : ''}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td><td class="num">${r.played}/8</td></tr>`).join('')
       }</tbody></table></div></div>`;
   };
   document.getElementById('s1-tables').innerHTML = table(NEW_WORLD, 'nwc', 'Team Mesoamerica') + table(OW_ACTIVE, 'owc', 'Team Europe');
   const note = document.createElement('p');
   note.className = 'note';
-  note.innerHTML = 'The dashed line is the cut: above it goes to the <b>Gold League</b>, below it to the <b>Silver League</b>. The handbook does not say how ties on wins are broken, so the order inside a tie (game difference, then name) is only a placeholder until that is decided.';
+  const lockedNames = [...locked(NEW_WORLD), ...locked(OW_ACTIVE)];
+  note.innerHTML = 'The dashed line is the cut: above it goes to the <b>Gold League</b>, below it to the <b>Silver League</b>. ' +
+    '<span class="lock-key">Green rows</span> have locked a Gold League place: no more than three teammates can still finish level with or ahead of them, even if they lose every match they have left. ' +
+    (lockedNames.length ? 'Locked so far: <b>' + lockedNames.map(esc).join(', ') + '</b>. ' : 'Nobody has locked a place yet. ') +
+    'The handbook does not say how ties on wins are broken, so a tie is counted against the player, and the order inside a tie (game difference, then name) is only a placeholder until that is decided.';
   document.getElementById('s1-tables').after(note);
 
   // grid
@@ -424,10 +460,9 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
       const m = find(nw, ow);
       if (!m) return '<td class="e">&middot;</td>';
       const cls = decided(m, BO) ? (m[2] > m[3] ? 'w' : 'l') : 'p';
-      const score = `${m[2]}&ndash;${m[3]}`;
-      return `<td class="${cls}">${m[4] ? `<a href="https://aoe2cm.net/draft/${m[4]}" target="_blank" rel="noopener" title="Open this match's map draft">${score}</a>` : score}</td>`;
+      return `<td class="${cls}">${m[2]}&ndash;${m[3]}</td>`;
     }).join('')}</tr>`).join('') + '</tbody>';
-  document.getElementById('mew-note').innerHTML = Object.entries(SUBS).map(([n, v]) => `* ${esc(n)} plays in place of ${esc(v.replaces)} until further notice. `).join('') + 'Click an underlined score to open that match&rsquo;s map draft on aoe2cm.net. Matches without a link have no draft posted yet.';
+  document.getElementById('mew-note').innerHTML = Object.entries(SUBS).map(([n, v]) => `* ${esc(n)} plays in place of ${esc(v.replaces)} until further notice. `).join('');
 })();
 
 // ============================ Stage 2 ============================
