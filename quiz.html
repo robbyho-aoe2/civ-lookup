@@ -316,7 +316,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
 </div>
 <div class="toast hidden" id="toast"></div>
 
-<script src="quiz-data.js?v=6"></script>
+<script src="quiz-data.js?v=7"></script>
 <script>
 /* =====================================================================
    CONFIG
@@ -585,7 +585,7 @@ let REC = loadRec();
 const todayUTC = () => new Date().toISOString().slice(0, 10);
 // The daily is generated from its seed, so it always uses the current question logic. DAILY_REV is part of the seed: bump it
 // whenever the questions or rules change enough that earlier attempts at the same day's set shouldn't count (that "rebuilds" the day).
-const DAILY_REV = 2;
+const DAILY_REV = 3;
 const dailySeed = d => 'daily-' + (d || todayUTC()) + '-r' + DAILY_REV;
 const isTodaysDaily = r => r.mode === 'daily' && r.date === todayUTC() && r.seed === dailySeed();
 const bestRun = runs => runs.reduce((b, r) => (!b || r.score > b.score ? r : b), null);
