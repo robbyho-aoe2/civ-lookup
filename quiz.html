@@ -96,6 +96,14 @@ input[type=text]:focus{outline:none;border-color:var(--amber);}
 .flag{background:none;border:0;color:var(--text3);font:inherit;font-size:11.5px;cursor:pointer;text-decoration:underline;padding:4px;}
 .flag:hover{color:var(--text2);}
 .hint{font-size:11px;color:var(--text3);text-align:center;margin-top:12px;}
+.qimgwrap{display:flex;justify-content:center;margin:2px 0 18px;}
+.qimgwrap img{width:168px;height:168px;object-fit:contain;padding:16px;border-radius:16px;border:1px solid rgba(232,184,75,.35);background:radial-gradient(circle at 50% 40%,#2c2418,#15110c);box-shadow:0 6px 28px rgba(0,0,0,.45),inset 0 0 30px rgba(232,184,75,.06);}
+.tag.round{background:rgba(232,184,75,.14);color:var(--gold);border-color:rgba(232,184,75,.5);}
+.intro-card{text-align:center;padding:34px 22px;background:linear-gradient(180deg,rgba(232,184,75,.07),transparent 60%),var(--surf);border-color:rgba(232,184,75,.35);}
+.intro-card h2{font-family:Georgia,"Times New Roman",serif;font-size:28px;margin:12px 0 8px;color:var(--text);}
+.intro-card p{max-width:420px;margin:0 auto 20px;}
+.intro-card .crest-row{display:flex;gap:10px;justify-content:center;margin:0 0 6px;}
+.intro-card .crest-row img{width:44px;height:44px;object-fit:contain;opacity:.9;}
 
 /* over */
 .over-top{display:flex;gap:22px;align-items:center;flex-wrap:wrap;margin-bottom:16px;}
@@ -224,9 +232,18 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
       </div>
       <div class="ages" id="h-ages"></div>
       <div class="age-label"><span id="h-agename"></span><span id="h-qno"></span></div>
-      <div class="qcard">
+      <div class="qcard intro-card hidden" id="round-intro">
+        <div class="crest-row" id="round-crests"></div>
+        <span class="tag round">Bonus section</span>
+        <h2>Emblem round</h2>
+        <p class="muted" id="round-blurb"></p>
+        <button class="btn gold" id="btn-round-go">Start the round →</button>
+        <div class="hint">Press Enter to start. The same rules apply: a wrong answer is a strike.</div>
+      </div>
+      <div class="qcard" id="qcard">
         <div class="qmeta"><span class="tag" id="q-cat"></span><span class="tag tier" id="q-tier"></span></div>
         <p class="qtext" id="q-text"></p>
+        <div class="qimgwrap hidden" id="q-img"></div>
         <div class="opts" id="q-opts"></div>
         <div id="q-why" class="why hidden"></div>
         <div class="after hidden" id="q-after">
@@ -298,7 +315,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
 </div>
 <div class="toast hidden" id="toast"></div>
 
-<script src="quiz-data.js?v=3"></script>
+<script src="quiz-data.js?v=4"></script>
 <script>
 /* =====================================================================
    CONFIG
@@ -343,7 +360,7 @@ function finish(r, o) {
   // o: {key,cat,tier,text,correct,wrongs,civ,why,sortNumeric}
   let opts = [o.correct].concat(o.wrongs);
   if (o.sortNumeric) opts.sort((a, b) => a - b); else opts = shuffle(r, opts);
-  return { key: o.key, cat: o.cat, tier: o.tier, text: o.text, opts: opts.map(String), civ: !!o.civ, ans: opts.indexOf(o.correct), why: o.why };
+  return { key: o.key, cat: o.cat, tier: o.tier, text: o.text, opts: opts.map(String), civ: !!o.civ, ans: opts.indexOf(o.correct), why: o.why, img: o.img || null, round: o.round || 0, roundPos: o.roundPos || 0, roundSize: o.roundSize || 0 };
 }
 
 function genAvail(r, tier, used) {
@@ -517,8 +534,32 @@ function targetTier(i, r) {
   let row = ramp[0][1]; for (const [from, t] of ramp) if (i >= from) row = t;
   return +weighted(r, row);
 }
+/* ---------- Emblem rounds: a short section between tiers where you name a civilization from its icon ---------- */
+const ROUND_START = 7, ROUND_GAP = 12, ROUND_SIZE = 3;          // rounds cover questions 8-10, 20-22, 32-34, ...
+const EMB_ORIGINAL = ['Britons', 'Byzantines', 'Celts', 'Chinese', 'Franks', 'Goths', 'Japanese', 'Mongols', 'Persians', 'Saracens', 'Teutons', 'Turks', 'Vikings'];
+const EMB_MIDDLE = ['Aztecs', 'Huns', 'Koreans', 'Maya', 'Spanish', 'Italians', 'Magyars', 'Slavs', 'Berbers', 'Ethiopians', 'Malians', 'Portuguese', 'Burmese', 'Khmer', 'Malay', 'Vietnamese'];
+const embTier = c => EMB_ORIGINAL.includes(c) ? 2 : EMB_MIDDLE.includes(c) ? 3 : 4;   // better-known civs first, newer ones later
+function roundInfo(i) {
+  if (i < ROUND_START) return null;
+  const k = Math.floor((i - ROUND_START) / ROUND_GAP), pos = (i - ROUND_START) - k * ROUND_GAP;
+  return pos < ROUND_SIZE ? { k, pos } : null;
+}
+function genEmblem(r, ri, used) {
+  const tier = ri.k === 0 ? 2 : ri.k === 1 ? 3 : 4;
+  const pool = CIVS.filter(c => embTier(c) === tier && !used.has('emb:' + c));
+  if (!pool.length) return null;
+  const civ = pick(r, pool);
+  const uus = UU.filter(u => u.civ === civ).map(u => u.unit);
+  const q = finish(r, { key: 'emb:' + civ, cat: 'Emblems', tier, civ: false,
+    text: 'Which civilization is this?', correct: civ, wrongs: sample(r, CIVS.filter(c => c !== civ && embTier(c) === tier), 3),
+    why: `That is the ${civ} emblem.` + (uus.length ? ` ${uus.length > 1 ? 'Their unique units are' : 'Their unique unit is'} ${listNames(uus)}.` : '') });
+  q.img = civIcon(civ); q.round = ri.k + 1; q.roundPos = ri.pos; q.roundSize = ROUND_SIZE;
+  return q;
+}
 function makeQuestion(seed, i, used) {
   const r = mulberry32(hashStr(seed + ':' + i));
+  const ri = roundInfo(i);
+  if (ri) { const eq = genEmblem(r, ri, used); if (eq) return eq; }
   const tier = targetTier(i, r);
   for (let attempt = 0; attempt < 40; attempt++) {
     const t = attempt < 20 ? tier : Math.max(1, Math.min(5, tier + (r() < .5 ? -1 : 1)));
@@ -558,8 +599,18 @@ function nextQuestion() {
   const q = makeQuestion(G.seed, G.i, G.used);
   if (!q) { endRun(true); return; }
   G.q = q; G.answered = false; G.used.add(q.key);
+  if (q.round && q.roundPos === 0) {            // a new Emblem round: show the section card first
+    G.intro = true; renderHud();
+    const sample3 = CIVS.filter(c => embTier(c) !== q.tier).sort(() => Math.random() - .5).slice(0, 5);   // decoration only: never the civs the round will ask about
+    $('round-crests').innerHTML = sample3.map(c => `<img src="${civIcon(c)}" alt="">`).join('');
+    $('round-blurb').textContent = `Name the next ${q.roundSize} civilizations from their emblem alone. ${q.round === 1 ? 'These are the original civilizations.' : q.round === 2 ? 'These come from the earlier expansions.' : 'These are the newer civilizations, so they are harder.'}`;
+    show('round-intro', true); show('qcard', false);
+    return;
+  }
+  G.intro = false; show('round-intro', false); show('qcard', true);
   renderQuestion();
 }
+function startRound() { if (!G || !G.intro) return; G.intro = false; show('round-intro', false); show('qcard', true); renderQuestion(); }
 function renderHud() {
   $('h-score').textContent = G.score; $('h-correct').textContent = G.correct; $('h-streak').textContent = G.streak;
   $('h-strikes').innerHTML = Array.from({ length: MAX_STRIKES }, (_, k) => `<div class="strike ${k < G.wrongRow ? 'hit' : ''}">✕</div>`).join('');
@@ -570,14 +621,15 @@ function renderQuestion() {
   $('h-ages').innerHTML = AGES.map((a, k) => `<div class="age ${k + 1 < tier ? 'done' : k + 1 === tier ? 'now' : ''}"></div>`).join('');
   $('h-agename').innerHTML = `<b>${AGES[tier - 1]}</b> · ${TIER_POINTS[tier]} pt${TIER_POINTS[tier] > 1 ? 's' : ''} per answer`;
   $('h-qno').textContent = 'Question ' + (G.i + 1);
-  $('q-cat').textContent = q.cat; $('q-tier').textContent = AGES[tier - 1];
+  $('q-cat').textContent = q.round ? `Emblem round ${q.roundPos + 1}/${q.roundSize}` : q.cat; $('q-cat').classList.toggle('round', !!q.round); $('q-tier').textContent = AGES[tier - 1];
   $('q-text').textContent = q.text;
+  $('q-img').innerHTML = q.img ? `<img src="${esc(q.img)}" alt="Civilization emblem">` : ''; show('q-img', !!q.img);
   $('q-opts').innerHTML = q.opts.map((o, k) => `<button class="opt" data-k="${k}"><span class="k">${'ABCD'[k]}</span>${q.civ ? `<img src="${civIcon(o)}" alt="" onerror="this.style.display='none'">` : ''}<span class="lab">${esc(o)}</span></button>`).join('');
   show('q-why', false); show('q-after', false);
   $('btn-next').textContent = 'Next →';
 }
 function answer(k) {
-  if (!G || G.answered || G.over) return; G.answered = true;
+  if (!G || G.answered || G.over || G.intro) return; G.answered = true;
   const q = G.q, ok = k === q.ans;
   G.asked++; G.maxTier = Math.max(G.maxTier, q.tier);
   const c = G.cats[q.cat] = G.cats[q.cat] || [0, 0]; c[1]++;
@@ -731,6 +783,7 @@ $('btn-code-go').onclick = () => { const c = $('code-in').value.trim(); if (!c) 
 $('code-in').addEventListener('keydown', e => { if (e.key === 'Enter') $('btn-code-go').click(); });
 $('name').addEventListener('change', readName);
 $('btn-next').onclick = advance;
+$('btn-round-go').onclick = startRound;
 $('q-opts').addEventListener('click', e => { const b = e.target.closest('.opt'); if (b) answer(+b.dataset.k); });
 $('btn-again').onclick = () => { show('screen-over', false); show('screen-start', true); renderStart(); startRun(newSeed(), 'run'); };
 $('btn-sameseed').onclick = () => { startRun(LAST.run.seed, LAST.run.mode, LAST.vs); };
@@ -753,6 +806,7 @@ document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey) return;
   if ($('screen-play').classList.contains('hidden')) return;
   const k = e.key.toLowerCase();
+  if (G.intro) { if (k === 'enter' || k === ' ') { e.preventDefault(); startRound(); } return; }
   if (!G.answered) { const i = 'abcd'.indexOf(k); const n = '1234'.indexOf(k); if (i >= 0) answer(i); else if (n >= 0) answer(n); }
   else if (k === 'enter' || k === ' ') { e.preventDefault(); advance(); }
 });
