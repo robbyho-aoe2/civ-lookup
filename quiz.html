@@ -266,6 +266,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
           <div class="bigscore"><span id="o-score">0</span><small>POINTS</small></div>
         </div>
         <div class="kpis" id="o-kpis"></div>
+        <div class="muted hidden" id="o-board" style="margin:10px 0 0;font-weight:700;"></div>
         <div class="grid" id="o-grid"></div>
         <div class="cardwrap"><canvas id="share-canvas" width="1200" height="675"></canvas></div>
         <div class="row">
@@ -324,7 +325,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
 // Set this to a deployed scoreboard endpoint to turn the global leaderboard on (see README in quiz-worker/ if present).
 // GET  {API}/top?scope=all|daily&date=YYYY-MM-DD  ->  [{name,score,correct,asked,tier,date}]
 // POST {API}/submit  {name,score,correct,asked,tier,seed,mode,v}
-const QUIZ_API = '';
+const QUIZ_API = 'https://aoe2-quiz-scores.robbyho.workers.dev';
 const SITE = 'https://aoe2autoscout.com/quiz.html';
 const MAX_STRIKES = 3;
 const STRIKE_CLEAR = 2;   // right answers in a row needed to wipe your strikes (was 1; an 80% player could last 100+ questions)
@@ -582,6 +583,8 @@ const LS = 'aoe2quiz:v1';
 function loadRec() { try { const x = JSON.parse(localStorage.getItem(LS)); if (x && x.runs) return x; } catch (e) {} return { name: '', runs: [], cats: {}, seen: {} }; }
 function saveRec() { try { localStorage.setItem(LS, JSON.stringify(REC)); } catch (e) {} }
 let REC = loadRec();
+// A random private id so the shared scoreboard can tell players apart (and keep one best row each) without accounts.
+if (!REC.pid) { REC.pid = (crypto.randomUUID ? crypto.randomUUID() : 'p' + Math.random().toString(36).slice(2) + Date.now().toString(36)); saveRec(); }
 const todayUTC = () => new Date().toISOString().slice(0, 10);
 // The daily is generated from its seed, so it always uses the current question logic. DAILY_REV is part of the seed: bump it
 // whenever the questions or rules change enough that earlier attempts at the same day's set shouldn't count (that "rebuilds" the day).
@@ -678,7 +681,17 @@ function endRun(cleared) {
   for (const c in run.cats) { const t = REC.cats[c] = REC.cats[c] || [0, 0]; t[0] += run.cats[c][0]; t[1] += run.cats[c][1]; }
   saveRec();
   LAST = { run, wasPB, cleared, vs: G.vs };
-  if (QUIZ_API) { try { fetch(QUIZ_API + '/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: run.name, score: run.score, correct: run.correct, asked: run.asked, tier: run.tier, seed: run.seed, mode: run.mode, v: 1 }) }).catch(() => {}); } catch (e) {} }
+  $('o-board').classList.add('hidden');
+  if (QUIZ_API && run.mode === 'daily') {   // only the daily challenge goes on the shared boards: everyone gets the same questions
+    try {
+      fetch(QUIZ_API + '/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: REC.pid, name: run.name, score: run.score, correct: run.correct, asked: run.asked, tier: run.tier, seed: run.seed, mode: run.mode, v: 1 }) })
+        .then(r => r.json()).then(j => {
+          const d = j && j.ranks && j.ranks.daily, a = j && j.ranks && j.ranks.all; if (!d) return;
+          $('o-board').textContent = `🏆 Today's daily board: #${d.rank} of ${d.of}` + (a ? `  ·  All-time: #${a.rank} of ${a.of}` : '') + (d.best > run.score ? `  ·  your best today is ${d.best}` : '');
+          $('o-board').classList.remove('hidden');
+        }).catch(() => {});
+    } catch (e) {}
+  }
   show('screen-play', false); show('screen-over', true);
   renderOver();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -873,10 +886,10 @@ async function renderBoard(mode) {
     note.textContent = 'Your own best runs on this device.';
     render(REC.runs.slice().sort((a, b) => b.score - a.score || b.correct - a.correct).slice(0, 15));
   } else if (mode === 'daily') {
-    if (QUIZ_API) { note.textContent = 'Best scores on today\'s daily challenge, from everyone.'; tbl.innerHTML = '<p class="muted">Loading…</p>'; try { const r = await fetch(`${QUIZ_API}/top?scope=daily&date=${todayUTC()}`); render(await r.json()); } catch (e) { tbl.innerHTML = '<p class="muted">Could not reach the scoreboard right now.</p>'; } }
+    if (QUIZ_API) { note.textContent = 'Best score per player on today\'s daily challenge. Only the daily counts here, since everyone gets the same questions.'; tbl.innerHTML = '<p class="muted">Loading…</p>'; try { const r = await fetch(`${QUIZ_API}/top?scope=daily&date=${todayUTC()}`); render(await r.json()); } catch (e) { tbl.innerHTML = '<p class="muted">Could not reach the scoreboard right now.</p>'; } }
     else { note.textContent = 'Your attempts at today\'s daily challenge on this device.'; render(REC.runs.filter(isTodaysDaily).sort((a, b) => b.score - a.score).slice(0, 15)); }
   } else {
-    if (QUIZ_API) { note.textContent = 'All-time best scores from everyone.'; tbl.innerHTML = '<p class="muted">Loading…</p>'; try { const r = await fetch(`${QUIZ_API}/top?scope=all`); render(await r.json()); } catch (e) { tbl.innerHTML = '<p class="muted">Could not reach the scoreboard right now.</p>'; } }
+    if (QUIZ_API) { note.textContent = 'Best daily-challenge score ever, one row per player.'; tbl.innerHTML = '<p class="muted">Loading…</p>'; try { const r = await fetch(`${QUIZ_API}/top?scope=all`); render(await r.json()); } catch (e) { tbl.innerHTML = '<p class="muted">Could not reach the scoreboard right now.</p>'; } }
     else { note.innerHTML = 'The shared leaderboard is not switched on yet, so scores are only saved on this device for now. To compete today, send a <b>challenge link</b> from your results screen: your friend gets the exact same questions and sees your score to beat.'; tbl.innerHTML = ''; }
   }
 }
@@ -884,7 +897,7 @@ $('board-tabs').addEventListener('click', e => { const b = e.target.closest('but
 $('btn-export').onclick = () => { const b = new Blob([JSON.stringify(REC)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'aoe2-quiz-records.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); };
 $('btn-import').onclick = () => $('file-import').click();
 $('file-import').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const x = JSON.parse(await f.text()); if (!x || !Array.isArray(x.runs)) throw 0; const have = new Set(REC.runs.map(r => r.t + ':' + r.seed)); x.runs.forEach(r => { if (!have.has(r.t + ':' + r.seed)) REC.runs.push(r); }); REC.runs.sort((a, b) => a.t - b.t); REC.cats = REC.cats || {}; for (const c in (x.cats || {})) { /* category totals are rebuilt below */ } REC.cats = {}; REC.runs.forEach(r => { for (const c in r.cats) { const t = REC.cats[c] = REC.cats[c] || [0, 0]; t[0] += r.cats[c][0]; t[1] += r.cats[c][1]; } }); saveRec(); renderRecords(); toast('Records imported.'); } catch (err) { toast('That file is not a quiz records export.'); } e.target.value = ''; };
-$('btn-wipe').onclick = () => { if (!$('btn-wipe').dataset.sure) { $('btn-wipe').dataset.sure = 1; $('btn-wipe').textContent = 'Click again to clear everything'; setTimeout(() => { delete $('btn-wipe').dataset.sure; $('btn-wipe').textContent = 'Clear records'; }, 4000); return; } REC = { name: REC.name, runs: [], cats: {}, seen: {} }; saveRec(); delete $('btn-wipe').dataset.sure; $('btn-wipe').textContent = 'Clear records'; renderRecords(); renderStart(); toast('Records cleared.'); };
+$('btn-wipe').onclick = () => { if (!$('btn-wipe').dataset.sure) { $('btn-wipe').dataset.sure = 1; $('btn-wipe').textContent = 'Click again to clear everything'; setTimeout(() => { delete $('btn-wipe').dataset.sure; $('btn-wipe').textContent = 'Clear records'; }, 4000); return; } REC = { name: REC.name, pid: REC.pid, runs: [], cats: {}, seen: {} }; saveRec(); delete $('btn-wipe').dataset.sure; $('btn-wipe').textContent = 'Clear records'; renderRecords(); renderStart(); toast('Records cleared.'); };
 
 /* =====================================================================
    BOOT
