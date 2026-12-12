@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>AoE2 Quiz — AoE2 Auto Scout</title>
+<style>
+:root{
+  --bg:#100E0C;--surf:#17130F;--surf2:#1F1A15;--border:#241F1A;--border2:#362E24;
+  --amber:#3F9B72;--amberL:#5FB88C;--amberBg:rgba(63,155,114,.12);
+  --text:#EDE8DD;--text2:#8F8578;--text3:#5C544A;
+  --blue:#60a5fa;--yellow:#fbbf24;--red:#f87171;--green:#4ade80;--gold:#E8B84B;
+  --greenBg:rgba(74,222,128,.12);--redBg:rgba(248,113,113,.12);
+  --radius:9px;
+}
+*{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;}
+.wrap{max-width:860px;margin:0 auto;padding:28px 20px 60px;}
+header{display:flex;align-items:center;gap:14px;margin-bottom:22px;padding-bottom:18px;border-bottom:1px solid var(--border);}
+header h1{font-size:20px;margin:0;}
+header .subtitle{font-size:12px;color:var(--text3);margin-top:2px;}
+header .support-line{font-size:12px;color:var(--text3);margin:8px 0 0;line-height:1.5;}
+header .support-line a{color:var(--amberL);text-decoration:none;font-weight:600;white-space:nowrap;}
+.page-tabs{display:flex;gap:6px;margin:0 0 22px;border-bottom:1px solid var(--border);flex-wrap:wrap;}
+.page-tabs a{padding:10px 16px;font-size:13px;font-weight:600;color:var(--text2);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;}
+.page-tabs a:hover{color:var(--text);}
+.page-tabs a.on{color:var(--amberL);border-bottom-color:var(--amber);}
+.card{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:22px;margin-bottom:18px;}
+.card h2{font-size:15px;margin:0 0 6px;color:var(--amberL);}
+.muted{color:var(--text2);font-size:12.5px;line-height:1.6;}
+.tab-row{display:flex;gap:8px;margin:0 0 18px;flex-wrap:wrap;}
+.tab-row button{background:var(--surf2);border:1px solid var(--border2);color:var(--text2);font:inherit;font-size:13px;font-weight:700;padding:8px 16px;border-radius:20px;cursor:pointer;}
+.tab-row button:hover{color:var(--text);}
+.tab-row button.on{background:var(--amberBg);color:var(--amberL);border-color:rgba(95,184,140,.4);}
+.btn{background:var(--amber);color:#08140e;border:0;font:inherit;font-weight:800;font-size:14px;padding:11px 22px;border-radius:10px;cursor:pointer;}
+.btn:hover{background:var(--amberL);}
+.btn.ghost{background:var(--surf2);color:var(--text);border:1px solid var(--border2);font-weight:700;}
+.btn.ghost:hover{border-color:var(--amber);color:var(--amberL);}
+.btn:disabled{opacity:.5;cursor:default;}
+.btn.gold{background:var(--gold);color:#1a1204;}
+.btn.gold:hover{background:#f3c862;}
+input[type=text]{background:var(--surf2);border:1px solid var(--border2);color:var(--text);font:inherit;font-size:14px;padding:9px 12px;border-radius:8px;min-width:0;}
+input[type=text]:focus{outline:none;border-color:var(--amber);}
+.hidden{display:none!important;}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
+
+/* start */
+.hero{text-align:center;padding:10px 0 4px;}
+.hero h2{font-size:26px;color:var(--text);margin:0 0 8px;font-family:Georgia,"Times New Roman",serif;letter-spacing:.3px;}
+.hero p{max-width:560px;margin:0 auto 18px;}
+.rules{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0;}
+.rule{background:var(--surf2);border:1px solid var(--border2);border-radius:var(--radius);padding:12px 12px;font-size:12.5px;color:var(--text2);line-height:1.5;}
+.rule b{display:block;color:var(--text);font-size:13px;margin-bottom:3px;}
+.modes{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:16px 0 8px;}
+.name-row{display:flex;gap:8px;justify-content:center;align-items:center;margin:14px 0 4px;flex-wrap:wrap;}
+.banner{background:rgba(232,184,75,.08);border:1px solid rgba(232,184,75,.35);color:var(--gold);border-radius:var(--radius);padding:10px 14px;font-size:13px;margin:0 0 16px;text-align:center;}
+.stat-strip{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px;}
+.chip{font-size:11.5px;font-weight:700;padding:5px 11px;border-radius:20px;background:var(--surf2);border:1px solid var(--border2);color:var(--text2);}
+.chip b{color:var(--text);}
+
+/* play */
+.hud{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
+.hud .stat{font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;font-weight:700;}
+.hud .stat b{display:block;font-size:22px;color:var(--text);letter-spacing:0;font-variant-numeric:tabular-nums;line-height:1.1;}
+.strikes{display:flex;gap:6px;align-items:center;}
+.strike{width:26px;height:26px;border-radius:50%;border:2px solid var(--border2);display:flex;align-items:center;justify-content:center;font-size:13px;color:transparent;transition:.2s;}
+.strike.hit{background:var(--redBg);border-color:var(--red);color:var(--red);}
+.ages{display:flex;gap:4px;margin:0 0 14px;}
+.age{flex:1;height:6px;border-radius:3px;background:var(--surf2);position:relative;}
+.age.done{background:var(--amber);}
+.age.now{background:var(--gold);}
+.age-label{display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin:-8px 0 14px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;}
+.age-label b{color:var(--gold);}
+.qcard{background:var(--surf);border:1px solid var(--border);border-radius:14px;padding:22px 22px 18px;}
+.qmeta{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap;}
+.tag{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;padding:3px 9px;border-radius:20px;background:var(--amberBg);color:var(--amberL);border:1px solid rgba(95,184,140,.3);}
+.tag.tier{background:rgba(232,184,75,.1);color:var(--gold);border-color:rgba(232,184,75,.35);}
+.qtext{font-size:19px;line-height:1.45;font-weight:650;margin:0 0 18px;white-space:pre-line;}
+.opts{display:grid;gap:10px;}
+.opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--surf2);border:1px solid var(--border2);color:var(--text);font:inherit;font-size:15px;padding:12px 14px;border-radius:10px;cursor:pointer;transition:border-color .12s,background .12s,transform .08s;}
+.opt:hover:not(:disabled){border-color:var(--amber);background:#241e17;}
+.opt:active:not(:disabled){transform:scale(.995);}
+.opt .k{flex:none;width:28px;height:28px;border-radius:8px;background:var(--bg);border:1px solid var(--border2);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;color:var(--text2);}
+.opt img{width:28px;height:28px;object-fit:contain;flex:none;}
+.opt .lab{flex:1;min-width:0;}
+.opt.right{background:var(--greenBg);border-color:var(--green);}
+.opt.right .k{background:var(--green);color:#052e12;border-color:var(--green);}
+.opt.wrong{background:var(--redBg);border-color:var(--red);animation:shake .3s;}
+.opt.wrong .k{background:var(--red);color:#2b0707;border-color:var(--red);}
+.opt:disabled{cursor:default;}
+.opt:disabled:not(.right):not(.wrong){opacity:.55;}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.why{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--surf2);border:1px solid var(--border2);font-size:13px;line-height:1.55;color:var(--text2);}
+.why b.ok{color:var(--green);} .why b.no{color:var(--red);}
+.after{display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:10px;flex-wrap:wrap;}
+.flag{background:none;border:0;color:var(--text3);font:inherit;font-size:11.5px;cursor:pointer;text-decoration:underline;padding:4px;}
+.flag:hover{color:var(--text2);}
+.hint{font-size:11px;color:var(--text3);text-align:center;margin-top:12px;}
+
+/* over */
+.over-top{display:flex;gap:22px;align-items:center;flex-wrap:wrap;margin-bottom:16px;}
+.rank{font-family:Georgia,serif;font-size:26px;font-weight:700;color:var(--gold);line-height:1.15;}
+.bigscore{font-size:56px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;}
+.bigscore small{font-size:13px;color:var(--text2);font-weight:700;letter-spacing:.05em;margin-left:6px;}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0;}
+.kpi{background:var(--surf2);border:1px solid var(--border2);border-radius:var(--radius);padding:10px 12px;}
+.kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums;}
+.kpi span{font-size:10.5px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;font-weight:700;}
+.cardwrap{margin:16px 0;border:1px solid var(--border2);border-radius:12px;overflow:hidden;background:#000;}
+.cardwrap canvas{display:block;width:100%;height:auto;}
+.grid{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0;}
+.sq{width:14px;height:14px;border-radius:3px;background:var(--green);}
+.sq.x{background:var(--red);}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--surf2);border:1px solid var(--amber);color:var(--text);padding:10px 18px;border-radius:10px;font-size:13px;z-index:50;box-shadow:0 8px 30px rgba(0,0,0,.5);}
+
+/* records */
+table{width:100%;border-collapse:collapse;margin-top:6px;font-size:12.5px;}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--border);vertical-align:middle;}
+th{color:var(--text3);font-weight:600;text-transform:uppercase;font-size:9.5px;letter-spacing:.04em;white-space:nowrap;}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
+.overflow-x{overflow-x:auto;}
+.bar{height:8px;border-radius:4px;background:var(--surf2);overflow:hidden;min-width:80px;}
+.bar i{display:block;height:100%;background:var(--amber);}
+.ach{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-top:8px;}
+.ach div{background:var(--surf2);border:1px solid var(--border2);border-radius:var(--radius);padding:10px 12px;font-size:12px;color:var(--text3);}
+.ach div.got{border-color:rgba(232,184,75,.5);color:var(--text2);}
+.ach div b{display:block;color:var(--text3);font-size:13px;margin-bottom:2px;}
+.ach div.got b{color:var(--gold);}
+
+@media (max-width:640px){
+  .wrap{padding:16px 14px 50px;}
+  .page-tabs{flex-wrap:nowrap;overflow-x:auto;gap:0;margin-bottom:12px;scrollbar-width:none;}
+  .page-tabs::-webkit-scrollbar{display:none;}
+  .page-tabs a{flex:none;padding:8px 10px;font-size:12px;white-space:nowrap;}
+  .rules{grid-template-columns:1fr;}
+  .kpis{grid-template-columns:repeat(2,1fr);}
+  .qtext{font-size:17px;}
+  .bigscore{font-size:46px;}
+  .qcard{padding:16px 14px;}
+}
+</style>
+<script data-goatcounter="https://robbyho.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<script src="pwa.js?v=312" defer></script>
+<meta name="description" content="The AoE2 Quiz: multiple-choice questions on civs, units, techs and the tech tree that get harder every Age. Three wrong in a row and you're out. Share your score.">
+<link rel="canonical" href="https://aoe2autoscout.com/quiz.html">
+<meta property="og:site_name" content="AoE2 Auto Scout">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AoE2 Quiz — AoE2 Auto Scout">
+<meta property="og:description" content="Multiple-choice AoE2 questions that get harder every Age. Three wrong in a row and you're out. How far can you get?">
+<meta property="og:url" content="https://aoe2autoscout.com/quiz.html">
+<meta property="og:image" content="https://aoe2autoscout.com/app-icons/share-square.png">
+<meta property="og:image:width" content="1024">
+<meta property="og:image:height" content="1024">
+<meta name="twitter:card" content="summary">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>AoE2 Quiz</h1>
+      <div class="subtitle">How far up the Ages can you get?</div>
+      <p class="support-line">Auto Scout is free to use. A tip to the channel is the best way to help keep it going. <a href="https://streamelements.com/notatheist/tip" target="_blank" rel="noopener">Tip the channel ↗</a></p>
+    </div>
+  </header>
+
+  <nav class="page-tabs">
+    <a href="index.html">🏠 Auto Scout</a>
+    <a href="console-live.html">🎮 Console Live</a>
+    <a href="player.html">🔎 Player Spotlight</a>
+    <a href="competitive.html">Nations Cup</a>
+    <a href="clash.html">⚔️ Clash of Continents</a>
+    <a href="quiz.html" class="on">🧠 Quiz</a>
+    <a href="insights.html">📊 Console Insights</a>
+    <a href="leaderboard.html">🏆 Leaderboard</a>
+    <a href="civ-insights.html">🧮 Civ Insights</a>
+    <a href="ccl.html">CCL</a>
+    <a href="podcast.html">🎙️ Podcast</a>
+    <a href="build-order.html">🛠️ Build Order</a>
+    <a href="investigations.html">🕵️ Investigations</a>
+  </nav>
+
+  <div class="tab-row" id="tabs">
+    <button data-tab="play" class="on">Play</button>
+    <button data-tab="records">My records</button>
+    <button data-tab="board">Leaderboard</button>
+  </div>
+
+  <!-- PLAY -->
+  <section id="tab-play">
+    <div id="screen-start" class="card">
+      <div id="challenge-banner" class="banner hidden"></div>
+      <div class="hero">
+        <h2>How far can you get?</h2>
+        <p class="muted">Multiple-choice questions on civs, units, techs and the tech tree. They start in the Dark Age and get harder as you go. <b style="color:var(--text)">Three wrong in a row ends your run.</b></p>
+      </div>
+      <div class="rules">
+        <div class="rule"><b>🛡️ Three strikes</b>Every wrong answer is a strike. Get one right and your strikes reset.</div>
+        <div class="rule"><b>🏰 Climb the Ages</b>Dark, Feudal, Castle, Imperial, then the Wonder tier. Harder tiers are worth more points.</div>
+        <div class="rule"><b>🔗 Challenge friends</b>Every run has a code. Send your link and they get the exact same questions.</div>
+      </div>
+      <div class="name-row">
+        <label for="name" class="muted">Your name</label>
+        <input type="text" id="name" maxlength="24" placeholder="Anonymous Scout" autocomplete="off">
+      </div>
+      <div class="modes">
+        <button class="btn" id="btn-start">Start a run</button>
+        <button class="btn gold" id="btn-daily">Daily challenge</button>
+        <button class="btn ghost" id="btn-code">Enter a code</button>
+      </div>
+      <div class="row hidden" id="code-row" style="justify-content:center;margin:10px 0 0;">
+        <input type="text" id="code-in" placeholder="Challenge code" maxlength="40" autocomplete="off">
+        <button class="btn ghost" id="btn-code-go">Play it</button>
+      </div>
+      <div class="stat-strip" id="start-stats"></div>
+      <p class="muted" style="text-align:center;margin:16px 0 0;">The daily challenge is the same set of questions for everyone, and it resets at midnight UTC.</p>
+    </div>
+
+    <div id="screen-play" class="hidden">
+      <div class="hud">
+        <div class="stat">Score<b id="h-score">0</b></div>
+        <div class="stat">Correct<b id="h-correct">0</b></div>
+        <div class="stat">Streak<b id="h-streak">0</b></div>
+        <div class="strikes" id="h-strikes" title="Three wrong in a row ends the run"></div>
+      </div>
+      <div class="ages" id="h-ages"></div>
+      <div class="age-label"><span id="h-agename"></span><span id="h-qno"></span></div>
+      <div class="qcard">
+        <div class="qmeta"><span class="tag" id="q-cat"></span><span class="tag tier" id="q-tier"></span></div>
+        <p class="qtext" id="q-text"></p>
+        <div class="opts" id="q-opts"></div>
+        <div id="q-why" class="why hidden"></div>
+        <div class="after hidden" id="q-after">
+          <button class="flag" id="btn-flag" title="Copy this question to send as a correction">⚑ Think this is wrong?</button>
+          <button class="btn" id="btn-next">Next →</button>
+        </div>
+      </div>
+      <div class="hint">Press A–D or 1–4 to answer, Enter for the next question.</div>
+    </div>
+
+    <div id="screen-over" class="hidden">
+      <div class="card">
+        <div id="o-banner" class="banner hidden"></div>
+        <div class="over-top">
+          <div>
+            <div class="muted" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700;font-size:11px;">Run over</div>
+            <div class="rank" id="o-rank"></div>
+          </div>
+          <div class="bigscore"><span id="o-score">0</span><small>POINTS</small></div>
+        </div>
+        <div class="kpis" id="o-kpis"></div>
+        <div class="grid" id="o-grid"></div>
+        <div class="cardwrap"><canvas id="share-canvas" width="1200" height="675"></canvas></div>
+        <div class="row">
+          <button class="btn" id="btn-dl">⬇ Download image</button>
+          <button class="btn ghost" id="btn-copyimg">Copy image</button>
+          <button class="btn ghost" id="btn-share">Share…</button>
+          <button class="btn ghost" id="btn-copytext">Copy result text</button>
+          <button class="btn gold" id="btn-challenge">Copy challenge link</button>
+        </div>
+        <div class="row" style="margin-top:14px;">
+          <button class="btn" id="btn-again">Play again</button>
+          <button class="btn ghost" id="btn-sameseed">Retry this exact set</button>
+          <span class="muted" id="o-code"></span>
+        </div>
+      </div>
+      <div class="card" id="o-cats-card">
+        <h2>How you did by topic</h2>
+        <div id="o-cats"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RECORDS -->
+  <section id="tab-records" class="hidden">
+    <div class="card"><h2>Your records</h2><p class="muted" id="rec-note"></p><div class="kpis" id="rec-kpis"></div></div>
+    <div class="card"><h2>Accuracy by topic</h2><div id="rec-cats" class="overflow-x"></div></div>
+    <div class="card"><h2>Badges</h2><div class="ach" id="rec-ach"></div></div>
+    <div class="card"><h2>Recent runs</h2><div class="overflow-x" id="rec-runs"></div></div>
+    <div class="card"><h2>Backup</h2><p class="muted">Your records live in this browser only. Export them to move to another device or keep a backup.</p>
+      <div class="row"><button class="btn ghost" id="btn-export">Export records</button><button class="btn ghost" id="btn-import">Import records</button><button class="btn ghost" id="btn-wipe">Clear records</button></div>
+      <input type="file" id="file-import" accept="application/json" class="hidden">
+    </div>
+  </section>
+
+  <!-- LEADERBOARD -->
+  <section id="tab-board" class="hidden">
+    <div class="card">
+      <h2>Leaderboard</h2>
+      <div class="tab-row" id="board-tabs" style="margin-bottom:10px;">
+        <button data-b="device" class="on">This device</button>
+        <button data-b="daily">Today's challenge</button>
+        <button data-b="global">Everyone</button>
+      </div>
+      <p class="muted" id="board-note"></p>
+      <div class="overflow-x" id="board-table"></div>
+    </div>
+  </section>
+</div>
+<div class="toast hidden" id="toast"></div>
+
+<script src="quiz-data.js?v=1"></script>
+<script>
+/* =====================================================================
+   CONFIG
+   ===================================================================== */
+// Set this to a deployed scoreboard endpoint to turn the global leaderboard on (see README in quiz-worker/ if present).
+// GET  {API}/top?scope=all|daily&date=YYYY-MM-DD  ->  [{name,score,correct,asked,tier,date}]
+// POST {API}/submit  {name,score,correct,asked,tier,seed,mode,v}
+const QUIZ_API = '';
+const SITE = 'https://aoe2autoscout.com/quiz.html';
+const MAX_STRIKES = 3;
+const AGES = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age', 'Wonder tier'];
+const TIER_POINTS = [0, 1, 2, 3, 4, 5];
+const RANKS = [
+  [0, 'Idle Villager'], [5, 'Militia'], [10, 'Spearman'], [18, 'Man-at-Arms'], [28, 'Knight'],
+  [42, 'Champion'], [60, 'Paladin'], [85, 'Castle Lord'], [120, 'Imperial Scholar'], [170, 'Wonder Builder'],
+];
+const D = window.QUIZ_DATA;
+const CIVS = D.civs;
+
+/* =====================================================================
+   RNG + helpers
+   ===================================================================== */
+function hashStr(s) { let h = 1779033703 ^ s.length; for (let i = 0; i < s.length; i++) { h = Math.imul(h ^ s.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); } h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return (h ^ (h >>> 16)) >>> 0; }
+function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const pick = (r, a) => a[Math.floor(r() * a.length)];
+function shuffle(r, a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+const sample = (r, a, n) => shuffle(r, a).slice(0, n);
+function weighted(r, table) { let tot = 0; for (const k in table) tot += table[k]; let x = r() * tot; for (const k in table) { x -= table[k]; if (x <= 0) return k; } return Object.keys(table)[0]; }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const civIcon = c => 'img/civs/' + c.toLowerCase() + '.png';
+const listNames = a => a.length <= 2 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+
+/* =====================================================================
+   QUESTION GENERATORS  — each returns {key,cat,tier,text,opts[],civ:bool,ans,why} or null
+   ===================================================================== */
+const ITEMS = D.items.map(i => ({ name: i[0], kind: i[1], tier: i[2], has: i[3] }));
+const KIND_VERB = { U: 'train', T: 'research', B: 'build' };
+const KIND_CAT = { U: 'Tech tree: units', T: 'Tech tree: techs', B: 'Tech tree: buildings' };
+
+function finish(r, o) {
+  // o: {key,cat,tier,text,correct,wrongs,civ,why,sortNumeric}
+  let opts = [o.correct].concat(o.wrongs);
+  if (o.sortNumeric) opts.sort((a, b) => a - b); else opts = shuffle(r, opts);
+  return { key: o.key, cat: o.cat, tier: o.tier, text: o.text, opts: opts.map(String), civ: !!o.civ, ans: opts.indexOf(o.correct), why: o.why };
+}
+
+function genAvail(r, tier, used) {
+  let pool = ITEMS.filter(i => i.tier === tier);
+  if (!pool.length) pool = ITEMS.filter(i => Math.abs(i.tier - tier) <= 1);
+  for (let tries = 0; tries < 30; tries++) {
+    const it = pick(r, pool);
+    const hasSet = new Set(it.has);
+    const has = it.has.map(i => CIVS[i]);
+    const lacks = CIVS.filter((c, i) => !hasSet.has(i));
+    const forms = [];
+    if (lacks.length >= 3 && has.length >= 1) forms.push('has');
+    if (has.length >= 3 && lacks.length >= 1) forms.push('lacks');
+    if (!forms.length) continue;
+    let form = forms[0];
+    if (forms.length === 2) form = r() < (has.length <= lacks.length ? 0.7 : 0.3) ? 'has' : 'lacks';
+    const key = 'av:' + it.name + ':' + form;
+    if (used.has(key)) { const alt = form === 'has' ? 'lacks' : 'has'; if (forms.includes(alt) && !used.has('av:' + it.name + ':' + alt)) form = alt; else continue; }
+    const k2 = 'av:' + it.name + ':' + form;
+    const verb = KIND_VERB[it.kind];
+    const minor = has.length <= lacks.length ? has : lacks;
+    let why = `${it.name}: ${has.length} of ${CIVS.length} civilizations get it.`;
+    if (minor.length <= 10) why += minor === has ? ` Only the ${listNames(has)} do.` : ` The ${listNames(lacks)} ${lacks.length === 1 ? 'is the only one that does not' : 'do not'}.`;
+    return finish(r, {
+      key: k2, cat: KIND_CAT[it.kind], tier: it.tier, civ: true,
+      text: form === 'has' ? `Which civilization can ${verb} the ${it.name}?` : `Which civilization can NOT ${verb} the ${it.name}?`,
+      correct: form === 'has' ? pick(r, has) : pick(r, lacks),
+      wrongs: form === 'has' ? sample(r, lacks, 3) : sample(r, has, 3),
+      why,
+    });
+  }
+  return null;
+}
+
+const UU = D.uu.map(u => ({ unit: u[0], civ: u[1], tier: u[2] }));
+function genUU2Civ(r, tier, used) {
+  let pool = UU.filter(u => u.tier === tier); if (!pool.length) pool = UU.filter(u => Math.abs(u.tier - tier) <= 2);
+  for (let t = 0; t < 20; t++) {
+    const u = pick(r, pool), key = 'uu2c:' + u.unit; if (used.has(key)) continue;
+    return finish(r, { key, cat: 'Civilizations', tier: u.tier === 1 ? Math.min(tier, 2) : Math.max(tier, 3), civ: true,
+      text: `Which civilization has the unique unit “${u.unit}”?`, correct: u.civ, wrongs: sample(r, CIVS.filter(c => c !== u.civ), 3),
+      why: `${u.unit} is a unique unit of the ${u.civ}.` });
+  }
+  return null;
+}
+function genCiv2UU(r, tier, used) {
+  const byCiv = {}; UU.forEach(u => (byCiv[u.civ] = byCiv[u.civ] || []).push(u));
+  const civs = Object.keys(byCiv);
+  for (let t = 0; t < 20; t++) {
+    const c = pick(r, civs), u = pick(r, byCiv[c]), key = 'c2uu:' + c; if (used.has(key)) continue;
+    const others = UU.filter(x => x.civ !== c && !byCiv[c].some(y => y.unit === x.unit));
+    return finish(r, { key, cat: 'Civilizations', tier: Math.max(2, Math.min(tier, 3)),
+      text: `Which of these is a unique unit of the ${c}?`, correct: u.unit, wrongs: sample(r, others, 3).map(x => x.unit),
+      why: `${u.unit} is trained by the ${c}${byCiv[c].length > 1 ? ' (their unique units: ' + byCiv[c].map(x => x.unit).join(', ') + ')' : ''}.` });
+  }
+  return null;
+}
+function genBonus(r, tier, used) {
+  for (let t = 0; t < 20; t++) {
+    const b = pick(r, D.bonus), key = 'bonus:' + b[0] + ':' + b[1]; if (used.has(key)) continue;
+    return finish(r, { key, cat: 'Civ bonuses', tier: Math.max(3, Math.min(tier, 4)), civ: true,
+      text: `Which civilization has this bonus?\n“${b[1]}”`, correct: b[0], wrongs: sample(r, CIVS.filter(c => c !== b[0]), 3),
+      why: `That is a ${b[0]} civilization bonus.` });
+  }
+  return null;
+}
+function genTeam(r, tier, used) {
+  for (let t = 0; t < 20; t++) {
+    const b = pick(r, D.team), key = 'team:' + b[0]; if (used.has(key)) continue;
+    return finish(r, { key, cat: 'Team bonuses', tier: Math.max(4, tier), civ: true,
+      text: `Which civilization's team bonus is this?\n“${b[1]}”`, correct: b[0], wrongs: sample(r, CIVS.filter(c => c !== b[0]), 3),
+      why: `${b[0]} team bonus: ${b[1]}.` });
+  }
+  return null;
+}
+function genUT2Civ(r, tier, used) {
+  for (let t = 0; t < 20; t++) {
+    const u = pick(r, D.ut), key = 'ut2c:' + u[0]; if (used.has(key)) continue;
+    const civ = CIVS[u[1]];
+    return finish(r, { key, cat: 'Unique techs', tier: Math.max(4, tier), civ: true,
+      text: `Which civilization gets the unique technology “${u[0]}”?`, correct: civ, wrongs: sample(r, CIVS.filter(c => c !== civ), 3),
+      why: `${u[0]} is a ${civ} unique tech${u[2] ? ': ' + u[2] : ''}.` });
+  }
+  return null;
+}
+function genUTDesc(r, tier, used) {
+  const withDesc = D.ut.filter(u => u[2]);
+  for (let t = 0; t < 20; t++) {
+    const u = pick(r, withDesc), key = 'utd:' + u[0]; if (used.has(key)) continue;
+    const wrongs = sample(r, withDesc.filter(x => x[0] !== u[0]), 3).map(x => x[0]);
+    return finish(r, { key, cat: 'Unique techs', tier: Math.max(4, tier),
+      text: `Which unique technology does this?\n“${u[2]}”`, correct: u[0], wrongs,
+      why: `${u[0]} belongs to the ${CIVS[u[1]]}.` });
+  }
+  return null;
+}
+
+// numeric helpers
+const POP = new Set(['Villager', 'Militia', 'Knight', 'Archer', 'Monk', 'Trebuchet', 'Champion', 'Paladin', 'Pikeman', 'Spearman', 'Arbalester', 'Hand Cannoneer', 'Scout Cavalry', 'Battering Ram', 'Mangonel', 'Scorpion', 'Skirmisher', 'Castle', 'House', 'Wonder', 'Barracks', 'Loom', 'Town Center']);
+const RES = ['food', 'wood', 'gold', 'stone'];
+function numericWrongs(r, v, pool) {
+  const vals = [...new Set(pool)].filter(x => x !== v && x > 0).sort((a, b) => Math.abs(Math.log(a / v)) - Math.abs(Math.log(b / v)));
+  let out = vals.slice(0, 6); out = sample(r, out, 3);
+  const extras = [v * 2, Math.round(v * 1.5 / 5) * 5, Math.round(v * 0.5 / 5) * 5, v + 25, v + 50, Math.max(5, v - 25), v + 100];
+  for (const e of extras) { if (out.length >= 3) break; if (e > 0 && e !== v && !out.includes(e)) out.push(e); }
+  return out.slice(0, 3);
+}
+function genStatVal(r, tier, used) {
+  const kinds = [
+    () => { const s = pick(r, D.stats); return { n: s[0], val: s[1], pool: D.stats.map(x => x[1]), key: 'hp:' + s[0], text: `How many hit points does a ${s[0]} have?`, unit: 'HP', tier: POP.has(s[0]) ? 2 : 4, cat: 'Unit stats', why: `A base ${s[0]} has ${s[1]} HP.` }; },
+    () => { const s = pick(r, D.stats.filter(x => x.slice(2, 6).some(v => v > 0))); const ri = pick(r, [0, 1, 2, 3].filter(i => s[2 + i] > 0)); return { n: s[0], val: s[2 + ri], pool: D.stats.map(x => x[2 + ri]), key: 'cost:' + s[0] + ':' + ri, text: `How much ${RES[ri]} does a ${s[0]} cost?`, tier: POP.has(s[0]) ? 2 : 3, cat: 'Costs', why: `A ${s[0]} costs ${[['food', s[2]], ['wood', s[3]], ['gold', s[4]], ['stone', s[5]]].filter(x => x[1] > 0).map(x => x[1] + ' ' + x[0]).join(' and ')}.` }; },
+    () => { const s = pick(r, D.techCost.filter(x => x.slice(1, 5).some(v => v > 0))); const ri = pick(r, [0, 1, 2, 3].filter(i => s[1 + i] > 0)); return { n: s[0], val: s[1 + ri], pool: D.techCost.map(x => x[1 + ri]), key: 'tcost:' + s[0] + ':' + ri, text: `How much ${RES[ri]} does the ${s[0]} technology cost?`, tier: POP.has(s[0]) ? 3 : 4, cat: 'Costs', why: `${s[0]} costs ${[['food', s[1]], ['wood', s[2]], ['gold', s[3]], ['stone', s[4]]].filter(x => x[1] > 0).map(x => x[1] + ' ' + x[0]).join(' and ')}.` }; },
+    () => { const s = pick(r, D.buildCost.filter(x => x.slice(1, 5).some(v => v > 0))); const ri = pick(r, [0, 1, 2, 3].filter(i => s[1 + i] > 0)); return { n: s[0], val: s[1 + ri], pool: D.buildCost.map(x => x[1 + ri]), key: 'bcost:' + s[0] + ':' + ri, text: `How much ${RES[ri]} does a ${s[0]} cost to build?`, tier: POP.has(s[0]) ? 2 : 3, cat: 'Costs', why: `A ${s[0]} costs ${[['food', s[1]], ['wood', s[2]], ['gold', s[3]], ['stone', s[4]]].filter(x => x[1] > 0).map(x => x[1] + ' ' + x[0]).join(' and ')}.` }; },
+    () => { const s = pick(r, D.stats.filter(x => x[6] > 0)); return { n: s[0], val: s[6], pool: D.stats.filter(x => x[6] > 0).map(x => x[6]), key: 'range:' + s[0], text: `What is the base range of a ${s[0]}?`, tier: POP.has(s[0]) ? 3 : 4, cat: 'Unit stats', why: `A base ${s[0]} has ${s[6]} range.` }; },
+  ];
+  for (let t = 0; t < 30; t++) {
+    const q = pick(r, kinds)();
+    if (used.has(q.key) || Math.abs(q.tier - tier) > 1) continue;
+    const wrongs = numericWrongs(r, q.val, q.pool); if (wrongs.length < 3) continue;
+    return finish(r, { key: q.key, cat: q.cat, tier: q.tier, text: q.text + '\n(base value, before upgrades)', correct: q.val, wrongs, sortNumeric: true, why: q.why });
+  }
+  return null;
+}
+const CMP = [
+  { id: 'hp', col: 1, txt: 'the most hit points', f: s => s[1] },
+  { id: 'gold', col: 4, txt: 'the most gold', f: s => s[4] },
+  { id: 'range', col: 6, txt: 'the longest range', f: s => s[6] },
+  { id: 'train', col: 7, txt: 'the longest training time', f: s => s[7] },
+];
+function genCompare(r, tier, used) {
+  for (let t = 0; t < 40; t++) {
+    const m = pick(r, CMP), pool = D.stats.filter(s => m.f(s) > 0);
+    const four = sample(r, pool, 4); const vals = four.map(m.f).sort((a, b) => b - a);
+    if (new Set(vals).size < 4) continue;
+    const ratio = vals[0] / vals[1];
+    const tr = ratio > 1.9 ? 2 : ratio > 1.4 ? 3 : ratio > 1.15 ? 4 : 5;
+    const key = 'cmp:' + m.id + ':' + four.map(x => x[0]).sort().join('|');
+    if (used.has(key) || Math.abs(tr - tier) > 0) continue;
+    const best = four.find(x => m.f(x) === vals[0]);
+    return finish(r, { key, cat: 'Unit stats', tier: tr, text: `Which of these has ${m.txt}? (base values)`, correct: best[0], wrongs: four.filter(x => x !== best).map(x => x[0]),
+      why: four.slice().sort((a, b) => m.f(b) - m.f(a)).map(x => `${x[0]} ${m.f(x)}`).join(', ') + '.' });
+  }
+  return null;
+}
+function genCurated(r, tier, used) {
+  const idx = D.curated.map((q, i) => i).filter(i => D.curated[i][0] === tier && !used.has('cur:' + i));
+  const pool = idx.length ? idx : D.curated.map((q, i) => i).filter(i => Math.abs(D.curated[i][0] - tier) <= 1 && !used.has('cur:' + i));
+  if (!pool.length) return null;
+  const i = pick(r, pool), q = D.curated[i];
+  return finish(r, { key: 'cur:' + i, cat: q[1], tier: q[0], text: q[2], correct: q[3], wrongs: q[4], why: q[5] });
+}
+
+const GEN_WEIGHTS = {
+  1: { cur: 55, av: 30, uu: 15 },
+  2: { cur: 30, av: 30, uu: 8, c2uu: 8, cmp: 12, val: 12 },
+  3: { av: 30, bonus: 18, cur: 14, uu: 8, c2uu: 6, val: 14, cmp: 10 },
+  4: { av: 30, bonus: 14, ut: 14, utd: 12, val: 10, cmp: 8, team: 8, cur: 4 },
+  5: { av: 36, ut: 16, utd: 14, team: 14, bonus: 8, cmp: 6, val: 6 },
+};
+const GENS = { cur: genCurated, av: genAvail, uu: genUU2Civ, c2uu: genCiv2UU, bonus: genBonus, team: genTeam, ut: genUT2Civ, utd: genUTDesc, val: genStatVal, cmp: genCompare };
+
+function targetTier(i, r) {
+  const ramp = [[0, { 1: 1 }], [6, { 1: .7, 2: .3 }], [11, { 2: .7, 1: .1, 3: .2 }], [19, { 3: .65, 2: .15, 4: .2 }], [29, { 4: .6, 3: .2, 5: .2 }], [40, { 5: .65, 4: .35 }]];
+  let row = ramp[0][1]; for (const [from, t] of ramp) if (i >= from) row = t;
+  return +weighted(r, row);
+}
+function makeQuestion(seed, i, used) {
+  const r = mulberry32(hashStr(seed + ':' + i));
+  const tier = targetTier(i, r);
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const t = attempt < 20 ? tier : Math.max(1, Math.min(5, tier + (r() < .5 ? -1 : 1)));
+    const g = (i < 4 && attempt < 20) ? 'cur' : weighted(r, GEN_WEIGHTS[t]); // gentle opener: first four are plain basics
+    const q = GENS[g](r, t, used);
+    if (q && !used.has(q.key)) return q;
+  }
+  return null;
+}
+
+/* =====================================================================
+   RECORDS (localStorage)
+   ===================================================================== */
+const LS = 'aoe2quiz:v1';
+function loadRec() { try { const x = JSON.parse(localStorage.getItem(LS)); if (x && x.runs) return x; } catch (e) {} return { name: '', runs: [], cats: {}, seen: {} }; }
+function saveRec() { try { localStorage.setItem(LS, JSON.stringify(REC)); } catch (e) {} }
+let REC = loadRec();
+const todayUTC = () => new Date().toISOString().slice(0, 10);
+const dailySeed = d => 'daily-' + (d || todayUTC());
+const bestRun = runs => runs.reduce((b, r) => (!b || r.score > b.score ? r : b), null);
+
+/* =====================================================================
+   GAME STATE
+   ===================================================================== */
+let G = null;
+const $ = id => document.getElementById(id);
+const show = (id, on) => $(id).classList.toggle('hidden', !on);
+
+function newSeed() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
+
+function startRun(seed, mode, vs) {
+  G = { seed, mode, vs: vs || null, i: 0, used: new Set(), score: 0, correct: 0, asked: 0, streak: 0, best: 0, wrongRow: 0, maxTier: 1, log: [], cats: {}, q: null, answered: false, over: false, t0: Date.now() };
+  show('screen-start', false); show('screen-over', false); show('screen-play', true);
+  nextQuestion();
+}
+function nextQuestion() {
+  const q = makeQuestion(G.seed, G.i, G.used);
+  if (!q) { endRun(true); return; }
+  G.q = q; G.answered = false; G.used.add(q.key);
+  renderQuestion();
+}
+function renderHud() {
+  $('h-score').textContent = G.score; $('h-correct').textContent = G.correct; $('h-streak').textContent = G.streak;
+  $('h-strikes').innerHTML = Array.from({ length: MAX_STRIKES }, (_, k) => `<div class="strike ${k < G.wrongRow ? 'hit' : ''}">✕</div>`).join('');
+}
+function renderQuestion() {
+  const q = G.q; renderHud();
+  const tier = q.tier;
+  $('h-ages').innerHTML = AGES.map((a, k) => `<div class="age ${k + 1 < tier ? 'done' : k + 1 === tier ? 'now' : ''}"></div>`).join('');
+  $('h-agename').innerHTML = `<b>${AGES[tier - 1]}</b> · ${TIER_POINTS[tier]} pt${TIER_POINTS[tier] > 1 ? 's' : ''} per answer`;
+  $('h-qno').textContent = 'Question ' + (G.i + 1);
+  $('q-cat').textContent = q.cat; $('q-tier').textContent = AGES[tier - 1];
+  $('q-text').textContent = q.text;
+  $('q-opts').innerHTML = q.opts.map((o, k) => `<button class="opt" data-k="${k}"><span class="k">${'ABCD'[k]}</span>${q.civ ? `<img src="${civIcon(o)}" alt="" onerror="this.style.display='none'">` : ''}<span class="lab">${esc(o)}</span></button>`).join('');
+  show('q-why', false); show('q-after', false);
+  $('btn-next').textContent = 'Next →';
+}
+function answer(k) {
+  if (!G || G.answered || G.over) return; G.answered = true;
+  const q = G.q, ok = k === q.ans;
+  G.asked++; G.maxTier = Math.max(G.maxTier, q.tier);
+  const c = G.cats[q.cat] = G.cats[q.cat] || [0, 0]; c[1]++;
+  const seen = REC.seen[q.key] = REC.seen[q.key] || [0, 0]; seen[1]++;
+  if (ok) { G.correct++; G.streak++; G.best = Math.max(G.best, G.streak); G.wrongRow = 0; G.score += TIER_POINTS[q.tier]; c[0]++; seen[0]++; }
+  else { G.streak = 0; G.wrongRow++; }
+  G.log.push(ok ? 1 : 0);
+  document.querySelectorAll('#q-opts .opt').forEach((b, i) => { b.disabled = true; if (i === q.ans) b.classList.add('right'); else if (i === k) b.classList.add('wrong'); });
+  $('q-why').innerHTML = `<b class="${ok ? 'ok' : 'no'}">${ok ? 'Correct' : 'Not quite'}.</b> ${esc(q.why)}`;
+  show('q-why', true); show('q-after', true);
+  renderHud();
+  const dead = G.wrongRow >= MAX_STRIKES;
+  $('btn-next').textContent = dead ? 'See results' : 'Next →';
+  if (dead) G.over = true;
+  $('btn-next').focus({ preventScroll: true });
+}
+function advance() {
+  if (!G || !G.answered) return;
+  if (G.over) { endRun(false); return; }
+  G.i++; nextQuestion();
+}
+
+/* =====================================================================
+   RESULTS
+   ===================================================================== */
+function rankFor(score) { let r = RANKS[0][1]; for (const [n, name] of RANKS) if (score >= n) r = name; return r; }
+function runSummary() {
+  return { t: Date.now(), date: todayUTC(), seed: G.seed, mode: G.mode, score: G.score, correct: G.correct, asked: G.asked, tier: G.maxTier, best: G.best, log: G.log.join(''), cats: G.cats };
+}
+let LAST = null;
+function endRun(cleared) {
+  G.over = true;
+  const run = runSummary(); run.name = (REC.name || '').trim() || 'Anonymous Scout';
+  const prevBest = bestRun(REC.runs);
+  const wasPB = !prevBest || run.score > prevBest.score;
+  REC.runs.push(run); if (REC.runs.length > 300) REC.runs = REC.runs.slice(-300);
+  for (const c in run.cats) { const t = REC.cats[c] = REC.cats[c] || [0, 0]; t[0] += run.cats[c][0]; t[1] += run.cats[c][1]; }
+  saveRec();
+  LAST = { run, wasPB, cleared, vs: G.vs };
+  if (QUIZ_API) { try { fetch(QUIZ_API + '/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: run.name, score: run.score, correct: run.correct, asked: run.asked, tier: run.tier, seed: run.seed, mode: run.mode, v: 1 }) }).catch(() => {}); } catch (e) {} }
+  show('screen-play', false); show('screen-over', true);
+  renderOver();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function acc(run) { return run.asked ? Math.round(100 * run.correct / run.asked) : 0; }
+function renderOver() {
+  const { run, wasPB, cleared, vs } = LAST;
+  $('o-rank').textContent = rankFor(run.score);
+  $('o-score').textContent = run.score;
+  $('o-kpis').innerHTML = [[`${run.correct}/${run.asked}`, 'Correct'], [acc(run) + '%', 'Accuracy'], [run.best, 'Best streak'], [AGES[run.tier - 1], 'Age reached']].map(([b, s]) => `<div class="kpi"><b>${esc(b)}</b><span>${s}</span></div>`).join('');
+  $('o-grid').innerHTML = run.log.split('').map(c => `<div class="sq ${c === '1' ? '' : 'x'}"></div>`).join('');
+  const ban = $('o-banner'); const msgs = [];
+  if (cleared) msgs.push('You answered every question in the pool. Legend.');
+  if (wasPB && REC.runs.length > 1) msgs.push('🎉 New personal best!');
+  if (vs) msgs.push(run.score > vs.score ? `⚔️ You beat ${esc(vs.name)}'s ${vs.score}!` : run.score === vs.score ? `⚔️ You tied ${esc(vs.name)}'s ${vs.score}.` : `⚔️ ${esc(vs.name)} still leads with ${vs.score}. Try again?`);
+  ban.innerHTML = msgs.join(' &nbsp;·&nbsp; '); ban.classList.toggle('hidden', !msgs.length);
+  $('o-code').textContent = 'Code: ' + run.seed;
+  const cats = Object.entries(run.cats).sort((a, b) => b[1][1] - a[1][1]);
+  $('o-cats').innerHTML = cats.map(([c, v]) => `<div style="display:grid;grid-template-columns:minmax(120px,200px) 1fr 70px;gap:10px;align-items:center;margin:7px 0;font-size:13px;"><span>${esc(c)}</span><div class="bar"><i style="width:${Math.round(100 * v[0] / v[1])}%"></i></div><span class="muted" style="text-align:right">${v[0]}/${v[1]}</span></div>`).join('');
+  drawCard(run);
+}
+
+/* ---------------- share card ---------------- */
+const imgCache = {};
+function loadImg(src) { return imgCache[src] || (imgCache[src] = new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; })); }
+function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+async function drawCard(run) {
+  const cv = $('share-canvas'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const name = run.name || 'Anonymous Scout';
+  // background
+  let g = ctx.createRadialGradient(W * .3, H * .1, 40, W * .5, H * .5, W * .75);
+  g.addColorStop(0, '#2a2117'); g.addColorStop(.55, '#17120d'); g.addColorStop(1, '#0b0907');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // rays
+  ctx.save(); ctx.globalAlpha = .08; ctx.translate(W * .5, -80);
+  for (let i = -9; i <= 9; i++) { ctx.rotate(0); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(i * 150 - 40, H + 160); ctx.lineTo(i * 150 + 40, H + 160); ctx.closePath(); ctx.fillStyle = '#E8B84B'; ctx.fill(); }
+  ctx.restore();
+  // frame
+  ctx.strokeStyle = 'rgba(232,184,75,.55)'; ctx.lineWidth = 3; rr(ctx, 18, 18, W - 36, H - 36, 18); ctx.stroke();
+  ctx.strokeStyle = 'rgba(232,184,75,.18)'; ctx.lineWidth = 1; rr(ctx, 30, 30, W - 60, H - 60, 12); ctx.stroke();
+  // civ crests (deterministic from the seed)
+  const rc = mulberry32(hashStr(run.seed)), crests = sample(rc, CIVS, 4);
+  const ims = await Promise.all(crests.map(c => loadImg(civIcon(c))));
+  ims.forEach((im, i) => { if (!im) return; ctx.globalAlpha = .9; ctx.drawImage(im, 70 + i * 54, H - 96, 44, 44); ctx.globalAlpha = 1; });
+  // header
+  ctx.fillStyle = '#E8B84B'; ctx.font = '700 22px "Segoe UI",system-ui,sans-serif'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText('AoE2 AUTO SCOUT  ·  QUIZ', 70, 82);
+  ctx.fillStyle = '#8F8578'; ctx.font = '600 20px "Segoe UI",system-ui,sans-serif';
+  ctx.fillText(name.toUpperCase().slice(0, 24) + (run.mode === 'daily' ? "  ·  DAILY " + run.date : ''), 70, 114);
+  // rank
+  ctx.fillStyle = '#F4E3B0'; ctx.font = '700 52px Georgia,"Times New Roman",serif';
+  ctx.fillText(rankFor(run.score), 70, 196);
+  // score
+  const gs = ctx.createLinearGradient(0, 220, 0, 420); gs.addColorStop(0, '#FFF3C4'); gs.addColorStop(.5, '#EFC25A'); gs.addColorStop(1, '#A87A1E');
+  ctx.fillStyle = gs; ctx.font = '800 190px Georgia,"Times New Roman",serif';
+  ctx.shadowColor = 'rgba(232,184,75,.45)'; ctx.shadowBlur = 36;
+  ctx.fillText(String(run.score), 66, 376); ctx.shadowBlur = 0;
+  const sw = ctx.measureText(String(run.score)).width;
+  ctx.fillStyle = '#8F8578'; ctx.font = '700 24px "Segoe UI",system-ui,sans-serif'; ctx.fillText('POINTS', 78 + sw, 376);
+  // stat tiles
+  const tiles = [[`${run.correct}/${run.asked}`, 'CORRECT'], [acc(run) + '%', 'ACCURACY'], [String(run.best), 'BEST STREAK'], [AGES[run.tier - 1].toUpperCase(), 'AGE REACHED']];
+  tiles.forEach(([v, l], i) => {
+    const x = 70 + (i % 2) * 262, y = 410 + Math.floor(i / 2) * 84;
+    ctx.fillStyle = 'rgba(255,255,255,.05)'; rr(ctx, x, y, 248, 72, 12); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 1; rr(ctx, x, y, 248, 72, 12); ctx.stroke();
+    ctx.fillStyle = '#EDE8DD'; ctx.font = (v.length > 8 ? '700 22px' : '700 30px') + ' "Segoe UI",system-ui,sans-serif'; ctx.fillText(v, x + 16, y + 36);
+    ctx.fillStyle = '#8F8578'; ctx.font = '700 12px "Segoe UI",system-ui,sans-serif'; ctx.fillText(l, x + 16, y + 58);
+  });
+  // answer grid (right side)
+  const gx = 650, gy = 96, cols = 15, cell = 30, gap = 6, max = 15 * 11;
+  ctx.fillStyle = '#8F8578'; ctx.font = '700 14px "Segoe UI",system-ui,sans-serif'; ctx.fillText('EVERY ANSWER', gx, gy - 12);
+  const log = run.log.slice(0, max);
+  for (let i = 0; i < log.length; i++) {
+    const x = gx + (i % cols) * (cell + gap), y = gy + Math.floor(i / cols) * (cell + gap);
+    ctx.fillStyle = log[i] === '1' ? '#3FBF77' : '#E5584F'; rr(ctx, x, y, cell, cell, 6); ctx.fill();
+  }
+  if (run.log.length > max) { ctx.fillStyle = '#8F8578'; ctx.font = '600 14px "Segoe UI",sans-serif'; ctx.fillText('+' + (run.log.length - max) + ' more', gx, gy + 11 * (cell + gap) + 14); }
+  // footer
+  ctx.fillStyle = '#8F8578'; ctx.font = '600 18px "Segoe UI",system-ui,sans-serif'; ctx.textAlign = 'right';
+  ctx.fillText('aoe2autoscout.com/quiz', W - 66, H - 70);
+  ctx.fillStyle = '#E8B84B'; ctx.font = '700 18px "Segoe UI",system-ui,sans-serif';
+  ctx.fillText('CODE ' + run.seed, W - 66, H - 44);
+  ctx.textAlign = 'left';
+}
+function canvasBlob() { return new Promise(res => $('share-canvas').toBlob(res, 'image/png')); }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 2600); }
+function challengeLink(run) { const name = encodeURIComponent((run.name || 'A friend').slice(0, 24)); return `${SITE}?seed=${encodeURIComponent(run.seed)}&vs=${name}:${run.score}`; }
+function resultText(run) {
+  const em = run.log.split('').slice(0, 60).map(c => c === '1' ? '🟩' : '🟥'); const rows = []; for (let i = 0; i < em.length; i += 15) rows.push(em.slice(i, i + 15).join(''));
+  return `AoE2 Auto Scout Quiz 🏰\n${rankFor(run.score)} · ${run.score} pts · ${AGES[run.tier - 1]}\n${run.correct}/${run.asked} correct (${acc(run)}%) · best streak ${run.best}\n${rows.join('\n')}\nBeat me: ${challengeLink(run)}`;
+}
+async function copyText(t, msg) { try { await navigator.clipboard.writeText(t); toast(msg); } catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast(msg); } catch (e2) { toast('Could not copy'); } ta.remove(); } }
+
+/* =====================================================================
+   START SCREEN / MODES
+   ===================================================================== */
+function renderStart() {
+  const best = bestRun(REC.runs), todays = bestRun(REC.runs.filter(r => r.mode === 'daily' && r.date === todayUTC()));
+  const chips = [];
+  if (REC.runs.length) { chips.push(`<span class="chip">Runs <b>${REC.runs.length}</b></span>`); chips.push(`<span class="chip">Personal best <b>${best.score}</b></span>`); }
+  chips.push(`<span class="chip">Today's daily ${todays ? `<b>${todays.score}</b>` : '<b>not played</b>'}</span>`);
+  $('start-stats').innerHTML = chips.join('');
+  $('name').value = REC.name || '';
+}
+function readName() { REC.name = $('name').value.trim().slice(0, 24); saveRec(); }
+function parseVs(v) { if (!v) return null; const i = v.lastIndexOf(':'); if (i < 0) return null; const score = parseInt(v.slice(i + 1), 10); if (!(score >= 0)) return null; return { name: v.slice(0, i).slice(0, 24) || 'A friend', score }; }
+$('btn-start').onclick = () => { readName(); startRun(newSeed(), 'run'); };
+$('btn-daily').onclick = () => { readName(); startRun(dailySeed(), 'daily'); };
+$('btn-code').onclick = () => { $('code-row').classList.toggle('hidden'); $('code-in').focus(); };
+$('btn-code-go').onclick = () => { const c = $('code-in').value.trim(); if (!c) return; readName(); startRun(c, c.startsWith('daily-') ? 'daily' : 'run'); };
+$('code-in').addEventListener('keydown', e => { if (e.key === 'Enter') $('btn-code-go').click(); });
+$('name').addEventListener('change', readName);
+$('btn-next').onclick = advance;
+$('q-opts').addEventListener('click', e => { const b = e.target.closest('.opt'); if (b) answer(+b.dataset.k); });
+$('btn-again').onclick = () => { show('screen-over', false); show('screen-start', true); renderStart(); startRun(newSeed(), 'run'); };
+$('btn-sameseed').onclick = () => { startRun(LAST.run.seed, LAST.run.mode, LAST.vs); };
+$('btn-dl').onclick = async () => { const b = await canvasBlob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `aoe2-quiz-${LAST.run.score}pts.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); };
+$('btn-copyimg').onclick = async () => { try { const b = await canvasBlob(); await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); toast('Image copied. Paste it anywhere.'); } catch (e) { toast('Your browser would not copy the image. Use Download instead.'); } };
+$('btn-share').onclick = async () => {
+  const run = LAST.run;
+  try {
+    const b = await canvasBlob(); const file = new File([b], 'aoe2-quiz.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'AoE2 Quiz', text: resultText(run) }); return; }
+    if (navigator.share) { await navigator.share({ title: 'AoE2 Quiz', text: resultText(run) }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  copyText(resultText(run), 'Sharing is not supported here, so the result text was copied instead.');
+};
+$('btn-copytext').onclick = () => copyText(resultText(LAST.run), 'Result copied.');
+$('btn-challenge').onclick = () => copyText(challengeLink(LAST.run), 'Challenge link copied. Anyone who opens it gets your exact questions.');
+$('btn-flag').onclick = () => { const q = G.q; copyText(`AoE2 Quiz question to check\nCode ${G.seed} · question ${G.i + 1} · ${q.key}\n${q.text}\n${q.opts.map((o, i) => 'ABCD'[i] + ') ' + o).join('\n')}\nMarked correct: ${'ABCD'[q.ans]}) ${q.opts[q.ans]}`, 'Copied. Send it along and I will check it.'); };
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if ($('screen-play').classList.contains('hidden')) return;
+  const k = e.key.toLowerCase();
+  if (!G.answered) { const i = 'abcd'.indexOf(k); const n = '1234'.indexOf(k); if (i >= 0) answer(i); else if (n >= 0) answer(n); }
+  else if (k === 'enter' || k === ' ') { e.preventDefault(); advance(); }
+});
+
+/* =====================================================================
+   TABS · RECORDS · LEADERBOARD
+   ===================================================================== */
+function setTab(t) {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  ['play', 'records', 'board'].forEach(x => show('tab-' + x, x === t));
+  if (t === 'records') renderRecords(); if (t === 'board') renderBoard('device');
+}
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTab(b.dataset.tab); });
+
+const BADGES = [
+  ['First steps', 'Finish a run', R => R.runs.length >= 1],
+  ['Feudal scholar', 'Reach the Feudal Age', R => R.runs.some(r => r.tier >= 2)],
+  ['Castle dweller', 'Reach the Castle Age', R => R.runs.some(r => r.tier >= 3)],
+  ['Imperial mind', 'Reach the Imperial Age', R => R.runs.some(r => r.tier >= 4)],
+  ['Wonder worker', 'Reach the Wonder tier', R => R.runs.some(r => r.tier >= 5)],
+  ['On a roll', 'Get 10 right in a row', R => R.runs.some(r => r.best >= 10)],
+  ['Unstoppable', 'Get 25 right in a row', R => R.runs.some(r => r.best >= 25)],
+  ['Score 50', 'Score 50 points in a run', R => R.runs.some(r => r.score >= 50)],
+  ['Score 100', 'Score 100 points in a run', R => R.runs.some(r => r.score >= 100)],
+  ['Daily regular', 'Play the daily challenge on 3 different days', R => new Set(R.runs.filter(r => r.mode === 'daily').map(r => r.date)).size >= 3],
+  ['Veteran', 'Play 25 runs', R => R.runs.length >= 25],
+  ['Sharp eye', 'Finish a run with 80%+ accuracy over 20+ questions', R => R.runs.some(r => r.asked >= 20 && r.correct / r.asked >= .8)],
+];
+function renderRecords() {
+  const runs = REC.runs, best = bestRun(runs);
+  $('rec-note').textContent = runs.length ? 'Saved in this browser. Use Backup below to take them with you.' : 'Play a run and your records will show up here.';
+  const tot = runs.reduce((a, r) => { a.c += r.correct; a.n += r.asked; a.s += r.score; return a; }, { c: 0, n: 0, s: 0 });
+  const bs = runs.reduce((m, r) => Math.max(m, r.best), 0);
+  $('rec-kpis').innerHTML = [[runs.length, 'Runs'], [best ? best.score : 0, 'Best score'], [runs.length ? Math.round(tot.s / runs.length) : 0, 'Average score'], [tot.n ? Math.round(100 * tot.c / tot.n) + '%' : '0%', 'Accuracy'], [bs, 'Best streak'], [best ? AGES[best.tier - 1] : '—', 'Highest Age'], [tot.n, 'Questions answered'], [dailyStreak(), 'Daily streak']]
+    .map(([b, s]) => `<div class="kpi"><b>${esc(b)}</b><span>${s}</span></div>`).join('');
+  const cats = Object.entries(REC.cats).sort((a, b) => b[1][1] - a[1][1]);
+  $('rec-cats').innerHTML = cats.length ? `<table><thead><tr><th>Topic</th><th>Accuracy</th><th class="num">Right</th><th class="num">Asked</th></tr></thead><tbody>${cats.map(([c, v]) => `<tr><td>${esc(c)}</td><td style="width:40%"><div class="bar"><i style="width:${Math.round(100 * v[0] / v[1])}%"></i></div></td><td class="num">${v[0]}</td><td class="num">${v[1]}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No answers yet.</p>';
+  $('rec-ach').innerHTML = BADGES.map(([n, d, f]) => { const got = f(REC); return `<div class="${got ? 'got' : ''}"><b>${got ? '🏅 ' : '🔒 '}${esc(n)}</b>${esc(d)}</div>`; }).join('');
+  const recent = runs.slice(-15).reverse();
+  $('rec-runs').innerHTML = recent.length ? `<table><thead><tr><th>Date</th><th>Mode</th><th class="num">Score</th><th class="num">Right</th><th>Age</th><th class="num">Streak</th><th>Code</th></tr></thead><tbody>${recent.map(r => `<tr><td>${esc(r.date)}</td><td>${r.mode === 'daily' ? 'Daily' : 'Run'}</td><td class="num"><b>${r.score}</b></td><td class="num">${r.correct}/${r.asked}</td><td>${AGES[r.tier - 1]}</td><td class="num">${r.best}</td><td><a href="?seed=${encodeURIComponent(r.seed)}" style="color:var(--amberL)">${esc(r.seed)}</a></td></tr>`).join('')}</tbody></table>` : '<p class="muted">No runs yet.</p>';
+}
+function dailyStreak() {
+  const days = new Set(REC.runs.filter(r => r.mode === 'daily').map(r => r.date)); let n = 0; const d = new Date();
+  if (!days.has(d.toISOString().slice(0, 10))) d.setUTCDate(d.getUTCDate() - 1);
+  while (days.has(d.toISOString().slice(0, 10))) { n++; d.setUTCDate(d.getUTCDate() - 1); }
+  return n;
+}
+let boardMode = 'device';
+async function renderBoard(mode) {
+  boardMode = mode;
+  document.querySelectorAll('#board-tabs button').forEach(b => b.classList.toggle('on', b.dataset.b === mode));
+  const tbl = $('board-table'), note = $('board-note');
+  const render = rows => { tbl.innerHTML = rows.length ? `<table><thead><tr><th>#</th><th>Name</th><th class="num">Score</th><th class="num">Right</th><th>Age</th><th>Date</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name || 'Anonymous Scout')}</td><td class="num"><b>${r.score}</b></td><td class="num">${r.correct}/${r.asked}</td><td>${AGES[(r.tier || 1) - 1]}</td><td>${esc(r.date || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nothing here yet.</p>'; };
+  if (mode === 'device') {
+    note.textContent = 'Your own best runs on this device.';
+    render(REC.runs.slice().sort((a, b) => b.score - a.score || b.correct - a.correct).slice(0, 15));
+  } else if (mode === 'daily') {
+    if (QUIZ_API) { note.textContent = 'Best scores on today\'s daily challenge, from everyone.'; tbl.innerHTML = '<p class="muted">Loading…</p>'; try { const r = await fetch(`${QUIZ_API}/top?scope=daily&date=${todayUTC()}`); render(await r.json()); } catch (e) { tbl.innerHTML = '<p class="muted">Could not reach the scoreboard right now.</p>'; } }
+    else { note.textContent = 'Your attempts at today\'s daily challenge on this device.'; render(REC.runs.filter(r => r.mode === 'daily' && r.date === todayUTC()).sort((a, b) => b.score - a.score).slice(0, 15)); }
+  } else {
+    if (QUIZ_API) { note.textContent = 'All-time best scores from everyone.'; tbl.innerHTML = '<p class="muted">Loading…</p>'; try { const r = await fetch(`${QUIZ_API}/top?scope=all`); render(await r.json()); } catch (e) { tbl.innerHTML = '<p class="muted">Could not reach the scoreboard right now.</p>'; } }
+    else { note.innerHTML = 'The shared leaderboard is not switched on yet, so scores are only saved on this device for now. To compete today, send a <b>challenge link</b> from your results screen: your friend gets the exact same questions and sees your score to beat.'; tbl.innerHTML = ''; }
+  }
+}
+$('board-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) renderBoard(b.dataset.b); });
+$('btn-export').onclick = () => { const b = new Blob([JSON.stringify(REC)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'aoe2-quiz-records.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); };
+$('btn-import').onclick = () => $('file-import').click();
+$('file-import').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const x = JSON.parse(await f.text()); if (!x || !Array.isArray(x.runs)) throw 0; const have = new Set(REC.runs.map(r => r.t + ':' + r.seed)); x.runs.forEach(r => { if (!have.has(r.t + ':' + r.seed)) REC.runs.push(r); }); REC.runs.sort((a, b) => a.t - b.t); REC.cats = REC.cats || {}; for (const c in (x.cats || {})) { /* category totals are rebuilt below */ } REC.cats = {}; REC.runs.forEach(r => { for (const c in r.cats) { const t = REC.cats[c] = REC.cats[c] || [0, 0]; t[0] += r.cats[c][0]; t[1] += r.cats[c][1]; } }); saveRec(); renderRecords(); toast('Records imported.'); } catch (err) { toast('That file is not a quiz records export.'); } e.target.value = ''; };
+$('btn-wipe').onclick = () => { if (!$('btn-wipe').dataset.sure) { $('btn-wipe').dataset.sure = 1; $('btn-wipe').textContent = 'Click again to clear everything'; setTimeout(() => { delete $('btn-wipe').dataset.sure; $('btn-wipe').textContent = 'Clear records'; }, 4000); return; } REC = { name: REC.name, runs: [], cats: {}, seen: {} }; saveRec(); delete $('btn-wipe').dataset.sure; $('btn-wipe').textContent = 'Clear records'; renderRecords(); renderStart(); toast('Records cleared.'); };
+
+/* =====================================================================
+   BOOT
+   ===================================================================== */
+(function boot() {
+  renderStart();
+  const p = new URLSearchParams(location.search);
+  const seed = p.get('seed'), vs = parseVs(p.get('vs'));
+  if (p.has('daily')) { /* ?daily jumps straight to the daily */ $('btn-daily').click(); return; }
+  if (seed) {
+    const b = $('challenge-banner'); b.classList.remove('hidden');
+    b.innerHTML = vs ? `⚔️ <b>${esc(vs.name)}</b> scored <b>${vs.score}</b> on code <b>${esc(seed)}</b>. Same questions, can you beat it?` : `You opened code <b>${esc(seed)}</b>. Everyone who plays it gets the same questions.`;
+    $('btn-start').textContent = 'Play this challenge';
+    $('btn-start').onclick = () => { readName(); startRun(seed, seed.startsWith('daily-') ? 'daily' : 'run', vs); };
+  }
+})();
+</script>
+</body>
+</html>
