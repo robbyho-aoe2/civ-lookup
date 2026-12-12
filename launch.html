@@ -38,8 +38,8 @@ input[type=search]:focus{outline:2px solid #3F9B72;border-color:#3F9B72}
   var KEY = 'autoscout-start-2';
   var PAGES = [
     ['home', 'index.html', 'Home'], ['consolelive', 'console-live.html', 'Console Live'], ['spotlight', 'player.html', 'Player Spotlight'], ['insights', 'insights.html', 'Console Insights'],
-    ['competitive', 'competitive.html', 'Nations Cup'], ['clash', 'clash.html', 'Clash of Continents'], ['quiz', 'quiz.html', 'Quiz'], ['civ', 'civ-insights.html', 'Civ Insights'], ['ccl', 'ccl.html', 'CCL'], ['podcast', 'podcast.html', 'Podcast'],
-    ['build', 'build-order.html', 'Build Order'], ['investigations', 'investigations.html', 'Investigations'],
+    ['clash', 'clash.html', 'Clash of Continents'], ['quiz', 'quiz.html', 'Quiz'], ['civ', 'civ-insights.html', 'Civ Insights'], ['ccl', 'ccl.html', 'CCL'], ['podcast', 'podcast.html', 'Podcast'],
+    ['build', 'build-order.html', 'Build Order'], ['investigations', 'investigations.html', 'Investigations'], ['archive', 'archive.html', 'Archive'],
   ];
   var SEARCH = 'https://data.aoe2companion.com/api/profiles?search=';
 
@@ -47,6 +47,7 @@ input[type=search]:focus{outline:2px solid #3F9B72;border-color:#3F9B72}
   function save(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} }
   function target(p) {
     if (p && p.page === 'me' && p.me && p.me.id) return 'player.html?id=' + encodeURIComponent(p.me.id);
+    if (p && p.page === 'competitive') return 'archive.html'; // Nations Cup moved into the Archive
     for (var i = 0; i < PAGES.length; i++) if (PAGES[i][0] === (p && p.page)) return PAGES[i][1];
     return null;
   }
