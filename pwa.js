@@ -52,7 +52,7 @@
 
   // Inside the installed app only: show the current start page with a link to change it.
   if (standalone) {
-    var NAMES = { home: 'Home', consolelive: 'Console Live', spotlight: 'Player Spotlight', insights: 'Console Insights', competitive: 'Nations Cup', clash: 'Clash of Continents',
+    var NAMES = { home: 'Home', consolelive: 'Console Live', spotlight: 'Player Spotlight', insights: 'Console Insights', competitive: 'Nations Cup', clash: 'Clash of Continents', quiz: 'Quiz',
       civ: 'Civ Insights', build: 'Build Order', investigations: 'Investigations' };
     var addStart = function () {
       var p = load();
