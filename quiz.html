@@ -65,6 +65,7 @@ input[type=text]:focus{outline:none;border-color:var(--amber);}
 .strikes{display:flex;gap:6px;align-items:center;}
 .strike{width:26px;height:26px;border-radius:50%;border:2px solid var(--border2);display:flex;align-items:center;justify-content:center;font-size:13px;color:transparent;transition:.2s;}
 .strike.hit{background:var(--redBg);border-color:var(--red);color:var(--red);}
+.clearhint{font-size:10.5px;font-weight:700;color:var(--text3);margin-left:6px;white-space:nowrap;}
 .ages{display:flex;gap:4px;margin:0 0 14px;}
 .age{flex:1;height:6px;border-radius:3px;background:var(--surf2);position:relative;}
 .age.done{background:var(--amber);}
@@ -149,12 +150,12 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
 </style>
 <script data-goatcounter="https://robbyho.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 <script src="pwa.js?v=312" defer></script>
-<meta name="description" content="The AoE2 Quiz: multiple-choice questions on civs, units, techs and the tech tree that get harder every Age. Three wrong in a row and you're out. Share your score.">
+<meta name="description" content="The AoE2 Quiz: multiple-choice questions on civs, units, techs and the tech tree that get harder every Age. Three strikes and you're out. Share your score.">
 <link rel="canonical" href="https://aoe2autoscout.com/quiz.html">
 <meta property="og:site_name" content="AoE2 Auto Scout">
 <meta property="og:type" content="website">
 <meta property="og:title" content="AoE2 Quiz — AoE2 Auto Scout">
-<meta property="og:description" content="Multiple-choice AoE2 questions that get harder every Age. Three wrong in a row and you're out. How far can you get?">
+<meta property="og:description" content="Multiple-choice AoE2 questions that get harder every Age. Three strikes and you're out. How far can you get?">
 <meta property="og:url" content="https://aoe2autoscout.com/quiz.html">
 <meta property="og:image" content="https://aoe2autoscout.com/app-icons/share-square.png">
 <meta property="og:image:width" content="1024">
@@ -199,10 +200,10 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
       <div id="challenge-banner" class="banner hidden"></div>
       <div class="hero">
         <h2>How far can you get?</h2>
-        <p class="muted">Multiple-choice questions on civs, units, techs and the tech tree. They start in the Dark Age and get harder as you go. <b style="color:var(--text)">Three wrong in a row ends your run.</b></p>
+        <p class="muted">Multiple-choice questions on civs, units, techs and the tech tree. They start in the Dark Age and get harder as you go. <b style="color:var(--text)">Three strikes and your run is over.</b></p>
       </div>
       <div class="rules">
-        <div class="rule"><b>🛡️ Three strikes</b>Every wrong answer is a strike. Get one right and your strikes reset.</div>
+        <div class="rule"><b>🛡️ Three strikes</b>Every wrong answer is a strike. You need two right answers in a row to clear them.</div>
         <div class="rule"><b>🏰 Climb the Ages</b>Dark, Feudal, Castle, Imperial, then the Wonder tier. Harder tiers are worth more points.</div>
         <div class="rule"><b>🔗 Challenge friends</b>Every run has a code. Send your link and they get the exact same questions.</div>
       </div>
@@ -228,7 +229,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
         <div class="stat">Score<b id="h-score">0</b></div>
         <div class="stat">Correct<b id="h-correct">0</b></div>
         <div class="stat">Streak<b id="h-streak">0</b></div>
-        <div class="strikes" id="h-strikes" title="Three wrong in a row ends the run"></div>
+        <div class="strikes" id="h-strikes" title="Three strikes ends the run. Two right answers in a row clear your strikes."></div>
       </div>
       <div class="ages" id="h-ages"></div>
       <div class="age-label"><span id="h-agename"></span><span id="h-qno"></span></div>
@@ -326,6 +327,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
 const QUIZ_API = '';
 const SITE = 'https://aoe2autoscout.com/quiz.html';
 const MAX_STRIKES = 3;
+const STRIKE_CLEAR = 2;   // right answers in a row needed to wipe your strikes (was 1; an 80% player could last 100+ questions)
 const AGES = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age', 'Wonder tier'];
 const TIER_POINTS = [0, 1, 2, 3, 4, 5];
 const RANKS = [
@@ -616,7 +618,7 @@ function nextQuestion() {
 function startRound() { if (!G || !G.intro) return; G.intro = false; show('round-intro', false); show('qcard', true); renderQuestion(); }
 function renderHud() {
   $('h-score').textContent = G.score; $('h-correct').textContent = G.correct; $('h-streak').textContent = G.streak;
-  $('h-strikes').innerHTML = Array.from({ length: MAX_STRIKES }, (_, k) => `<div class="strike ${k < G.wrongRow ? 'hit' : ''}">✕</div>`).join('');
+  $('h-strikes').innerHTML = Array.from({ length: MAX_STRIKES }, (_, k) => `<div class="strike ${k < G.wrongRow ? 'hit' : ''}">✕</div>`).join('') + (G.wrongRow > 0 ? `<span class="clearhint">${Math.min(G.streak, STRIKE_CLEAR)}/${STRIKE_CLEAR} to clear</span>` : '');
 }
 function renderQuestion() {
   const q = G.q; renderHud();
@@ -637,7 +639,7 @@ function answer(k) {
   G.asked++; G.maxTier = Math.max(G.maxTier, q.tier);
   const c = G.cats[q.cat] = G.cats[q.cat] || [0, 0]; c[1]++;
   const seen = REC.seen[q.key] = REC.seen[q.key] || [0, 0]; seen[1]++;
-  if (ok) { G.correct++; G.streak++; G.best = Math.max(G.best, G.streak); G.wrongRow = 0; G.score += TIER_POINTS[q.tier]; c[0]++; seen[0]++; }
+  if (ok) { G.correct++; G.streak++; G.best = Math.max(G.best, G.streak); if (G.streak >= STRIKE_CLEAR) G.wrongRow = 0; G.score += TIER_POINTS[q.tier]; c[0]++; seen[0]++; }
   else { G.streak = 0; G.wrongRow++; }
   G.log.push(ok ? 1 : 0);
   document.querySelectorAll('#q-opts .opt').forEach((b, i) => { b.disabled = true; if (i === q.ans) b.classList.add('right'); else if (i === k) b.classList.add('wrong'); });
