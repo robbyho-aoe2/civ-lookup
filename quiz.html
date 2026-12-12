@@ -315,7 +315,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
 </div>
 <div class="toast hidden" id="toast"></div>
 
-<script src="quiz-data.js?v=4"></script>
+<script src="quiz-data.js?v=6"></script>
 <script>
 /* =====================================================================
    CONFIG
@@ -441,7 +441,7 @@ function genUT2Civ(r, tier, used) {
   for (let t = 0; t < 20; t++) {
     const u = pick(r, D.ut), key = 'ut2c:' + u[0]; if (used.has(key)) continue;
     const civ = CIVS[u[1]];
-    return finish(r, { key, cat: 'Unique techs', tier: Math.max(4, tier), civ: true,
+    return finish(r, { key, cat: 'Unique techs', tier: Math.max(3, tier), civ: true,
       text: `Which civilization gets the unique technology “${u[0]}”?`, correct: civ, wrongs: sample(r, CIVS.filter(c => c !== civ), 3),
       why: `${u[0]} is a ${civ} unique tech${u[2] ? ': ' + u[2] : ''}.` });
   }
@@ -452,7 +452,7 @@ function genUTDesc(r, tier, used) {
   for (let t = 0; t < 20; t++) {
     const u = pick(r, withDesc), key = 'utd:' + u[0]; if (used.has(key)) continue;
     const wrongs = sample(r, withDesc.filter(x => x[0] !== u[0]), 3).map(x => x[0]);
-    return finish(r, { key, cat: 'Unique techs', tier: Math.max(4, tier),
+    return finish(r, { key, cat: 'Unique techs', tier: Math.max(3, tier),
       text: `Which unique technology does this?\n“${u[2]}”`, correct: u[0], wrongs,
       why: `${u[0]} belongs to the ${CIVS[u[1]]}.` });
   }
@@ -503,7 +503,10 @@ function genCompare(r, tier, used) {
     const four = sample(r, pool, 4); const vals = four.map(m.f).sort((a, b) => b - a);
     if (new Set(vals).size < 4) continue;
     const ratio = vals[0] / vals[1];
-    const tr = Math.min(5, (ratio > 1.9 ? 2 : ratio > 1.4 ? 3 : ratio > 1.15 ? 4 : 5) + (m.bump || 0));
+    // Playtest: "which has more HP / costs more gold / has more range" is hard, and hardest when the top two are close.
+    // So the gap sets the tier (a big gap is the easy end), the whole family starts a tier later, and near-ties only show up in the last tier.
+    const base = ratio > 2.5 ? 2 : ratio > 1.8 ? 3 : ratio > 1.35 ? 4 : 5;
+    const tr = Math.min(5, base + 1 + (m.bump || 0));
     const key = 'cmp:' + m.id + ':' + four.map(x => x[0]).sort().join('|');
     if (used.has(key) || tr !== tier) continue;
     const best = four.find(x => m.f(x) === vals[0]);
@@ -522,10 +525,10 @@ function genCurated(r, tier, used) {
 
 const GEN_WEIGHTS = {
   1: { cur: 55, av: 30, uu: 15 },
-  2: { cur: 30, av: 30, uu: 8, c2uu: 8, cmp: 12, val: 12 },
-  3: { av: 30, bonus: 18, cur: 14, uu: 8, c2uu: 6, val: 14, cmp: 10 },
-  4: { av: 30, bonus: 14, ut: 14, utd: 12, val: 10, cmp: 8, team: 8, cur: 4 },
-  5: { av: 36, ut: 16, utd: 14, team: 14, bonus: 8, cmp: 6, val: 6 },
+  2: { cur: 34, av: 30, uu: 8, c2uu: 8, val: 14 },
+  3: { av: 28, bonus: 14, ut: 12, utd: 10, cur: 12, uu: 6, c2uu: 6, val: 12, cmp: 16 },
+  4: { av: 28, bonus: 14, ut: 12, utd: 10, val: 10, cmp: 8, team: 8, cur: 4 },
+  5: { av: 36, ut: 10, utd: 8, team: 14, bonus: 8, cmp: 8, val: 8 },
 };
 const GENS = { cur: genCurated, av: genAvail, uu: genUU2Civ, c2uu: genCiv2UU, bonus: genBonus, team: genTeam, ut: genUT2Civ, utd: genUTDesc, val: genStatVal, cmp: genCompare };
 
