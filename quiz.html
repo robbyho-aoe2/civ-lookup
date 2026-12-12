@@ -298,7 +298,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
 </div>
 <div class="toast hidden" id="toast"></div>
 
-<script src="quiz-data.js?v=2"></script>
+<script src="quiz-data.js?v=3"></script>
 <script>
 /* =====================================================================
    CONFIG
@@ -327,6 +327,7 @@ const pick = (r, a) => a[Math.floor(r() * a.length)];
 function shuffle(r, a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 const sample = (r, a, n) => shuffle(r, a).slice(0, n);
 function weighted(r, table) { let tot = 0; for (const k in table) tot += table[k]; let x = r() * tot; for (const k in table) { x -= table[k]; if (x <= 0) return k; } return Object.keys(table)[0]; }
+const an = n => (/^(?!uni)[aeiou]/i.test(n) ? 'an ' : 'a ') + n; // "a Knight", "an Archer"
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const civIcon = c => 'img/civs/' + c.toLowerCase() + '.png';
 const listNames = a => a.length <= 2 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
@@ -363,7 +364,7 @@ function genAvail(r, tier, used) {
     if (used.has(key)) { const alt = form === 'has' ? 'lacks' : 'has'; if (forms.includes(alt) && !used.has('av:' + it.name + ':' + alt)) form = alt; else continue; }
     const k2 = 'av:' + it.name + ':' + form;
     const verb = KIND_VERB[it.kind];
-    const the = it.kind === 'T' ? '' : 'the '; // techs read as bare names: "research Architecture"
+    const the = it.kind === 'T' ? '' : (/^(?!uni)[aeiou]/i.test(it.name) ? 'an ' : 'a '); // techs read as bare names ("research Architecture"); units and buildings take a/an
     const minor = has.length <= lacks.length ? has : lacks;
     let why = `${it.name}: ${has.length} of ${CIVS.length} civilizations get it.`;
     if (minor.length <= 10) why += minor === has ? ` Only the ${listNames(has)} do.` : ` The ${listNames(lacks)} ${lacks.length === 1 ? 'is the only one that does not' : 'do not'}.`;
@@ -453,11 +454,11 @@ function numericWrongs(r, v, pool) {
 }
 function genStatVal(r, tier, used) {
   const kinds = [
-    () => { const s = pick(r, D.stats); return { n: s[0], val: s[1], pool: D.stats.map(x => x[1]), key: 'hp:' + s[0], text: `How many hit points does a ${s[0]} have?`, unit: 'HP', tier: POP.has(s[0]) ? 2 : 4, cat: 'Unit stats', why: `A base ${s[0]} has ${s[1]} HP.` }; },
-    () => { const s = pick(r, D.stats.filter(x => x.slice(2, 6).some(v => v > 0))); const ri = pick(r, [0, 1, 2, 3].filter(i => s[2 + i] > 0)); return { n: s[0], val: s[2 + ri], pool: D.stats.map(x => x[2 + ri]), key: 'cost:' + s[0] + ':' + ri, text: `How much ${RES[ri]} does a ${s[0]} cost?`, tier: POP.has(s[0]) ? 2 : 3, cat: 'Costs', why: `A ${s[0]} costs ${[['food', s[2]], ['wood', s[3]], ['gold', s[4]], ['stone', s[5]]].filter(x => x[1] > 0).map(x => x[1] + ' ' + x[0]).join(' and ')}.` }; },
-    () => { const s = pick(r, D.techCost.filter(x => x.slice(1, 5).some(v => v > 0))); const ri = pick(r, [0, 1, 2, 3].filter(i => s[1 + i] > 0)); return { n: s[0], val: s[1 + ri], pool: D.techCost.map(x => x[1 + ri]), key: 'tcost:' + s[0] + ':' + ri, text: `How much ${RES[ri]} does the ${s[0]} technology cost?`, tier: POP.has(s[0]) ? 3 : 4, cat: 'Costs', why: `${s[0]} costs ${[['food', s[1]], ['wood', s[2]], ['gold', s[3]], ['stone', s[4]]].filter(x => x[1] > 0).map(x => x[1] + ' ' + x[0]).join(' and ')}.` }; },
-    () => { const s = pick(r, D.buildCost.filter(x => x.slice(1, 5).some(v => v > 0))); const ri = pick(r, [0, 1, 2, 3].filter(i => s[1 + i] > 0)); return { n: s[0], val: s[1 + ri], pool: D.buildCost.map(x => x[1 + ri]), key: 'bcost:' + s[0] + ':' + ri, text: `How much ${RES[ri]} does a ${s[0]} cost to build?`, tier: POP.has(s[0]) ? 2 : 3, cat: 'Costs', why: `A ${s[0]} costs ${[['food', s[1]], ['wood', s[2]], ['gold', s[3]], ['stone', s[4]]].filter(x => x[1] > 0).map(x => x[1] + ' ' + x[0]).join(' and ')}.` }; },
-    () => { const s = pick(r, D.stats.filter(x => x[6] > 0)); return { n: s[0], val: s[6], pool: D.stats.filter(x => x[6] > 0).map(x => x[6]), key: 'range:' + s[0], text: `What is the base range of a ${s[0]}?`, tier: POP.has(s[0]) ? 3 : 4, cat: 'Unit stats', why: `A base ${s[0]} has ${s[6]} range.` }; },
+    () => { const s = pick(r, D.stats); return { n: s[0], val: s[1], pool: D.stats.map(x => x[1]), key: 'hp:' + s[0], text: `How many hit points does ${an(s[0])} have?`, unit: 'HP', tier: POP.has(s[0]) ? 2 : 4, cat: 'Unit stats', why: `A base ${s[0]} has ${s[1]} HP.` }; },
+    () => { const s = pick(r, D.stats.filter(x => x.slice(2, 6).some(v => v > 0))); const ri = pick(r, [0, 1, 2, 3].filter(i => s[2 + i] > 0)); return { n: s[0], val: s[2 + ri], pool: D.stats.map(x => x[2 + ri]), key: 'cost:' + s[0] + ':' + ri, text: `How much ${RES[ri]} does ${an(s[0])} cost?`, tier: POP.has(s[0]) ? 2 : 3, cat: 'Costs', why: `A ${s[0]} costs ${[['food', s[2]], ['wood', s[3]], ['gold', s[4]], ['stone', s[5]]].filter(x => x[1] > 0).map(x => x[1] + ' ' + x[0]).join(' and ')}.` }; },
+    () => { const s = pick(r, D.techCost.filter(x => x.slice(1, 5).some(v => v > 0))); const ri = pick(r, [0, 1, 2, 3].filter(i => s[1 + i] > 0)); return { n: s[0], val: s[1 + ri], pool: D.techCost.map(x => x[1 + ri]), key: 'tcost:' + s[0] + ':' + ri, text: `How much ${RES[ri]} does ${s[0]} cost to research?`, tier: POP.has(s[0]) ? 3 : 4, cat: 'Costs', why: `${s[0]} costs ${[['food', s[1]], ['wood', s[2]], ['gold', s[3]], ['stone', s[4]]].filter(x => x[1] > 0).map(x => x[1] + ' ' + x[0]).join(' and ')}.` }; },
+    () => { const s = pick(r, D.buildCost.filter(x => x.slice(1, 5).some(v => v > 0))); const ri = pick(r, [0, 1, 2, 3].filter(i => s[1 + i] > 0)); return { n: s[0], val: s[1 + ri], pool: D.buildCost.map(x => x[1 + ri]), key: 'bcost:' + s[0] + ':' + ri, text: `How much ${RES[ri]} does ${an(s[0])} cost to build?`, tier: POP.has(s[0]) ? 2 : 3, cat: 'Costs', why: `A ${s[0]} costs ${[['food', s[1]], ['wood', s[2]], ['gold', s[3]], ['stone', s[4]]].filter(x => x[1] > 0).map(x => x[1] + ' ' + x[0]).join(' and ')}.` }; },
+    () => { const s = pick(r, D.stats.filter(x => x[6] > 0)); return { n: s[0], val: s[6], pool: D.stats.filter(x => x[6] > 0).map(x => x[6]), key: 'range:' + s[0], text: `What is the base range of ${an(s[0])}?`, tier: POP.has(s[0]) ? 3 : 4, cat: 'Unit stats', why: `A base ${s[0]} has ${s[6]} range.` }; },
   ];
   for (let t = 0; t < 30; t++) {
     const q = pick(r, kinds)();
