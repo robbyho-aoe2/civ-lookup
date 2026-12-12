@@ -363,12 +363,13 @@ function genAvail(r, tier, used) {
     if (used.has(key)) { const alt = form === 'has' ? 'lacks' : 'has'; if (forms.includes(alt) && !used.has('av:' + it.name + ':' + alt)) form = alt; else continue; }
     const k2 = 'av:' + it.name + ':' + form;
     const verb = KIND_VERB[it.kind];
+    const the = it.kind === 'T' ? '' : 'the '; // techs read as bare names: "research Architecture"
     const minor = has.length <= lacks.length ? has : lacks;
     let why = `${it.name}: ${has.length} of ${CIVS.length} civilizations get it.`;
     if (minor.length <= 10) why += minor === has ? ` Only the ${listNames(has)} do.` : ` The ${listNames(lacks)} ${lacks.length === 1 ? 'is the only one that does not' : 'do not'}.`;
     return finish(r, {
       key: k2, cat: KIND_CAT[it.kind], tier: it.tier, civ: true,
-      text: form === 'has' ? `Which civilization can ${verb} the ${it.name}?` : `Which civilization can NOT ${verb} the ${it.name}?`,
+      text: form === 'has' ? `Which of these civilizations can ${verb} ${the}${it.name}?` : `Which of these civilizations can NOT ${verb} ${the}${it.name}?`,
       correct: form === 'has' ? pick(r, has) : pick(r, lacks),
       wrongs: form === 'has' ? sample(r, lacks, 3) : sample(r, has, 3),
       why,
