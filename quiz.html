@@ -583,7 +583,11 @@ function loadRec() { try { const x = JSON.parse(localStorage.getItem(LS)); if (x
 function saveRec() { try { localStorage.setItem(LS, JSON.stringify(REC)); } catch (e) {} }
 let REC = loadRec();
 const todayUTC = () => new Date().toISOString().slice(0, 10);
-const dailySeed = d => 'daily-' + (d || todayUTC());
+// The daily is generated from its seed, so it always uses the current question logic. DAILY_REV is part of the seed: bump it
+// whenever the questions or rules change enough that earlier attempts at the same day's set shouldn't count (that "rebuilds" the day).
+const DAILY_REV = 2;
+const dailySeed = d => 'daily-' + (d || todayUTC()) + '-r' + DAILY_REV;
+const isTodaysDaily = r => r.mode === 'daily' && r.date === todayUTC() && r.seed === dailySeed();
 const bestRun = runs => runs.reduce((b, r) => (!b || r.score > b.score ? r : b), null);
 
 /* =====================================================================
@@ -772,7 +776,7 @@ async function copyText(t, msg) { try { await navigator.clipboard.writeText(t); 
    START SCREEN / MODES
    ===================================================================== */
 function renderStart() {
-  const best = bestRun(REC.runs), todays = bestRun(REC.runs.filter(r => r.mode === 'daily' && r.date === todayUTC()));
+  const best = bestRun(REC.runs), todays = bestRun(REC.runs.filter(isTodaysDaily));
   const chips = [];
   if (REC.runs.length) { chips.push(`<span class="chip">Runs <b>${REC.runs.length}</b></span>`); chips.push(`<span class="chip">Personal best <b>${best.score}</b></span>`); }
   chips.push(`<span class="chip">Today's daily ${todays ? `<b>${todays.score}</b>` : '<b>not played</b>'}</span>`);
@@ -870,7 +874,7 @@ async function renderBoard(mode) {
     render(REC.runs.slice().sort((a, b) => b.score - a.score || b.correct - a.correct).slice(0, 15));
   } else if (mode === 'daily') {
     if (QUIZ_API) { note.textContent = 'Best scores on today\'s daily challenge, from everyone.'; tbl.innerHTML = '<p class="muted">Loading…</p>'; try { const r = await fetch(`${QUIZ_API}/top?scope=daily&date=${todayUTC()}`); render(await r.json()); } catch (e) { tbl.innerHTML = '<p class="muted">Could not reach the scoreboard right now.</p>'; } }
-    else { note.textContent = 'Your attempts at today\'s daily challenge on this device.'; render(REC.runs.filter(r => r.mode === 'daily' && r.date === todayUTC()).sort((a, b) => b.score - a.score).slice(0, 15)); }
+    else { note.textContent = 'Your attempts at today\'s daily challenge on this device.'; render(REC.runs.filter(isTodaysDaily).sort((a, b) => b.score - a.score).slice(0, 15)); }
   } else {
     if (QUIZ_API) { note.textContent = 'All-time best scores from everyone.'; tbl.innerHTML = '<p class="muted">Loading…</p>'; try { const r = await fetch(`${QUIZ_API}/top?scope=all`); render(await r.json()); } catch (e) { tbl.innerHTML = '<p class="muted">Could not reach the scoreboard right now.</p>'; } }
     else { note.innerHTML = 'The shared leaderboard is not switched on yet, so scores are only saved on this device for now. To compete today, send a <b>challenge link</b> from your results screen: your friend gets the exact same questions and sees your score to beat.'; tbl.innerHTML = ''; }
