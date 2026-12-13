@@ -206,6 +206,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
         <div class="rule"><b>🛡️ Three strikes</b>Every wrong answer is a strike. You need two right answers in a row to clear them.</div>
         <div class="rule"><b>🏰 Climb the Ages</b>Dark, Feudal, Castle, Imperial, then the Wonder tier. Harder tiers are worth more points.</div>
         <div class="rule"><b>🔗 Challenge friends</b>Every run has a code. Send your link and they get the exact same questions.</div>
+        <div class="rule"><b>📈 Tuned by players</b>Which questions get answered right or wrong is counted anonymously, with no names, so the hard ones can be moved later.</div>
       </div>
       <div class="name-row">
         <label for="name" class="muted">Your name</label>
@@ -318,6 +319,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
 <div class="toast hidden" id="toast"></div>
 
 <script src="quiz-data.js?v=8"></script>
+<script src="quiz-calibration.js?v=0"></script>
 <script>
 /* =====================================================================
    CONFIG
@@ -342,6 +344,27 @@ const CIVS = D.civs;
    RNG + helpers
    ===================================================================== */
 function hashStr(s) { let h = 1779033703 ^ s.length; for (let i = 0; i < s.length; i++) { h = Math.imul(h ^ s.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); } h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return (h ^ (h >>> 16)) >>> 0; }
+/* Difficulty calibration. quiz-calibration.js (written by calibrate.py from real answers) holds a per-question tier shift d[key] in -2..+2
+   and a version number. An empty file changes nothing, so the daily set stays the same until a calibration is deliberately applied. */
+const CAL = (typeof window !== 'undefined' && window.QUIZ_CAL) || { ver: 0, d: {} };
+const CALD = CAL.d || {}, CALVER = CAL.ver | 0, CALHAS = Object.keys(CALD).length > 0;
+const calT = (key, base) => Math.max(1, Math.min(5, base + (CALD[key] || 0)));
+// keep candidates whose calibrated tier is within one of the tier we want (fam = the family's usual tier); fall back to everything if that leaves too few
+function calPool(pool, keyFn, tier, fam) {
+  if (!CALHAS) return pool;
+  const f = pool.filter(x => Math.abs(fam + (CALD[keyFn(x)] || 0) - tier) <= 1);
+  return f.length >= 6 ? f : pool;
+}
+const bonusKey = b => 'bonus:' + b[0] + ':' + hashStr(b[1]).toString(36);
+// the key a question's results are filed under (stable across wording edits and across the random answer choices)
+function statKey(q) {
+  const k = q.key;
+  if (k.startsWith('av:')) return k.slice(0, k.lastIndexOf(':'));                  // av:Mill:has / av:Mill:lacks -> av:Mill
+  if (k.startsWith('cmp:')) return k.split(':').slice(0, 2).join(':') + ':t' + q.tier;  // comparisons are random sets of four, so file them by metric and tier
+  if (k.startsWith('cur:')) return 'cur:' + hashStr(q.text).toString(36);          // hand-written: by wording, not list position
+  if (k.startsWith('bonus:')) { const i = k.indexOf(':', 6); return k.slice(0, i) + ':' + hashStr(k.slice(i + 1)).toString(36); }
+  return k;
+}
 function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 function shuffle(r, a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -355,7 +378,8 @@ const listNames = a => a.length <= 2 ? a.join(' and ') : a.slice(0, -1).join(', 
 /* =====================================================================
    QUESTION GENERATORS  — each returns {key,cat,tier,text,opts[],civ:bool,ans,why} or null
    ===================================================================== */
-const ITEMS = D.items.map(i => ({ name: i[0], kind: i[1], tier: i[2], has: i[3] }));
+const ITEMS = D.items.map(i => ({ name: i[0], kind: i[1], tier: calT('av:' + i[0], i[2]), has: i[3] }));
+D.curated.forEach(q => { q[0] = calT('cur:' + hashStr(q[2]).toString(36), q[0]); });
 const KIND_VERB = { U: 'train', T: 'research', B: 'build' };
 const KIND_CAT = { U: 'Tech tree: units', T: 'Tech tree: techs', B: 'Tech tree: buildings' };
 
@@ -399,7 +423,7 @@ function genAvail(r, tier, used) {
   return null;
 }
 
-const UU = D.uu.map(u => ({ unit: u[0], civ: u[1], tier: u[2] }));
+const UU = D.uu.map(u => ({ unit: u[0], civ: u[1], tier: calT('uu2c:' + u[0], u[2]) }));
 function genUU2Civ(r, tier, used) {
   let pool = UU.filter(u => u.tier === tier); if (!pool.length) pool = UU.filter(u => Math.abs(u.tier - tier) <= 2);
   for (let t = 0; t < 20; t++) {
@@ -414,7 +438,7 @@ function genCiv2UU(r, tier, used) {
   const byCiv = {}; UU.forEach(u => (byCiv[u.civ] = byCiv[u.civ] || []).push(u));
   const civs = Object.keys(byCiv);
   for (let t = 0; t < 20; t++) {
-    const c = pick(r, civs), u = pick(r, byCiv[c]), key = 'c2uu:' + c; if (used.has(key)) continue;
+    const c = pick(r, calPool(civs, c => 'c2uu:' + c, tier, 2.5)), u = pick(r, byCiv[c]), key = 'c2uu:' + c; if (used.has(key)) continue;
     const others = UU.filter(x => x.civ !== c && !byCiv[c].some(y => y.unit === x.unit));
     return finish(r, { key, cat: 'Civilizations', tier: Math.max(2, Math.min(tier, 3)),
       text: `Which of these is a unique unit of the ${c}?`, correct: u.unit, wrongs: sample(r, others, 3).map(x => x.unit),
@@ -424,7 +448,7 @@ function genCiv2UU(r, tier, used) {
 }
 function genBonus(r, tier, used) {
   for (let t = 0; t < 20; t++) {
-    const b = pick(r, D.bonus), key = 'bonus:' + b[0] + ':' + b[1]; if (used.has(key)) continue;
+    const b = pick(r, calPool(D.bonus, bonusKey, tier, 3.5)), key = 'bonus:' + b[0] + ':' + b[1]; if (used.has(key)) continue;
     return finish(r, { key, cat: 'Civ bonuses', tier: Math.max(3, Math.min(tier, 4)), civ: true,
       text: `Which civilization has this bonus?\n“${b[1]}”`, correct: b[0], wrongs: sample(r, CIVS.filter(c => c !== b[0]), 3),
       why: `That is a ${b[0]} civilization bonus.` });
@@ -433,7 +457,7 @@ function genBonus(r, tier, used) {
 }
 function genTeam(r, tier, used) {
   for (let t = 0; t < 20; t++) {
-    const b = pick(r, D.team), key = 'team:' + b[0]; if (used.has(key)) continue;
+    const b = pick(r, calPool(D.team, b => 'team:' + b[0], tier, 4)), key = 'team:' + b[0]; if (used.has(key)) continue;
     return finish(r, { key, cat: 'Team bonuses', tier: Math.max(4, tier), civ: true,
       text: `Which civilization's team bonus is this?\n“${b[1]}”`, correct: b[0], wrongs: sample(r, CIVS.filter(c => c !== b[0]), 3),
       why: `${b[0]} team bonus: ${b[1]}.` });
@@ -442,7 +466,7 @@ function genTeam(r, tier, used) {
 }
 function genUT2Civ(r, tier, used) {
   for (let t = 0; t < 20; t++) {
-    const u = pick(r, D.ut), key = 'ut2c:' + u[0]; if (used.has(key)) continue;
+    const u = pick(r, calPool(D.ut, u => 'ut2c:' + u[0], tier, 3)), key = 'ut2c:' + u[0]; if (used.has(key)) continue;
     const civ = CIVS[u[1]];
     return finish(r, { key, cat: 'Unique techs', tier: Math.max(3, tier), civ: true,
       text: `Which civilization gets the unique technology “${u[0]}”?`, correct: civ, wrongs: sample(r, CIVS.filter(c => c !== civ), 3),
@@ -453,7 +477,7 @@ function genUT2Civ(r, tier, used) {
 function genUTDesc(r, tier, used) {
   const withDesc = D.ut.filter(u => u[2]);
   for (let t = 0; t < 20; t++) {
-    const u = pick(r, withDesc), key = 'utd:' + u[0]; if (used.has(key)) continue;
+    const u = pick(r, calPool(withDesc, u => 'utd:' + u[0], tier, 3)), key = 'utd:' + u[0]; if (used.has(key)) continue;
     const wrongs = sample(r, withDesc.filter(x => x[0] !== u[0]), 3).map(x => x[0]);
     return finish(r, { key, cat: 'Unique techs', tier: Math.max(3, tier),
       text: `Which unique technology does this?\n“${u[2]}”`, correct: u[0], wrongs,
@@ -481,7 +505,7 @@ function genStatVal(r, tier, used) {
     () => { const s = pick(r, D.stats.filter(x => x[6] > 0)); return { n: s[0], val: s[6], pool: D.stats.filter(x => x[6] > 0).map(x => x[6]), key: 'range:' + s[0], text: `What is the base range of ${an(s[0])}?`, tier: POP.has(s[0]) ? 3 : 4, cat: 'Unit stats', why: `A base ${s[0]} has ${s[6]} range.` }; },
   ];
   for (let t = 0; t < 30; t++) {
-    const q = pick(r, kinds)();
+    const q = pick(r, kinds)(); q.tier = calT(q.key, q.tier);
     if (used.has(q.key) || Math.abs(q.tier - tier) > 1) continue;
     const wrongs = numericWrongs(r, q.val, q.pool); if (wrongs.length < 3) continue;
     return finish(r, { key: q.key, cat: q.cat, tier: q.tier, text: q.text + '\n(base value, before upgrades)', correct: q.val, wrongs, sortNumeric: true, why: q.why });
@@ -544,7 +568,8 @@ function targetTier(i, r) {
 const ROUND_START = 7, ROUND_GAP = 12, ROUND_SIZE = 3;          // rounds cover questions 8-10, 20-22, 32-34, ...
 const EMB_ORIGINAL = ['Britons', 'Byzantines', 'Celts', 'Chinese', 'Franks', 'Goths', 'Japanese', 'Mongols', 'Persians', 'Saracens', 'Teutons', 'Turks', 'Vikings'];
 const EMB_MIDDLE = ['Aztecs', 'Huns', 'Koreans', 'Maya', 'Spanish', 'Italians', 'Magyars', 'Slavs', 'Berbers', 'Ethiopians', 'Malians', 'Portuguese', 'Burmese', 'Khmer', 'Malay', 'Vietnamese'];
-const embTier = c => EMB_ORIGINAL.includes(c) ? 2 : EMB_MIDDLE.includes(c) ? 3 : 4;   // better-known civs first, newer ones later
+const embBase = c => EMB_ORIGINAL.includes(c) ? 2 : EMB_MIDDLE.includes(c) ? 3 : 4;
+const embTier = c => Math.max(2, Math.min(4, calT('emb:' + c, embBase(c))));   // better-known civs first, newer ones later
 function roundInfo(i) {
   if (i < ROUND_START) return null;
   const k = Math.floor((i - ROUND_START) / ROUND_GAP), pos = (i - ROUND_START) - k * ROUND_GAP;
@@ -602,8 +627,9 @@ const show = (id, on) => $(id).classList.toggle('hidden', !on);
 
 function newSeed() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
 
+function newRid() { try { return Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); } catch (e) { return Date.now().toString(36) + Math.random().toString(36).slice(2, 12); } }
 function startRun(seed, mode, vs) {
-  G = { seed, mode, vs: vs || null, i: 0, used: new Set(), score: 0, correct: 0, asked: 0, streak: 0, best: 0, wrongRow: 0, maxTier: 1, log: [], cats: {}, q: null, answered: false, over: false, t0: Date.now() };
+  G = { seed, mode, vs: vs || null, i: 0, used: new Set(), score: 0, correct: 0, asked: 0, streak: 0, best: 0, wrongRow: 0, maxTier: 1, log: [], ans: [], rid: newRid(), cats: {}, q: null, answered: false, over: false, t0: Date.now() };
   show('screen-start', false); show('screen-over', false); show('screen-play', true);
   nextQuestion();
 }
@@ -648,7 +674,7 @@ function answer(k) {
   const seen = REC.seen[q.key] = REC.seen[q.key] || [0, 0]; seen[1]++;
   if (ok) { G.correct++; G.streak++; G.best = Math.max(G.best, G.streak); if (G.streak >= STRIKE_CLEAR) G.wrongRow = 0; G.score += TIER_POINTS[q.tier]; c[0]++; seen[0]++; }
   else { G.streak = 0; G.wrongRow++; }
-  G.log.push(ok ? 1 : 0);
+  G.log.push(ok ? 1 : 0); G.ans.push([statKey(q), ok ? 1 : 0, G.i]);
   document.querySelectorAll('#q-opts .opt').forEach((b, i) => { b.disabled = true; if (i === q.ans) b.classList.add('right'); else if (i === k) b.classList.add('wrong'); });
   $('q-why').innerHTML = `<b class="${ok ? 'ok' : 'no'}">${ok ? 'Correct' : 'Not quite'}.</b> ${esc(q.why)}`;
   show('q-why', true); show('q-after', true);
@@ -680,6 +706,9 @@ function endRun(cleared) {
   REC.runs.push(run); if (REC.runs.length > 300) REC.runs = REC.runs.slice(-300);
   for (const c in run.cats) { const t = REC.cats[c] = REC.cats[c] || [0, 0]; t[0] += run.cats[c][0]; t[1] += run.cats[c][1]; }
   saveRec();
+  if (QUIZ_API && G.ans.length >= 3) {   // anonymous per-question right/wrong counts, used to tune question difficulty
+    try { fetch(QUIZ_API + '/answers', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: REC.pid, rid: G.rid, v: CALVER, a: G.ans.slice(0, 400) }) }).catch(() => {}); } catch (e) {}
+  }
   LAST = { run, wasPB, cleared, vs: G.vs };
   $('o-board').classList.add('hidden');
   if (QUIZ_API && run.mode === 'daily') {   // only the daily challenge goes on the shared boards: everyone gets the same questions
@@ -794,7 +823,12 @@ function renderStart() {
   if (REC.runs.length) { chips.push(`<span class="chip">Runs <b>${REC.runs.length}</b></span>`); chips.push(`<span class="chip">Personal best <b>${best.score}</b></span>`); }
   chips.push(`<span class="chip">Today's daily ${todays ? `<b>${todays.score}</b>` : '<b>not played</b>'}</span>`);
   $('start-stats').innerHTML = chips.join('');
-  $('name').value = REC.name || '';
+  const mine = REC.name ? '' : myPlayerName();   // a saved name wins; otherwise use the player set with "Make this my player"
+  $('name').value = REC.name || mine;
+  $('name').title = mine && !REC.name ? 'Filled in from your player. Change it to use a different name.' : '';
+}
+function myPlayerName() {
+  try { const me = (JSON.parse(localStorage.getItem('autoscout-start-2') || 'null') || {}).me; return me && me.name && String(me.name) !== String(me.id) ? String(me.name).slice(0, 24) : ''; } catch (e) { return ''; }
 }
 function readName() { REC.name = $('name').value.trim().slice(0, 24); saveRec(); }
 function parseVs(v) { if (!v) return null; const i = v.lastIndexOf(':'); if (i < 0) return null; const score = parseInt(v.slice(i + 1), 10); if (!(score >= 0)) return null; return { name: v.slice(0, i).slice(0, 24) || 'A friend', score }; }
