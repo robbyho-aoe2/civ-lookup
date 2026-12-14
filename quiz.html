@@ -381,7 +381,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
 <div class="toast hidden" id="toast"></div>
 
 <script src="quiz-data.js?v=8"></script>
-<script src="quiz-calibration.js?v=0"></script>
+<script src="quiz-calibration.js?v=1"></script>
 <script>
 /* =====================================================================
    CONFIG
@@ -410,7 +410,9 @@ function hashStr(s) { let h = 1779033703 ^ s.length; for (let i = 0; i < s.lengt
 /* Difficulty calibration. quiz-calibration.js (written by calibrate.py from real answers) holds a per-question tier shift d[key] in -2..+2
    and a version number. An empty file changes nothing, so the daily set stays the same until a calibration is deliberately applied. */
 const CAL = (typeof window !== 'undefined' && window.QUIZ_CAL) || { ver: 0, d: {} };
-const CALD = CAL.d || {}, CALVER = CAL.ver | 0, CALHAS = Object.keys(CALD).length > 0;
+// The calibration and the 2-round Emblems cut start with the 2026-12-15 daily, so the daily that is already being played today keeps its questions.
+const RULES_FROM = '2026-12-15', NEW_RULES = new Date().toISOString().slice(0, 10) >= RULES_FROM;
+const CALD = NEW_RULES ? (CAL.d || {}) : {}, CALVER = NEW_RULES ? (CAL.ver | 0) : 0, CALHAS = Object.keys(CALD).length > 0;
 const calT = (key, base) => Math.max(1, Math.min(5, base + (CALD[key] || 0)));
 // keep candidates whose calibrated tier is within one of the tier we want (fam = the family's usual tier); fall back to everything if that leaves too few
 function calPool(pool, keyFn, tier, fam) {
@@ -628,7 +630,7 @@ function targetTier(i, r) {
   return +weighted(r, row);
 }
 /* ---------- Emblem rounds: a short section between tiers where you name a civilization from its icon ---------- */
-const ROUND_START = 7, ROUND_GAP = 12, ROUND_SIZE = 3;          // rounds cover questions 8-10, 20-22, 32-34, ...
+const ROUND_START = 7, ROUND_GAP = 12, ROUND_SIZE = 3, EMB_ROUNDS = 2;          // rounds cover questions 8-10, 20-22, 32-34, ...
 const EMB_ORIGINAL = ['Britons', 'Byzantines', 'Celts', 'Chinese', 'Franks', 'Goths', 'Japanese', 'Mongols', 'Persians', 'Saracens', 'Teutons', 'Turks', 'Vikings'];
 const EMB_MIDDLE = ['Aztecs', 'Huns', 'Koreans', 'Maya', 'Spanish', 'Italians', 'Magyars', 'Slavs', 'Berbers', 'Ethiopians', 'Malians', 'Portuguese', 'Burmese', 'Khmer', 'Malay', 'Vietnamese'];
 const embBase = c => EMB_ORIGINAL.includes(c) ? 2 : EMB_MIDDLE.includes(c) ? 3 : 4;
@@ -636,6 +638,7 @@ const embTier = c => Math.max(2, Math.min(4, calT('emb:' + c, embBase(c))));   /
 function roundInfo(i) {
   if (i < ROUND_START) return null;
   const k = Math.floor((i - ROUND_START) / ROUND_GAP), pos = (i - ROUND_START) - k * ROUND_GAP;
+  if (NEW_RULES && k >= EMB_ROUNDS) return null;                   // from 2026-12-15 only the first two rounds are played
   return pos < ROUND_SIZE ? { k, pos } : null;
 }
 function genEmblem(r, ri, used) {
