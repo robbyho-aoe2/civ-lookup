@@ -38,6 +38,11 @@ header .support-line a{color:var(--amberL);text-decoration:none;font-weight:600;
 .btn.ghost:hover{border-color:var(--amber);color:var(--amberL);}
 .btn:disabled{opacity:.5;cursor:default;}
 .btn.gold{background:var(--gold);color:#1a1204;}
+.modes{display:flex;flex-direction:column;align-items:center;gap:16px;margin:18px 0 8px;}
+.btn.big{font-size:19px;padding:17px 46px;border-radius:12px;max-width:100%;box-shadow:0 6px 22px rgba(212,162,76,.28);}
+.modes-sub{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;}
+.btn.quiet{background:transparent;color:var(--text2);border:1px solid var(--border2);font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:8px;}
+.btn.quiet:hover{color:var(--text);border-color:var(--text2);}
 .btn.gold:hover{background:#f3c862;}
 input[type=text]{background:var(--surf2);border:1px solid var(--border2);color:var(--text);font:inherit;font-size:14px;padding:9px 12px;border-radius:8px;min-width:0;}
 input[type=text]:focus{outline:none;border-color:var(--amber);}
@@ -51,7 +56,6 @@ input[type=text]:focus{outline:none;border-color:var(--amber);}
 .rules{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0;}
 .rule{background:var(--surf2);border:1px solid var(--border2);border-radius:var(--radius);padding:12px 12px;font-size:12.5px;color:var(--text2);line-height:1.5;}
 .rule b{display:block;color:var(--text);font-size:13px;margin-bottom:3px;}
-.modes{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:16px 0 8px;}
 .name-row{display:flex;gap:8px;justify-content:center;align-items:center;margin:14px 0 4px;flex-wrap:wrap;}
 .banner{background:rgba(232,184,75,.08);border:1px solid rgba(232,184,75,.35);color:var(--gold);border-radius:var(--radius);padding:10px 14px;font-size:13px;margin:0 0 16px;text-align:center;}
 .stat-strip{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px;}
@@ -266,16 +270,18 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
         <input type="text" id="name" maxlength="24" placeholder="Anonymous Scout" autocomplete="off">
       </div>
       <div class="modes">
-        <button class="btn" id="btn-start">Start a run</button>
-        <button class="btn gold" id="btn-daily">Daily challenge</button>
-        <button class="btn ghost" id="btn-code">Enter a code</button>
+        <button class="btn gold big" id="btn-daily">Play today's daily challenge</button>
+        <div class="modes-sub">
+          <button class="btn quiet" id="btn-start">Extra practice</button>
+          <button class="btn quiet" id="btn-code">Enter a code</button>
+        </div>
       </div>
       <div class="row hidden" id="code-row" style="justify-content:center;margin:10px 0 0;">
         <input type="text" id="code-in" placeholder="Challenge code" maxlength="40" autocomplete="off">
         <button class="btn ghost" id="btn-code-go">Play it</button>
       </div>
       <div class="stat-strip" id="start-stats"></div>
-      <p class="muted" style="text-align:center;margin:16px 0 0;">The daily challenge is the same set of questions for everyone, and it resets at midnight UTC.</p>
+      <p class="muted" style="text-align:center;margin:16px 0 0;">The daily challenge is the same set of questions for everyone, and it resets at midnight UTC. Extra practice uses random questions and is not on the leaderboard.</p>
     </div>
 
     <div id="screen-play" class="hidden">
@@ -1080,6 +1086,11 @@ $('btn-wipe').onclick = () => { if (!$('btn-wipe').dataset.sure) { $('btn-wipe')
     const b = $('challenge-banner'); b.classList.remove('hidden');
     b.innerHTML = vs ? `⚔️ <b>${esc(vs.name)}</b> scored <b>${vs.score}</b> on code <b>${esc(seed)}</b>. Same questions, can you beat it?` : `You opened code <b>${esc(seed)}</b>. Everyone who plays it gets the same questions.`;
     $('btn-start').textContent = 'Play this challenge';
+    $('btn-start').className = 'btn gold big';                                   // a friend's challenge link becomes the main button
+    $('btn-daily').className = 'btn quiet'; $('btn-daily').textContent = "Today's daily challenge";
+    const sub = document.querySelector('.modes-sub');
+    $('btn-daily').parentNode.insertBefore($('btn-start'), sub.parentNode.firstChild);   // challenge on top
+    sub.insertBefore($('btn-daily'), sub.firstChild);                                     // daily joins the quiet row
     $('btn-start').onclick = () => { readName(); startRun(seed, seed.startsWith('daily-') ? 'daily' : 'run', vs); };
   }
 })();
