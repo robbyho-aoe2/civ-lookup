@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Auto Scout viewer count</title>
+<meta name="robots" content="noindex">
+<!--
+  OBS Browser Source: a small transparent "watching" count for the top of the chat box (Twitch + YouTube added together).
+  Put it above the scene overlay, over the right end of the chat header. Shows nothing until a stream is live.
+  Options: ?align=right|left|center (default right), ?size=15 (font size in px), ?split=1 (adds "Twitch 90 / YouTube 52"),
+           ?demo=1 (made-up number, no network).
+  The numbers come from the aoe2-quiz-scores Worker (/viewers), which holds the Twitch and YouTube keys.
+-->
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  #v { display: flex; align-items: center; height: 100vh; box-sizing: border-box; padding: 0 2px; white-space: nowrap;
+    font: 700 15px 'Segoe UI', system-ui, sans-serif; letter-spacing: .12em; color: #F4EFE0; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+  #v.right { justify-content: flex-end; } #v.left { justify-content: flex-start; } #v.center { justify-content: center; }
+  #v i { width: 0.62em; height: 0.62em; border-radius: 50%; background: #5CD680; box-shadow: 0 0 8px #5CD680; margin-right: .6em; flex: 0 0 auto; animation: blink 2s ease-in-out infinite; }
+  #v small { font-weight: 600; letter-spacing: .06em; color: #B9B09A; margin-left: .9em; font-size: .82em; }
+  @keyframes blink { 50% { opacity: .45; } }
+</style>
+</head>
+<body>
+<div id="v" hidden></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const WORKER = 'https://aoe2-quiz-scores.robbyho.workers.dev/viewers';
+const el = document.getElementById('v');
+el.classList.add(['left', 'center'].includes(Q.get('align')) ? Q.get('align') : 'right');
+if (Q.get('size')) el.style.fontSize = Math.max(8, Math.min(60, +Q.get('size') || 15)) + 'px';
+const n = x => Number(x).toLocaleString('en-US');
+function show(d) {
+  const total = d && d.total | 0;
+  if (!total) { el.hidden = true; return; }
+  const parts = [];
+  if (d.twitch && d.twitch.viewers) parts.push('Twitch ' + n(d.twitch.viewers));
+  if (d.youtube && d.youtube.viewers) parts.push('YouTube ' + n(d.youtube.viewers));
+  el.innerHTML = `<i></i>${n(total)} watching` + (Q.has('split') && parts.length > 1 ? `<small>${parts.join(' · ')}</small>` : '');
+  el.hidden = false;
+}
+async function poll() {
+  try { const r = await fetch(WORKER, { cache: 'no-store' }); if (r.ok) show(await r.json()); } catch (e) { /* keep the last number */ }
+}
+if (Q.has('demo')) show({ total: 142, twitch: { viewers: 90 }, youtube: { viewers: 52 } });
+else { poll(); setInterval(poll, 30000); }
+</script>
+</body>
+</html>
