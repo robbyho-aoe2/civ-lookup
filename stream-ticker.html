@@ -5,9 +5,13 @@
 <title>Auto Scout stream ticker</title>
 <meta name="robots" content="noindex">
 <!--
-  OBS Browser Source, 962 x 60, transparent background (OBS makes the page transparent by itself).
-  A one-line live ticker: how many console games are live, and who just beat whom among the players in ticker-players.json.
-  Self-contained, like the rest of this site. Add ?demo=1 to see it run on made-up data.
+  OBS Browser Source, transparent background (OBS makes the page transparent by itself).
+  A one-line ticker that rotates through live console activity: stats, the highest-rated live 1v1s first, and recent results.
+    stream-ticker.html                 962 x 60, the looking-for-a-game scene
+    stream-ticker.html?w=500&h=34      compact, the in-game scene
+  Options: ?ms=4500 (how long each line stays up), ?top=300 (how many of the highest-rated console players get their results
+  announced, besides the names in ticker-players.json), ?demo=1 (made-up data, no network).
+  Self-contained, like the rest of this site.
 -->
 <style>
   html, body { margin: 0; width: var(--w, 962px); height: var(--h, 60px); overflow: hidden; background: transparent;
@@ -21,17 +25,18 @@
   @keyframes outx { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-12px); } }
   .line { display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; font-size: 25px; font-weight: 600;
     color: #F4EFE0; text-shadow: 0 1px 4px rgba(0,0,0,.85); }
-  .tag { font-size: 13px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: #E8D9A8;
-    padding: 3px 8px; border: 1px solid #966622; border-radius: 4px; background: rgba(0,0,0,.25); text-shadow: none; }
-  .dot { width: 11px; height: 11px; border-radius: 50%; background: #5CD680; box-shadow: 0 0 8px #5CD680; flex: 0 0 auto; }
+  .tag { font-size: .52em; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: #E8D9A8; padding: 3px 8px;
+    border: 1px solid #966622; border-radius: 4px; background: rgba(0,0,0,.25); text-shadow: none; }
+  .tag.live { color: #9BE3B0; border-color: #3C8F57; }
   .num { color: #EEC461; font-weight: 800; }
   .w { color: #EEC461; font-weight: 800; }
   .l { color: #86AACB; }
-  .dim { color: #B9B09A; font-weight: 500; font-size: .8em; }
+  .r { color: #B9B09A; font-weight: 500; font-size: .76em; margin-left: 5px; }
+  .dim { color: #B9B09A; font-weight: 500; font-size: .78em; }
+  .vs { color: #B9B09A; font-weight: 500; }
   .sep { color: #966622; }
-  .small .tag { font-size: 11px; padding: 2px 6px; letter-spacing: .12em; }
+  .small .tag { padding: 2px 6px; letter-spacing: .12em; }
   .small .line { gap: 9px; }
-  .small .dot { width: 8px; height: 8px; }
 </style>
 </head>
 <body>
@@ -41,17 +46,19 @@
 const API = 'https://data.aoe2companion.com/api';
 const SOCKET = 'wss://socket.aoe2companion.com/listen';
 const ROSTER_URL = 'https://raw.githubusercontent.com/robbyho-aoe2/player-data/main/data/console-roster.json';
-const LIST_URL = 'ticker-players.json';                       // who gets their results announced (edit that file)
+const LIST_URL = 'ticker-players.json';                       // community players whose results are always announced (edit that file)
 const Q = new URLSearchParams(location.search);
 const DEMO = Q.has('demo');
-// size: 962 x 60 by default (the looking-for-a-game scene); ?w=530&h=36 gives the compact version for the in-game scene
-const BOX_W = +(Q.get('w') || 962), BOX_H = +(Q.get('h') || 60), BASE_FONT = BOX_H >= 50 ? 25 : 18, FIT_W = BOX_W - 14;
-document.documentElement.style.setProperty('--w', BOX_W + 'px'); document.documentElement.style.setProperty('--h', BOX_H + 'px');
-if (BOX_H < 50) document.documentElement.classList.add('small');
-const SHOW_MS = +(Q.get('ms') || 6500);                       // how long each line stays up
-const RESULT_KEEP_MS = 45 * 60 * 1000;                         // results older than this drop out of the rotation
-const STALE_LIVE_MS = 4 * 3600 * 1000;
-const SOCK_CHUNK = 1500, MAX_IDS = 4500, ACTIVE_DAYS = 180;
+const BOX_W = +(Q.get('w') || 962), BOX_H = +(Q.get('h') || 60), COMPACT = BOX_H < 50;
+const BASE_FONT = COMPACT ? 17 : 25, FIT_W = BOX_W - 14;
+const SHOW_MS = +(Q.get('ms') || 4500);
+const TOP_N = +(Q.get('top') || 300);                          // plus this many of the highest-rated console players
+const RESULT_KEEP_MS = 45 * 60 * 1000, STALE_LIVE_MS = 4 * 3600 * 1000;
+const SOCK_CHUNK = 1500, MAX_IDS = 4500, ACTIVE_DAYS = 180, BACKFILL_IDS = 220;
+const MAX_ITEMS = 20, LIVE_SHOWN = 12, RESULTS_SHOWN = 8;
+const root = document.documentElement;
+root.style.setProperty('--w', BOX_W + 'px'); root.style.setProperty('--h', BOX_H + 'px');
+if (COMPACT) root.classList.add('small');
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const matchPlayers = m => m.players || (m.teams ? m.teams.flatMap(t => t.players || []) : []);
@@ -61,27 +68,36 @@ function groupTeams(players) {
   return [...by.values()];
 }
 const isRanked = m => /^(rm|ew)_/.test(m.leaderboardId || '');
-const isConsoleRanked = m => m.leaderboardId === 'rm_1v1_console' || m.leaderboardId === 'rm_team_console';
 
 // ---------------------------------------------------------------- state
-const listed = new Map();            // profileId -> person label (main + alt accounts)
-const live = new Map();              // matchId -> match (console feed, for the live count)
-const announced = new Set();         // matchIds already turned into a line
-const pending = new Set();           // matchIds being looked up for a result
+const listed = new Map();            // profileId -> name: the community list (main + alt accounts)
+const topIdSet = new Set();               // profileIds of the highest-rated console players
+const rosterR = new Map();           // profileId -> [1v1 rating, team rating], a fallback when a match has no rating
+const live = new Map();              // matchId -> match
+const announced = new Set(), pending = new Set();
 let results = [];                    // newest first: { id, t, html }
-let counts = { n: 0, c1: 0, ct: 0, ready: false };
+let ready = false, fresh = null;     // fresh = a result that just came in live and jumps the queue
+const eligible = id => listed.has(id) || topIdSet.has(id);
 
-// ---------------------------------------------------------------- building a result line
-function names(players, keep) {
-  const first = players.filter(p => listed.has(p.profileId)).concat(players.filter(p => !listed.has(p.profileId)));
-  const shown = first.slice(0, keep).map(p => esc(p.name || '?'));
-  const more = players.length - shown.length;
-  return shown.join(' &amp; ') + (more > 0 ? ` <span class="dim">+${more}</span>` : '');
+// ---------------------------------------------------------------- lines
+const isTeamLb = m => m && m.leaderboardId === 'rm_team_console';
+function rate(p, m) {
+  if (p && p.rating > 0 && p.rating < 3000) return p.rating;      // a rating this high is a stray value, fall back to the roster
+  const r = p && rosterR.get(p.profileId);
+  return r ? (isTeamLb(m) ? r[1] : r[0]) || 0 : 0;
 }
-function resultFrom(m) {
+const avgRating = (pl, m) => { const r = pl.map(p => rate(p, m)).filter(Boolean); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0; };
+function names(players, keep, withRating, m) {
+  const o = players.slice().sort((a, b) => (listed.has(b.profileId) - listed.has(a.profileId)) || (rate(b, m) - rate(a, m)));
+  const shown = o.slice(0, keep);
+  const txt = shown.map(p => esc(p.name || '?') + (withRating && rate(p, m) ? `<span class="r">${rate(p, m)}</span>` : '')).join(' &amp; ');
+  const more = players.length - shown.length;
+  return txt + (more > 0 ? ` <span class="dim">+${more}</span>` : '');
+}
+const pair = s => ({ withMap: s, plain: s });
+function resultLine(m) {
   const pl = matchPlayers(m);
-  if (!pl.length || !pl.some(p => listed.has(p.profileId))) return null;
-  if (!isRanked(m)) return null;                                    // no customs or unranked lobbies
+  if (!isRanked(m) || !pl.some(p => eligible(p.profileId))) return null;
   const teams = groupTeams(pl);
   if (teams.length !== 2) return null;
   const won = teams.map(t => t.some(p => p.won === true)), lost = teams.map(t => t.some(p => p.won === false));
@@ -89,32 +105,41 @@ function resultFrom(m) {
   if (won[0] && !won[1]) w = 0; else if (won[1] && !won[0]) w = 1;
   else if (lost[0] && !lost[1]) w = 1; else if (lost[1] && !lost[0]) w = 0;
   if (w < 0) return null;
-  const W = teams[w], L = teams[1 - w];
-  const size = teams.map(t => t.length).join('v');
-  const keep = BOX_H < 50 ? 1 : (W.length >= 2 ? 2 : 1);          // the compact version shows one name per side
-  const map = m.mapName ? `<span class="dim">on ${esc(m.mapName)}</span>` : '';
-  const html = (map2 => `<span class="tag">${esc(size)}</span><span><span class="w">${names(W, keep)}</span> just beat <span class="l">${names(L, keep)}</span></span>${map2}`);
-  return { withMap: html(map), plain: html('') };
+  const W = teams[w], L = teams[1 - w], size = teams.map(t => t.length).join('v'), keep = COMPACT || W.length < 2 ? 1 : 2;
+  const one = W.length === 1 && L.length === 1;
+  const body = `<span class="tag">${esc(size)}</span><span><span class="w">${names(W, keep, one, m)}</span> <span class="vs">just beat</span> <span class="l">${names(L, keep, one, m)}</span></span>`;
+  return { withMap: body + (m.mapName ? `<span class="dim">on ${esc(m.mapName)}</span>` : ''), plain: body };
 }
-function addResult(m, finishedAt) {
-  if (!m || announced.has(m.matchId)) return false;
-  const r = resultFrom(m);
-  if (!r) return false;
+function addResult(m, at) {
+  if (!m || announced.has(m.matchId)) return null;
+  const html = resultLine(m);
+  if (!html) return null;
   announced.add(m.matchId);
-  results.unshift({ id: m.matchId, t: finishedAt || Date.now(), html: r });
-  results = results.slice(0, 12);
-  interrupt = true;
-  return true;
+  const entry = { id: m.matchId, t: at || Date.now(), html };
+  results.push(entry); results.sort((a, b) => b.t - a.t);
+  return entry;
 }
-// A finished game sometimes arrives before the result is filled in; ask for the match again a little later.
-async function resolve(matchId, tries = 0) {
+async function resolve(matchId, tries = 0) {      // a finished game sometimes arrives before its result is filled in
   if (announced.has(matchId) || (tries === 0 && pending.has(matchId))) return;
   pending.add(matchId);
   try {
     const r = await fetch(`${API}/matches/${matchId}`, { cache: 'no-store' });
-    if (r.ok) { const j = await r.json(); if (addResult(Object.assign({ matchId }, j), Date.parse(j.finished) || Date.now())) { pending.delete(matchId); return; } }
+    if (r.ok) {
+      const j = await r.json(), e = addResult(Object.assign({ matchId }, j), Date.parse(j.finished) || Date.now());
+      if (e) { fresh = e.html; pending.delete(matchId); return; }
+    }
   } catch (e) {}
   if (tries < 3) setTimeout(() => resolve(matchId, tries + 1), 6000 * (tries + 1)); else pending.delete(matchId);
+}
+const minsIn = m => Math.max(0, Math.round((Date.now() - Date.parse(m.started)) / 60000));
+function liveLine(m) {
+  const teams = groupTeams(matchPlayers(m));
+  if (teams.length !== 2) return null;
+  const size = teams.map(t => t.length).join('v');
+  const side = t => names(t, COMPACT || t.length < 2 ? 1 : 2, t.length === 1, m);
+  const [a, b] = teams.slice().sort((x, y) => avgRating(y, m) - avgRating(x, m));
+  const body = `<span class="tag live">LIVE ${esc(size)}</span><span>${side(a)} <span class="vs">vs</span> ${side(b)}</span>`;
+  return { withMap: body + `<span class="dim">${m.mapName ? esc(m.mapName) + '  ·  ' : ''}${minsIn(m)} min in</span>`, plain: body };
 }
 
 // ---------------------------------------------------------------- feeds
@@ -123,9 +148,8 @@ function onEvents(events) {
     const d = e.data || {};
     if (d.matchId == null) return;
     if (e.type === 'matchRemoved') {
-      const was = live.get(d.matchId);
-      live.delete(d.matchId);
-      if (was && !announced.has(d.matchId) && matchPlayers(was).some(p => listed.has(p.profileId))) resolve(d.matchId);
+      const was = live.get(d.matchId); live.delete(d.matchId);
+      if (was && !announced.has(d.matchId) && matchPlayers(was).some(p => eligible(p.profileId))) resolve(d.matchId);
       return;
     }
     if (e.type !== 'matchAdded' && e.type !== 'matchUpdated') return;
@@ -133,9 +157,10 @@ function onEvents(events) {
     if (next.finished) {
       live.delete(d.matchId);
       const t = Date.parse(next.finished) || Date.now();
-      if (Date.now() - t > 3 * 60 * 1000) return;                  // old news, not a live finish
-      if (matchPlayers(next).some(p => listed.has(p.profileId)) && !announced.has(d.matchId)) {
-        if (!addResult(next, t)) resolve(d.matchId);
+      if (Date.now() - t > 3 * 60 * 1000) return;                      // old news
+      if (matchPlayers(next).some(p => eligible(p.profileId)) && !announced.has(d.matchId)) {
+        const r = addResult(next, t);
+        if (r) fresh = r.html; else resolve(d.matchId);
       }
       return;
     }
@@ -153,22 +178,10 @@ class Sock {
     ws.onclose = () => { if (this.ws === ws) { this.ws = null; this.retry(); } };
     ws.onerror = () => {};
   }
-  retry() { const wait = [1000, 2000, 5000, 10000, 30000][Math.min(this.tries++, 4)]; setTimeout(() => this.open(), wait); }
+  retry() { setTimeout(() => this.open(), [1000, 2000, 5000, 10000, 30000][Math.min(this.tries++, 4)]); }
 }
-function openFeed(ids) {
-  for (let k = 0; k < ids.length; k += SOCK_CHUNK) new Sock(ids.slice(k, k + SOCK_CHUNK).join(',')).open();
-}
-function recount() {
-  let c1 = 0, ct = 0;
-  const now = Date.now();
-  live.forEach((m, id) => {
-    if (m.finished || !m.started || now - Date.parse(m.started) > STALE_LIVE_MS) { if (m.started && now - Date.parse(m.started) > STALE_LIVE_MS) live.delete(id); return; }
-    if (m.leaderboardId === 'rm_1v1_console') c1++; else if (m.leaderboardId === 'rm_team_console') ct++;
-  });
-  counts.n = c1 + ct; counts.c1 = c1; counts.ct = ct;
-}
-// the last hour of the listed players' finished games, so the ticker is not empty right after it starts
-async function backfill(ids) {
+const openFeed = ids => { for (let k = 0; k < ids.length; k += SOCK_CHUNK) new Sock(ids.slice(k, k + SOCK_CHUNK).join(',')).open(); };
+async function backfill(ids) {            // the last 45 minutes of finished games, so there are results right away
   const found = [];
   for (let i = 0; i < ids.length; i += 20) {
     try {
@@ -178,102 +191,119 @@ async function backfill(ids) {
       (Array.isArray(j) ? j : (j.matches || [])).forEach(m => { if (m && m.finished && Date.now() - Date.parse(m.finished) < RESULT_KEEP_MS) found.push(m); });
     } catch (e) {}
   }
-  found.sort((a, b) => Date.parse(a.finished) - Date.parse(b.finished));      // oldest first so the newest ends on top
   const seen = new Set();
-  found.forEach(m => { if (seen.has(m.matchId)) return; seen.add(m.matchId); if (addResult(m, Date.parse(m.finished))) interrupt = false; });
+  found.forEach(m => { if (seen.has(m.matchId)) return; seen.add(m.matchId); addResult(m, Date.parse(m.finished)); });
+}
+
+// ---------------------------------------------------------------- the playlist: 10 to 20 items whenever that much is going on
+const num = n => `<span class="num">${n}</span>`;
+function playlist() {
+  const now = Date.now();
+  results = results.filter(r => now - r.t < RESULT_KEEP_MS);
+  const g1 = [], gt = [], maps = new Map();
+  live.forEach((m, id) => {
+    if (m.finished || !m.started) return;
+    if (now - Date.parse(m.started) > STALE_LIVE_MS) { live.delete(id); return; }
+    if (m.leaderboardId === 'rm_1v1_console') g1.push(m); else if (isTeamLb(m)) gt.push(m); else return;
+    if (m.mapName) maps.set(m.mapName, (maps.get(m.mapName) || 0) + 1);
+  });
+  const byRating = (a, b) => avgRating(matchPlayers(b), b) - avgRating(matchPlayers(a), a);
+  g1.sort(byRating); gt.sort(byRating);
+  const total = g1.length + gt.length;
+
+  const stats = [pair(total ? `<span>${num(total)} console games live now</span><span class="sep">|</span><span class="dim">${num(g1.length)} 1v1  ·  ${num(gt.length)} team</span>`
+                            : `<span>No ranked console games live right now</span>`)];
+  const topMap = [...maps.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (topMap && topMap[1] > 1) stats.push(pair(`<span>Most played map right now:</span>${num(esc(topMap[0]))}<span class="dim">${topMap[1]} games</span>`));
+  const r1 = g1.map(m => avgRating(matchPlayers(m), m)).filter(Boolean);
+  if (r1.length > 2) stats.push(pair(`<span>Highest-rated live 1v1:</span>${num(Math.round(r1[0]))}<span class="dim">average of the two players  ·  ${g1.length} 1v1s on</span>`));
+  if (results.length) stats.push(pair(`<span>${num(results.length)} result${results.length === 1 ? '' : 's'} in the last 45 min</span>`));
+
+  // live 1v1s, highest rated first; team games top it up when there are not enough 1v1s
+  let liveLines = g1.slice(0, LIVE_SHOWN).map(liveLine).filter(Boolean);
+  const resLines = results.slice(0, RESULTS_SHOWN).map(r => r.html);
+  if (liveLines.length + resLines.length + stats.length < 10) liveLines = liveLines.concat(gt.slice(0, 8).map(liveLine).filter(Boolean));
+
+  // stat first, then live and result alternating, with the other stats sprinkled in
+  const out = [stats[0]];
+  let li = 0, ri = 0, si = 1;
+  while ((li < liveLines.length || ri < resLines.length) && out.length < MAX_ITEMS) {
+    if (li < liveLines.length) out.push(liveLines[li++]);
+    if (ri < resLines.length && out.length < MAX_ITEMS) out.push(resLines[ri++]);
+    if (out.length % 5 === 0 && si < stats.length && out.length < MAX_ITEMS) out.push(stats[si++]);
+  }
+  while (si < stats.length && out.length < MAX_ITEMS) out.push(stats[si++]);
+  return out;
 }
 
 // ---------------------------------------------------------------- rotation
 const stage = document.getElementById('stage');
-let rot = 0, interrupt = false, current = null, shownAt = 0;
-function countHtml() {
-  if (!counts.ready) return null;
-  if (!counts.n) return `<span>No console games live right now</span>`;
-  const parts = [];
-  if (counts.c1) parts.push(`<span class="num">${counts.c1}</span> 1v1`);
-  if (counts.ct) parts.push(`<span class="num">${counts.ct}</span> team`);
-  return `<span><span class="num">${counts.n}</span> console game${counts.n === 1 ? '' : 's'} live</span>` +
-         (parts.length > 1 ? `<span class="sep">|</span><span class="dim">${parts.join('  ·  ')}</span>` : '');
-}
+let list = [], idx = 0, current = null, shownAt = 0;
 function fit(el) {
   const line = el.firstElementChild; let size = BASE_FONT;
   line.style.fontSize = size + 'px';
   while (line.scrollWidth > FIT_W && size > 12) { size -= 1; line.style.fontSize = size + 'px'; }
 }
-function show(html) {
-  const old = current;
-  const el = document.createElement('div'); el.className = 'item';
-  el.innerHTML = `<div class="line">${html}</div>`;
-  stage.appendChild(el);
-  fit(el);
+function choose(o) {                       // the version with the map and minutes when it fits, the short one when it does not
+  if (o.withMap === o.plain) return o.plain;
+  const probe = document.createElement('div'); probe.className = 'item'; probe.style.visibility = 'hidden';
+  probe.innerHTML = `<div class="line" style="font-size:${BASE_FONT}px">${o.withMap}</div>`; stage.appendChild(probe);
+  const w = probe.firstElementChild.scrollWidth; probe.remove();
+  return w <= FIT_W ? o.withMap : o.plain;
+}
+function show(o) {
+  const old = current, el = document.createElement('div'); el.className = 'item';
+  el.innerHTML = `<div class="line">${choose(o)}</div>`;
+  stage.appendChild(el); fit(el);
   void el.offsetWidth; el.classList.add('in');
   if (old) { old.classList.remove('in'); old.classList.add('out'); setTimeout(() => old.remove(), 450); }
   current = el; shownAt = Date.now();
 }
-function lineFor(r) {        // use the version with the map when it fits, the plain one when it does not
-  const probe = document.createElement('div'); probe.className = 'item'; probe.style.visibility = 'hidden';
-  probe.innerHTML = `<div class="line">${r.html.withMap}</div>`; stage.appendChild(probe);
-  const w = probe.firstElementChild.scrollWidth; probe.remove();
-  return w <= FIT_W ? r.html.withMap : r.html.plain;
-}
 function tick() {
-  recount();
-  const now = Date.now();
-  results = results.filter(r => now - r.t < RESULT_KEEP_MS);
-  if (interrupt && results.length) {             // a fresh result jumps the queue
-    interrupt = false; rot = 1;
-    show(lineFor(results[0]));
-    return;
-  }
-  if (current && now - shownAt < SHOW_MS) return;
-  const slots = 1 + results.length;               // slot 0 = the live count, then results newest to oldest
-  rot = rot % slots;
-  let html = rot === 0 ? countHtml() : lineFor(results[rot - 1]);
-  if (!html && rot === 0) { rot++; html = results.length ? lineFor(results[0]) : null; }
-  rot++;
-  if (html) show(html);
+  const age = Date.now() - shownAt;
+  if (current && age < (fresh ? 2000 : SHOW_MS)) return;          // a result that just came in only waits 2 s for the line on screen
+  if (fresh) { show(fresh); fresh = null; return; }
+  if (!ready) return;
+  if (idx >= list.length || !list.length) { list = playlist(); idx = 0; }   // a new pass picks up the latest games and results
+  if (list.length) show(list[idx++]);
 }
-setInterval(tick, 500);
+setInterval(tick, 400);
 
 // ---------------------------------------------------------------- start
 async function start() {
   if (DEMO) return demo();
-  let ids = [];
+  const listedIds = [];
   try {
     const j = await (await fetch(LIST_URL + '?t=' + Math.floor(Date.now() / 300000))).json();
-    (j.players || []).forEach(p => { [p.id].concat(p.alts || []).forEach(id => { listed.set(Number(id), p.name); }); });
-    ids = [...listed.keys()];
+    (j.players || []).forEach(p => { [p.id].concat(p.alts || []).forEach(id => { listed.set(Number(id), p.name); listedIds.push(Number(id)); }); });
   } catch (e) {}
-  if (ids.length) { openFeed(ids); backfill(ids); }
+  if (listedIds.length) openFeed(listedIds);
+  let topIds = [];
   try {
     const j = await (await fetch(ROSTER_URL + '?t=' + Math.floor(Date.now() / 600000))).json();
     const days = d => d ? (Date.now() - Date.parse(d)) / 86400000 : Infinity;
-    const all = (j.players || []).map(a => ({ id: a[0], r1: a[3], rt: a[4], l1: a[5], lt: a[6] }))
-      .filter(p => days(p.l1) <= ACTIVE_DAYS || days(p.lt) <= ACTIVE_DAYS)
-      .sort((x, y) => Math.max(y.r1, y.rt) - Math.max(x.r1, x.rt)).slice(0, MAX_IDS).map(p => p.id);
-    openFeed(all.filter(id => !listed.has(id)));
+    const all = (j.players || []).map(a => ({ id: a[0], r1: a[3] || 0, rt: a[4] || 0, l1: a[5], lt: a[6] }))
+      .filter(p => days(p.l1) <= ACTIVE_DAYS || days(p.lt) <= ACTIVE_DAYS).sort((x, y) => Math.max(y.r1, y.rt) - Math.max(x.r1, x.rt)).slice(0, MAX_IDS);
+    all.forEach(p => rosterR.set(p.id, [p.r1, p.rt]));
+    topIds = all.slice(0, TOP_N).map(p => p.id);
+    topIds.forEach(id => topIdSet.add(id));
+    openFeed(all.map(p => p.id).filter(id => !listed.has(id)));
   } catch (e) {}
-  setTimeout(() => { counts.ready = true; }, 8000);
+  backfill([...new Set(listedIds.concat(topIds))].slice(0, BACKFILL_IDS));
+  setTimeout(() => { ready = true; }, 7000);
 }
 
 // ---------------------------------------------------------------- demo (made-up data, no network)
 function demo() {
-  counts.ready = true;
-  const fake = [['volcanloup', 'carefultulip', '1v1', 'Arabia'], ['Calderwood91', 'HearingDrip298', '2v2', 'Arena'],
-                ['Chucky3780', 'ItsGutsAoE', '1v1', 'Black Forest'], ['Meliodas', 'Otaku7812', '3v3', 'Hideout']];
-  const mk = (w, l, size, map, i) => {
-    const n = +size[0], mkp = (nm, won, tm) => Array.from({ length: n }, (_, k) => ({ profileId: i * 100 + tm * 10 + k, name: k ? nm + (k + 1) : nm, won, team: tm }));
-    return { matchId: 'demo' + i, leaderboardId: n === 1 ? 'rm_1v1_console' : 'rm_team_console', mapName: map, players: mkp(w, true, 1).concat(mkp(l, false, 2)) };
-  };
-  fake.forEach((f, i) => listed.set(i * 100 + 10, f[0]));
-  listed.set(999, 'x');
-  setTimeout(() => { counts.n = 23; }, 0);
-  setInterval(() => { counts.n = 20 + Math.floor(Math.random() * 8); counts.c1 = Math.floor(counts.n * .4); counts.ct = counts.n - counts.c1; }, 3000);
-  let k = 0;
-  const feed = () => { const f = fake[k % fake.length]; const m = mk(f[0], f[1], f[2], f[3], k); listed.set(m.players[0].profileId, f[0]); addResult(m); k++; };
-  feed(); setInterval(feed, 12000);
-  // the demo keeps recount() from overwriting the fake counts
-  window.recount = () => {};
+  ready = true;
+  const nm = ['volcanloup', 'carefultulip', 'Chucky3780', 'ItsGutsAoE', 'Grief_Me_Pls', 'Otaku7812', 'HearingDrip298', 'Calderwood91', 'co-cancowboy',
+              'TheOConnor', 'KingSlaayerAoE', 'TheGardener', 'YungT609', 'Hutmacher5768', 'xMFx Hakuon', 'Michi', 'Reaper Wraith', 'BenzDo2223'];
+  const maps = ['Arabia', 'Arena', 'Black Forest', 'Hideout', 'Nomad', 'Islands', 'Gold Rush'];
+  const mk = (i, n, rt) => { const p = (k, tm) => ({ profileId: i * 100 + tm * 10 + k, name: nm[(i * 2 + tm + k * 5) % nm.length], team: tm, rating: rt - tm * 30 - k * 12 });
+    return { matchId: 'd' + i, leaderboardId: n === 1 ? 'rm_1v1_console' : 'rm_team_console', mapName: maps[i % maps.length], started: new Date(Date.now() - (3 + i * 2) * 60000).toISOString(),
+             players: Array.from({ length: n }, (_, k) => p(k, 1)).concat(Array.from({ length: n }, (_, k) => p(k, 2))) }; };
+  for (let i = 0; i < 12; i++) live.set('d' + i, mk(i, i < 9 ? 1 : 2, 2300 - i * 85));
+  for (let i = 0; i < 6; i++) { const m = mk(40 + i, i % 3 === 2 ? 2 : 1, 2150 - i * 90); m.players.forEach(p => { p.won = p.team === 1; topIdSet.add(p.profileId); }); addResult(m, Date.now() - i * 4 * 60000); }
 }
 start();
 </script>
