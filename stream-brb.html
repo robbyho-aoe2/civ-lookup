@@ -8,7 +8,8 @@
   OBS Browser Source, 1920 x 1080: the whole "Be right back" scene (background, branding and a live console board).
   Options: ?mins=10 (shows a "Back in" countdown from when the page loads), ?top=300 (how many of the highest-rated console
   players count for the "just finished" list, besides the names in ticker-players.json), ?demo=1 (made-up data, no network),
-  ?fit=1 (scales the page to the window, for previewing in a browser).
+  ?fit=1 (scales the page to the window, for previewing in a browser), ?chat=0 (hides the chat panel; the left column is then taller).
+  The chat panel is an empty frame: put the Restream chat embed as a Browser Source above this one at 78,682, size 584x312.
   Self-contained, like the rest of this site.
 -->
 <style>
@@ -81,6 +82,22 @@
   .r { color: var(--dim); font-weight: 500; font-size: .74em; margin-left: 5px; }
   .vs { color: var(--dim); font-weight: 500; margin: 0 4px; }
   .empty { padding: 34px 6px; font: 500 20px 'Segoe UI', sans-serif; color: var(--dim); }
+
+  /* ---- chat panel (left, under the branding): the Restream chat Browser Source in OBS sits on top of it */
+  #chatbox { display: none; }
+  #root.chat #chatbox { display: block; position: absolute; left: 70px; top: 640px; width: 600px; height: 362px; box-sizing: border-box;
+    background: rgba(10,8,6,.72); border: 2px solid var(--goldd); box-shadow: inset 0 0 0 1px rgba(238,196,97,.15), 0 12px 40px rgba(0,0,0,.45); }
+  #chatbox .ch { height: 34px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid rgba(150,102,34,.8);
+    font: 700 15px 'Segoe UI', sans-serif; letter-spacing: .3em; text-transform: uppercase; color: var(--gold); }
+  #chatbox .ch i { width: 10px; height: 10px; border-radius: 50%; background: #5CD680; box-shadow: 0 0 8px #5CD680; animation: blink 2s ease-in-out infinite; }
+  #root.chat #brand { top: 62px; }
+  #root.chat #logo { width: 190px; height: 190px; }
+  #root.chat h1 { margin-top: 26px; font-size: 74px; }
+  #root.chat .name { margin-top: 14px; font-size: 22px; }
+  #root.chat .tier { margin-top: 16px; }
+  #root.chat #back { margin-top: 16px; min-height: 40px; font-size: 30px; }
+  #root.chat #back b { font-size: 42px; }
+  #root.chat .urls { display: none; }
 </style>
 </head>
 <body>
@@ -94,6 +111,7 @@
     <div id="back">We'll be back shortly</div>
     <div class="urls"><b>aoe2autoscout.com</b><br>YouTube @Fastcastleandchill</div>
   </div>
+  <div id="chatbox"><div class="ch"><i></i>Chat</div></div>
   <div id="board">
     <div class="bh"><span class="dot"></span><h2>Live on console</h2><span class="src">updates by themselves</span></div>
     <div class="tiles">
@@ -272,6 +290,7 @@ function tickBack() {
 }
 setInterval(tickBack, 500); tickBack();
 
+if (Q.get('chat') !== '0') $('root').classList.add('chat');   // chat panel on by default; ?chat=0 brings back the old layout
 // fit to window (only for previewing in a browser)
 function fit() { const r = $('root'); const k = Math.min(innerWidth / 1920, innerHeight / 1080); r.style.transform = `scale(${k})`; document.body.style.height = (1080 * k) + 'px'; }
 if (Q.has('fit')) { fit(); addEventListener('resize', fit); }
