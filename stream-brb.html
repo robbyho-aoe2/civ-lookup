@@ -59,7 +59,7 @@
   .tile { border: 1px solid rgba(150,102,34,.8); background: rgba(0,0,0,.3); padding: 16px 18px 14px; border-radius: 4px; }
   .tile .n { font: 800 66px/1 Georgia, serif; color: var(--gold); }
   .tile .k { margin-top: 8px; font: 700 15px 'Segoe UI', sans-serif; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
-  .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 30px; margin-top: 30px; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, .86fr); gap: 30px; margin-top: 30px; }
   .col { min-width: 0; }
   .col h3 { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(150,102,34,.8); font: 700 19px 'Segoe UI', sans-serif;
     letter-spacing: .24em; text-transform: uppercase; color: var(--cream); display: flex; justify-content: space-between; }
@@ -69,11 +69,12 @@
   .chip { flex: 0 0 auto; min-width: 82px; text-align: center; font: 800 26px Georgia, serif; color: var(--gold); padding: 8px 6px; border: 1px solid var(--goldd); border-radius: 4px; background: rgba(0,0,0,.35); }
   .chip small { display: block; font: 700 11px 'Segoe UI', sans-serif; letter-spacing: .16em; color: var(--dim); margin-top: 2px; }
   .chip.live { border-color: #3C8F57; color: #9BE3B0; }
-  .chip.sz { font: 800 24px 'Segoe UI', sans-serif; letter-spacing: .04em; min-width: 74px; padding: 12px 6px; }
+  .chip.sz { font: 800 24px 'Segoe UI', sans-serif; letter-spacing: .04em; min-width: 82px; }
+  .chip.sz small { letter-spacing: 0; font-weight: 600; text-transform: none; font-size: 12px; }
   .ago { flex: 0 0 auto; font: 500 16px 'Segoe UI', sans-serif; color: var(--dim); white-space: nowrap; }
   .txt { min-width: 0; flex: 1; }
   .l1, .l2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .l1 { font: 600 23px 'Segoe UI', sans-serif; color: var(--cream); }
+  .l1 { font: 600 22px 'Segoe UI', sans-serif; color: var(--cream); }
   .l2 { margin-top: 5px; font: 500 17px 'Segoe UI', sans-serif; color: var(--dim); }
   .w { color: var(--gold); font-weight: 800; }
   .l { color: var(--steel); }
@@ -255,7 +256,7 @@ function render() {
   const lh = liveRows || `<div class="empty">No ranked 1v1s live right now</div>`;
   if (lh !== sigLive) { sigLive = lh; $('live').innerHTML = lh; }
 
-  const dh = results.slice(0, ROWS).map(r => `<div class="row"><div class="chip sz">${esc(r.size)}</div><div class="txt"><div class="l1"><span class="w">${r.win}</span></div><div class="l2">beat <span class="l">${r.lose}</span></div></div><div class="ago">${ago(r.t)}</div></div>`).join('')
+  const dh = results.slice(0, ROWS).map(r => `<div class="row"><div class="chip sz">${esc(r.size)}<small>${ago(r.t)}</small></div><div class="txt"><div class="l1"><span class="w">${r.win}</span></div><div class="l2">beat <span class="l">${r.lose}</span></div></div></div>`).join('')
     || `<div class="empty">Waiting for the next result</div>`;
   const dsig = dh + results.slice(0, ROWS).map(r => ago(r.t)).join();
   if (dsig !== sigDone) { sigDone = dsig; $('done').innerHTML = dh; }
