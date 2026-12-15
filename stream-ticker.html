@@ -10,10 +10,10 @@
   Self-contained, like the rest of this site. Add ?demo=1 to see it run on made-up data.
 -->
 <style>
-  html, body { margin: 0; width: 962px; height: 60px; overflow: hidden; background: transparent;
+  html, body { margin: 0; width: var(--w, 962px); height: var(--h, 60px); overflow: hidden; background: transparent;
     font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
   #stage { position: absolute; inset: 0; }
-  .item { position: absolute; left: 6px; top: 0; height: 60px; width: 950px; display: flex; align-items: center;
+  .item { position: absolute; left: 6px; top: 0; height: var(--h, 60px); width: calc(var(--w, 962px) - 12px); display: flex; align-items: center;
     opacity: 0; transform: translateY(12px); }
   .item.in  { animation: inx .5s cubic-bezier(.2,.8,.2,1) forwards; }
   .item.out { animation: outx .4s ease forwards; }
@@ -29,6 +29,9 @@
   .l { color: #86AACB; }
   .dim { color: #B9B09A; font-weight: 500; font-size: .8em; }
   .sep { color: #966622; }
+  .small .tag { font-size: 11px; padding: 2px 6px; letter-spacing: .12em; }
+  .small .line { gap: 9px; }
+  .small .dot { width: 8px; height: 8px; }
 </style>
 </head>
 <body>
@@ -41,6 +44,10 @@ const ROSTER_URL = 'https://raw.githubusercontent.com/robbyho-aoe2/player-data/m
 const LIST_URL = 'ticker-players.json';                       // who gets their results announced (edit that file)
 const Q = new URLSearchParams(location.search);
 const DEMO = Q.has('demo');
+// size: 962 x 60 by default (the looking-for-a-game scene); ?w=530&h=36 gives the compact version for the in-game scene
+const BOX_W = +(Q.get('w') || 962), BOX_H = +(Q.get('h') || 60), BASE_FONT = BOX_H >= 50 ? 25 : 18, FIT_W = BOX_W - 14;
+document.documentElement.style.setProperty('--w', BOX_W + 'px'); document.documentElement.style.setProperty('--h', BOX_H + 'px');
+if (BOX_H < 50) document.documentElement.classList.add('small');
 const SHOW_MS = +(Q.get('ms') || 6500);                       // how long each line stays up
 const RESULT_KEEP_MS = 45 * 60 * 1000;                         // results older than this drop out of the rotation
 const STALE_LIVE_MS = 4 * 3600 * 1000;
@@ -84,7 +91,7 @@ function resultFrom(m) {
   if (w < 0) return null;
   const W = teams[w], L = teams[1 - w];
   const size = teams.map(t => t.length).join('v');
-  const keep = W.length >= 2 ? 2 : 1;
+  const keep = BOX_H < 50 ? 1 : (W.length >= 2 ? 2 : 1);          // the compact version shows one name per side
   const map = m.mapName ? `<span class="dim">on ${esc(m.mapName)}</span>` : '';
   const html = (map2 => `<span class="tag">${esc(size)}</span><span><span class="w">${names(W, keep)}</span> just beat <span class="l">${names(L, keep)}</span></span>${map2}`);
   return { withMap: html(map), plain: html('') };
@@ -189,9 +196,9 @@ function countHtml() {
          (parts.length > 1 ? `<span class="sep">|</span><span class="dim">${parts.join('  ·  ')}</span>` : '');
 }
 function fit(el) {
-  const line = el.firstElementChild; let size = 25;
+  const line = el.firstElementChild; let size = BASE_FONT;
   line.style.fontSize = size + 'px';
-  while (line.scrollWidth > 948 && size > 15) { size -= 1; line.style.fontSize = size + 'px'; }
+  while (line.scrollWidth > FIT_W && size > 12) { size -= 1; line.style.fontSize = size + 'px'; }
 }
 function show(html) {
   const old = current;
@@ -207,7 +214,7 @@ function lineFor(r) {        // use the version with the map when it fits, the p
   const probe = document.createElement('div'); probe.className = 'item'; probe.style.visibility = 'hidden';
   probe.innerHTML = `<div class="line">${r.html.withMap}</div>`; stage.appendChild(probe);
   const w = probe.firstElementChild.scrollWidth; probe.remove();
-  return w <= 948 ? r.html.withMap : r.html.plain;
+  return w <= FIT_W ? r.html.withMap : r.html.plain;
 }
 function tick() {
   recount();
