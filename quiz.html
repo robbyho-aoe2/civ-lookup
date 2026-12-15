@@ -281,7 +281,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
         <button class="btn ghost" id="btn-code-go">Play it</button>
       </div>
       <div class="stat-strip" id="start-stats"></div>
-      <p class="muted" style="text-align:center;margin:16px 0 0;">The daily challenge is the same set of questions for everyone, and it resets at midnight UTC. Extra practice uses random questions and is not on the leaderboard.</p>
+      <p class="muted" style="text-align:center;margin:16px 0 0;">The daily challenge is the same set of questions for everyone, and it resets at 3 AM Eastern. Extra practice uses random questions and is not on the leaderboard.</p>
     </div>
 
     <div id="screen-play" class="hidden">
@@ -380,7 +380,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
 </div>
 <div class="toast hidden" id="toast"></div>
 
-<script src="quiz-data.js?v=8"></script>
+<script src="quiz-data.js?v=9"></script>
 <script src="quiz-calibration.js?v=1"></script>
 <script>
 /* =====================================================================
@@ -411,7 +411,12 @@ function hashStr(s) { let h = 1779033703 ^ s.length; for (let i = 0; i < s.lengt
    and a version number. An empty file changes nothing, so the daily set stays the same until a calibration is deliberately applied. */
 const CAL = (typeof window !== 'undefined' && window.QUIZ_CAL) || { ver: 0, d: {} };
 // The calibration and the 2-round Emblems cut start with the 2026-12-15 daily, so the daily that is already being played today keeps its questions.
-const RULES_FROM = '2026-12-15', NEW_RULES = new Date().toISOString().slice(0, 10) >= RULES_FROM;
+// The daily challenge turns over at 3 AM Eastern (DST included), not at midnight UTC. The day's key is the New York date 3 hours ago.
+// It never goes below 2026-12-15, so the day that was already running when this changed is not played twice.
+const NY_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+function quizDay(t) { const k = NY_DATE.format(new Date((t === undefined ? Date.now() : t) - 3 * 3600e3)); return k < '2026-12-15' ? '2026-12-15' : k; }
+const dayBefore = k => new Date(Date.parse(k + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
+const RULES_FROM = '2026-12-15', NEW_RULES = quizDay() >= RULES_FROM;
 const CALD = NEW_RULES ? (CAL.d || {}) : {}, CALVER = NEW_RULES ? (CAL.ver | 0) : 0, CALHAS = Object.keys(CALD).length > 0;
 const calT = (key, base) => Math.max(1, Math.min(5, base + (CALD[key] || 0)));
 // keep candidates whose calibrated tier is within one of the tier we want (fam = the family's usual tier); fall back to everything if that leaves too few
@@ -607,9 +612,21 @@ function genCompare(r, tier, used) {
   }
   return null;
 }
+// Hand-written questions: the first CUR_LEGACY are the original set. Dailies dated before NEWQ_FROM keep using only those, so a day that has already been
+// played (or shared as a challenge link) always produces the same questions. Later dailies and practice runs also see the questions added after that.
+const CUR_LEGACY = 137, NEWQ_FROM = '2026-12-16';
+// Day-to-day repeats: from NEWQ_FROM on, the first LANE_Q questions of a daily come only from one of LANES fixed groups of questions, picked by the date.
+// Consecutive days therefore use different groups, so a question cannot come back for LANES-1 days (and the groups never need rebuilding or storing).
+// Emblem rounds are left out of this (they come from a short list on purpose) and so is everything after question LANE_Q (those pools are huge).
+const LANES = 6, LANE_Q = 40;
+const dayNum = d => Math.floor(Date.parse(d + 'T00:00:00Z') / 864e5);
+const laneOf = key => hashStr('lane:' + key) % LANES;
+let CURLIM = CUR_LEGACY;
+const seedDay = seed => { const m = /^daily-(\d{4}-\d{2}-\d{2})-r\d+$/.exec(String(seed || '')); return m ? m[1] : null; };
 function genCurated(r, tier, used) {
-  const idx = D.curated.map((q, i) => i).filter(i => D.curated[i][0] === tier && !used.has('cur:' + i));
-  const pool = idx.length ? idx : D.curated.map((q, i) => i).filter(i => Math.abs(D.curated[i][0] - tier) <= 1 && !used.has('cur:' + i));
+  const all = D.curated.map((q, i) => i).slice(0, CURLIM);
+  const idx = all.filter(i => D.curated[i][0] === tier && !used.has('cur:' + i));
+  const pool = idx.length ? idx : all.filter(i => Math.abs(D.curated[i][0] - tier) <= 1 && !used.has('cur:' + i));
   if (!pool.length) return null;
   const i = pick(r, pool), q = D.curated[i];
   return finish(r, { key: 'cur:' + i, cat: q[1], tier: q[0], text: q[2], correct: q[3], wrongs: q[4], why: q[5] });
@@ -654,15 +671,18 @@ function genEmblem(r, ri, used) {
   return q;
 }
 function makeQuestion(seed, i, used) {
+  const day = seedDay(seed), fresh = (day || '9999-99-99') >= NEWQ_FROM;
+  CURLIM = fresh ? D.curated.length : CUR_LEGACY;
+  const lane = day && fresh && i < LANE_Q ? dayNum(day) % LANES : -1;   // -1: no group restriction
   const r = mulberry32(hashStr(seed + ':' + i));
   const ri = roundInfo(i);
   if (ri) { const eq = genEmblem(r, ri, used); if (eq) return eq; }
-  const tier = targetTier(i, r);
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const t = attempt < 20 ? tier : Math.max(1, Math.min(5, tier + (r() < .5 ? -1 : 1)));
-    const g = (i < 4 && attempt < 20) ? 'cur' : weighted(r, GEN_WEIGHTS[t]); // gentle opener: first four are plain basics
+  const tier = targetTier(i, r), same = lane >= 0 ? 150 : 20, total = lane >= 0 ? 300 : 40;   // a group is about 1/6 of a pool, so allow more tries
+  for (let attempt = 0; attempt < total; attempt++) {
+    const t = attempt < same ? tier : Math.max(1, Math.min(5, tier + (r() < .5 ? -1 : 1)));
+    const g = (i < 4 && attempt < same) ? 'cur' : weighted(r, GEN_WEIGHTS[t]); // gentle opener: first four are plain basics
     const q = GENS[g](r, t, used);
-    if (q && !used.has(q.key)) return q;
+    if (q && !used.has(q.key) && (lane < 0 || laneOf(q.key) === lane)) return q;
   }
   return null;
 }
@@ -676,12 +696,11 @@ function saveRec() { try { localStorage.setItem(LS, JSON.stringify(REC)); } catc
 let REC = loadRec();
 // A random private id so the shared scoreboard can tell players apart (and keep one best row each) without accounts.
 if (!REC.pid) { REC.pid = (crypto.randomUUID ? crypto.randomUUID() : 'p' + Math.random().toString(36).slice(2) + Date.now().toString(36)); saveRec(); }
-const todayUTC = () => new Date().toISOString().slice(0, 10);
 // The daily is generated from its seed, so it always uses the current question logic. DAILY_REV is part of the seed: bump it
 // whenever the questions or rules change enough that earlier attempts at the same day's set shouldn't count (that "rebuilds" the day).
 const DAILY_REV = 3;
-const dailySeed = d => 'daily-' + (d || todayUTC()) + '-r' + DAILY_REV;
-const isTodaysDaily = r => r.mode === 'daily' && r.date === todayUTC() && r.seed === dailySeed();
+const dailySeed = d => 'daily-' + (d || quizDay()) + '-r' + DAILY_REV;
+const isTodaysDaily = r => r.mode === 'daily' && r.date === quizDay() && r.seed === dailySeed();
 const bestRun = runs => runs.reduce((b, r) => (!b || r.score > b.score ? r : b), null);
 
 /* =====================================================================
@@ -761,7 +780,7 @@ function advance() {
    ===================================================================== */
 function rankFor(score) { let r = RANKS[0][1]; for (const [n, name] of RANKS) if (score >= n) r = name; return r; }
 function runSummary() {
-  return { t: Date.now(), date: todayUTC(), seed: G.seed, mode: G.mode, score: G.score, correct: G.correct, asked: G.asked, tier: G.maxTier, best: G.best, log: G.log.join(''), cats: G.cats };
+  return { t: Date.now(), date: quizDay(), seed: G.seed, mode: G.mode, score: G.score, correct: G.correct, asked: G.asked, tier: G.maxTier, best: G.best, log: G.log.join(''), cats: G.cats };
 }
 let LAST = null;
 function endRun(cleared) {
@@ -971,9 +990,9 @@ function renderRecords() {
   $('rec-runs').innerHTML = recent.length ? `<table><thead><tr><th>Date</th><th>Mode</th><th class="num">Score</th><th class="num">Right</th><th>Age</th><th class="num">Streak</th><th>Code</th></tr></thead><tbody>${recent.map(r => `<tr><td>${esc(r.date)}</td><td>${r.mode === 'daily' ? 'Daily' : 'Run'}</td><td class="num"><b>${r.score}</b></td><td class="num">${r.correct}/${r.asked}</td><td>${AGES[r.tier - 1]}</td><td class="num">${r.best}</td><td><a href="?seed=${encodeURIComponent(r.seed)}" style="color:var(--amberL)">${esc(r.seed)}</a></td></tr>`).join('')}</tbody></table>` : '<p class="muted">No runs yet.</p>';
 }
 function dailyStreak() {
-  const days = new Set(REC.runs.filter(r => r.mode === 'daily').map(r => r.date)); let n = 0; const d = new Date();
-  if (!days.has(d.toISOString().slice(0, 10))) d.setUTCDate(d.getUTCDate() - 1);
-  while (days.has(d.toISOString().slice(0, 10))) { n++; d.setUTCDate(d.getUTCDate() - 1); }
+  const days = new Set(REC.runs.filter(r => r.mode === 'daily').map(r => r.date)); let n = 0, k = quizDay();
+  if (!days.has(k)) k = dayBefore(k);
+  while (days.has(k)) { n++; k = dayBefore(k); }
   return n;
 }
 
@@ -983,7 +1002,7 @@ const MEDALS = ['gold', 'silver', 'bronze'];
 const BOARD_TITLES = { daily: ["Today's champions", 'Daily challenge'], global: ['Hall of fame', 'All time  ·  best daily score per player'] };
 function boardLabels(mode, rows) {
   const [title, kind] = BOARD_TITLES[mode] || BOARD_TITLES.global;
-  const when = mode === 'daily' ? new Date(todayUTC() + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+  const when = mode === 'daily' ? new Date(quizDay() + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
   const sub = [kind, when, rows.length + (rows.length === 1 ? ' player' : ' players')].filter(Boolean).join('  ·  ');
   return { title, sub };
 }
@@ -1054,7 +1073,7 @@ function drawBoardImage(B) {
   return cv;
 }
 const boardBlob = () => new Promise(res => drawBoardImage(LAST_BOARD).toBlob(res, 'image/png'));
-$('btn-board-save').onclick = async () => { if (!LAST_BOARD) return; const b = await boardBlob(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `aoe2-quiz-${LAST_BOARD.mode}-${todayUTC()}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+$('btn-board-save').onclick = async () => { if (!LAST_BOARD) return; const b = await boardBlob(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `aoe2-quiz-${LAST_BOARD.mode}-${quizDay()}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
 $('btn-board-copy').onclick = async () => { if (!LAST_BOARD) return; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': await boardBlob() })]); toast('Board image copied. Paste it anywhere.'); } catch (e) { toast('Could not copy here. Use Save as image instead.'); } };
 
 let boardMode = 'daily';
@@ -1064,7 +1083,7 @@ async function renderBoard(mode) {
   const tbl = $('board-table'), note = $('board-note');
   const render = rows => { LAST_BOARD = { rows, mode }; tbl.innerHTML = rows.length ? boardHTML(rows, mode) : '<p class="muted">Nothing here yet.</p>'; $('board-share').classList.toggle('hidden', !rows.length); };
   if (mode === 'daily') {
-    if (QUIZ_API) { note.textContent = 'Best score per player on today\'s daily challenge. Only the daily counts here, since everyone gets the same questions.'; tbl.innerHTML = '<p class="muted">Loading…</p>'; $('board-share').classList.add('hidden'); try { const r = await fetch(`${QUIZ_API}/top?scope=daily&date=${todayUTC()}`); render(await r.json()); } catch (e) { tbl.innerHTML = '<p class="muted">Could not reach the scoreboard right now.</p>'; $('board-share').classList.add('hidden'); } }
+    if (QUIZ_API) { note.textContent = 'Best score per player on today\'s daily challenge. Only the daily counts here, since everyone gets the same questions.'; tbl.innerHTML = '<p class="muted">Loading…</p>'; $('board-share').classList.add('hidden'); try { const r = await fetch(`${QUIZ_API}/top?scope=daily&date=${quizDay()}`); render(await r.json()); } catch (e) { tbl.innerHTML = '<p class="muted">Could not reach the scoreboard right now.</p>'; $('board-share').classList.add('hidden'); } }
     else { note.textContent = 'Your attempts at today\'s daily challenge on this device.'; render(REC.runs.filter(isTodaysDaily).sort((a, b) => b.score - a.score).slice(0, 15)); }
   } else {
     if (QUIZ_API) { note.textContent = 'Best daily-challenge score ever, one row per player.'; tbl.innerHTML = '<p class="muted">Loading…</p>'; $('board-share').classList.add('hidden'); try { const r = await fetch(`${QUIZ_API}/top?scope=all`); render(await r.json()); } catch (e) { tbl.innerHTML = '<p class="muted">Could not reach the scoreboard right now.</p>'; $('board-share').classList.add('hidden'); } }
