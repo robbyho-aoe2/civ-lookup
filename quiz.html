@@ -281,7 +281,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
         <button class="btn ghost" id="btn-code-go">Play it</button>
       </div>
       <div class="stat-strip" id="start-stats"></div>
-      <p class="muted" style="text-align:center;margin:16px 0 0;">The daily challenge is the same set of questions for everyone, and it resets at 3 AM Eastern. Extra practice uses random questions and is not on the leaderboard.</p>
+      <p class="muted" id="start-note" style="text-align:center;margin:16px 0 0;">The daily challenge is the same set of questions for everyone, and it resets at 3 AM Eastern. Extra practice uses random questions and is not on the leaderboard.</p>
     </div>
 
     <div id="screen-play" class="hidden">
@@ -368,6 +368,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
       <div class="tab-row" id="board-tabs" style="margin-bottom:10px;">
         <button data-b="daily" class="on">Today's challenge</button>
         <button data-b="global">All time</button>
+        <button data-b="old">Season 0</button>
       </div>
       <p class="muted" id="board-note"></p>
       <div id="board-table"></div>
@@ -621,6 +622,9 @@ const CUR_LEGACY = 137, NEWQ_FROM = '2026-12-16';
 const LANES = 6, LANE_Q = 40;
 const dayNum = d => Math.floor(Date.parse(d + 'T00:00:00Z') / 864e5);
 const laneOf = key => hashStr('lane:' + key) % LANES;
+// From the daily dated CAP_FROM on, a daily is DAILY_CAP questions long, so it has a top score. Earlier dailies and Extra practice have no limit.
+const CAP_FROM = '2026-12-16', DAILY_CAP = 100;
+const capFor = seed => { const d = seedDay(seed); return d && d >= CAP_FROM ? DAILY_CAP : 0; };
 let CURLIM = CUR_LEGACY;
 const seedDay = seed => { const m = /^daily-(\d{4}-\d{2}-\d{2})-r\d+$/.exec(String(seed || '')); return m ? m[1] : null; };
 function genCurated(r, tier, used) {
@@ -713,8 +717,14 @@ const show = (id, on) => $(id).classList.toggle('hidden', !on);
 function newSeed() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
 
 function newRid() { try { return Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); } catch (e) { return Date.now().toString(36) + Math.random().toString(36).slice(2, 12); } }
+function maxScore(seed, n) {            // the points a perfect run of this daily earns (it depends on which tiers the day's questions fall in)
+  const used = new Set(); let sum = 0;
+  for (let i = 0; i < n; i++) { const q = makeQuestion(seed, i, used); if (!q) break; used.add(q.key); sum += TIER_POINTS[q.tier]; }
+  return sum;
+}
 function startRun(seed, mode, vs) {
   G = { seed, mode, vs: vs || null, i: 0, used: new Set(), score: 0, correct: 0, asked: 0, streak: 0, best: 0, wrongRow: 0, maxTier: 1, log: [], ans: [], rid: newRid(), cats: {}, q: null, answered: false, over: false, t0: Date.now() };
+  G.cap = capFor(seed); G.max = G.cap ? maxScore(seed, G.cap) : 0; G.finished = false;
   show('screen-start', false); show('screen-over', false); show('screen-play', true);
   nextQuestion();
 }
@@ -743,7 +753,7 @@ function renderQuestion() {
   const tier = q.tier;
   $('h-ages').innerHTML = AGES.map((a, k) => `<div class="age ${k + 1 < tier ? 'done' : k + 1 === tier ? 'now' : ''}"></div>`).join('');
   $('h-agename').innerHTML = `<b>${AGES[tier - 1]}</b> · ${TIER_POINTS[tier]} pt${TIER_POINTS[tier] > 1 ? 's' : ''} per answer`;
-  $('h-qno').textContent = 'Question ' + (G.i + 1);
+  $('h-qno').textContent = G.cap ? `Question ${G.i + 1} of ${G.cap}` : 'Question ' + (G.i + 1);
   $('q-cat').textContent = q.round ? `Emblem round ${q.roundPos + 1}/${q.roundSize}` : q.cat; $('q-cat').classList.toggle('round', !!q.round); $('q-tier').textContent = AGES[tier - 1];
   $('q-text').textContent = q.text;
   $('q-img').innerHTML = q.img ? `<img src="${esc(q.img)}" alt="Civilization emblem">` : ''; show('q-img', !!q.img);
@@ -764,14 +774,15 @@ function answer(k) {
   $('q-why').innerHTML = `<b class="${ok ? 'ok' : 'no'}">${ok ? 'Correct' : 'Not quite'}.</b> ${esc(q.why)}`;
   show('q-why', true); show('q-after', true);
   renderHud();
-  const dead = G.wrongRow >= MAX_STRIKES;
-  $('btn-next').textContent = dead ? 'See results' : 'Next →';
-  if (dead) G.over = true;
+  const dead = G.wrongRow >= MAX_STRIKES, done = !dead && G.cap > 0 && G.asked >= G.cap;   // done: that was the last question of a capped daily
+  $('btn-next').textContent = dead || done ? 'See results' : 'Next →';
+  if (dead || done) G.over = true;
+  if (done) G.finished = true;
   $('btn-next').focus({ preventScroll: true });
 }
 function advance() {
   if (!G || !G.answered) return;
-  if (G.over) { endRun(false); return; }
+  if (G.over) { endRun(false, G.finished); return; }
   G.i++; nextQuestion();
 }
 
@@ -780,10 +791,10 @@ function advance() {
    ===================================================================== */
 function rankFor(score) { let r = RANKS[0][1]; for (const [n, name] of RANKS) if (score >= n) r = name; return r; }
 function runSummary() {
-  return { t: Date.now(), date: quizDay(), seed: G.seed, mode: G.mode, score: G.score, correct: G.correct, asked: G.asked, tier: G.maxTier, best: G.best, log: G.log.join(''), cats: G.cats };
+  return { t: Date.now(), date: quizDay(), seed: G.seed, mode: G.mode, score: G.score, correct: G.correct, asked: G.asked, tier: G.maxTier, best: G.best, log: G.log.join(''), cats: G.cats, max: G.max || 0 };
 }
 let LAST = null;
-function endRun(cleared) {
+function endRun(cleared, finished) {
   G.over = true;
   const run = runSummary(); run.name = (REC.name || '').trim() || 'Anonymous Scout';
   const prevBest = bestRun(REC.runs);
@@ -794,7 +805,7 @@ function endRun(cleared) {
   if (QUIZ_API && G.ans.length >= 3) {   // anonymous per-question right/wrong counts, used to tune question difficulty
     try { fetch(QUIZ_API + '/answers', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: REC.pid, rid: G.rid, v: CALVER, a: G.ans.slice(0, 400) }) }).catch(() => {}); } catch (e) {}
   }
-  LAST = { run, wasPB, cleared, vs: G.vs };
+  LAST = { run, wasPB, cleared, finished: !!finished, vs: G.vs };
   $('o-board').classList.add('hidden');
   if (QUIZ_API && run.mode === 'daily') {   // only the daily challenge goes on the shared boards: everyone gets the same questions
     try {
@@ -812,13 +823,15 @@ function endRun(cleared) {
 }
 function acc(run) { return run.asked ? Math.round(100 * run.correct / run.asked) : 0; }
 function renderOver() {
-  const { run, wasPB, cleared, vs } = LAST;
+  const { run, wasPB, cleared, finished, vs } = LAST;
   $('o-rank').textContent = rankFor(run.score);
   $('o-score').textContent = run.score;
   $('o-kpis').innerHTML = [[`${run.correct}/${run.asked}`, 'Correct'], [acc(run) + '%', 'Accuracy'], [run.best, 'Best streak'], [AGES[run.tier - 1], 'Age reached']].map(([b, s]) => `<div class="kpi"><b>${esc(b)}</b><span>${s}</span></div>`).join('');
   $('o-grid').innerHTML = run.log.split('').map(c => `<div class="sq ${c === '1' ? '' : 'x'}"></div>`).join('');
   const ban = $('o-banner'); const msgs = [];
   if (cleared) msgs.push('You answered every question in the pool. Legend.');
+  if (finished) msgs.push(run.correct === run.asked ? `💎 Flawless! All ${run.asked} right: ${run.score} of ${run.max} points, the top score today.` : `🏁 You finished all ${run.asked} questions: ${run.score} of ${run.max} possible points today.`);
+  else if (run.max) msgs.push(`${run.score} of ${run.max} possible points today.`);
   if (wasPB && REC.runs.length > 1) msgs.push('🎉 New personal best!');
   if (vs) msgs.push(run.score > vs.score ? `⚔️ You beat ${esc(vs.name)}'s ${vs.score}!` : run.score === vs.score ? `⚔️ You tied ${esc(vs.name)}'s ${vs.score}.` : `⚔️ ${esc(vs.name)} still leads with ${vs.score}. Try again?`);
   ban.innerHTML = msgs.join(' &nbsp;·&nbsp; '); ban.classList.toggle('hidden', !msgs.length);
@@ -903,6 +916,7 @@ async function copyText(t, msg) { try { await navigator.clipboard.writeText(t); 
    START SCREEN / MODES
    ===================================================================== */
 function renderStart() {
+  if (quizDay() >= CAP_FROM) $('start-note').textContent = 'The daily challenge is the same 100 questions for everyone, so there is a top score. It resets at 3 AM Eastern. Extra practice uses random questions, has no limit and is not on the leaderboard.';
   const best = bestRun(REC.runs), todays = bestRun(REC.runs.filter(isTodaysDaily));
   const chips = [];
   if (REC.runs.length) { chips.push(`<span class="chip">Runs <b>${REC.runs.length}</b></span>`); chips.push(`<span class="chip">Personal best <b>${best.score}</b></span>`); }
@@ -999,7 +1013,7 @@ function dailyStreak() {
 /* ---------- Leaderboard drawing ---------- */
 let LAST_BOARD = null;
 const MEDALS = ['gold', 'silver', 'bronze'];
-const BOARD_TITLES = { daily: ["Today's champions", 'Daily challenge'], global: ['Hall of fame', 'All time  ·  best daily score per player'] };
+const BOARD_TITLES = { daily: ["Today's champions", 'Daily challenge'], global: ['Hall of fame', 'All time  ·  best daily score per player'], old: ['Season 0', 'Endless dailies  ·  up to Dec 15, 2026'] };
 function boardLabels(mode, rows) {
   const [title, kind] = BOARD_TITLES[mode] || BOARD_TITLES.global;
   const when = mode === 'daily' ? new Date(quizDay() + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
@@ -1086,7 +1100,7 @@ async function renderBoard(mode) {
     if (QUIZ_API) { note.textContent = 'Best score per player on today\'s daily challenge. Only the daily counts here, since everyone gets the same questions.'; tbl.innerHTML = '<p class="muted">Loading…</p>'; $('board-share').classList.add('hidden'); try { const r = await fetch(`${QUIZ_API}/top?scope=daily&date=${quizDay()}`); render(await r.json()); } catch (e) { tbl.innerHTML = '<p class="muted">Could not reach the scoreboard right now.</p>'; $('board-share').classList.add('hidden'); } }
     else { note.textContent = 'Your attempts at today\'s daily challenge on this device.'; render(REC.runs.filter(isTodaysDaily).sort((a, b) => b.score - a.score).slice(0, 15)); }
   } else {
-    if (QUIZ_API) { note.textContent = 'Best daily-challenge score ever, one row per player.'; tbl.innerHTML = '<p class="muted">Loading…</p>'; $('board-share').classList.add('hidden'); try { const r = await fetch(`${QUIZ_API}/top?scope=all`); render(await r.json()); } catch (e) { tbl.innerHTML = '<p class="muted">Could not reach the scoreboard right now.</p>'; $('board-share').classList.add('hidden'); } }
+    if (QUIZ_API) { note.textContent = mode === 'old' ? 'The original endless dailies, which had no question limit and ran to Dec 15, 2026. Best score per player. Dailies are now 100 questions each, with a top score.' : 'Best score on a 100-question daily, one row per player. Scores from the earlier endless dailies are under Season 0.'; tbl.innerHTML = '<p class="muted">Loading…</p>'; $('board-share').classList.add('hidden'); try { const r = await fetch(`${QUIZ_API}/top?scope=${mode === 'old' ? 'old' : 'all'}`); render(await r.json()); } catch (e) { tbl.innerHTML = '<p class="muted">Could not reach the scoreboard right now.</p>'; $('board-share').classList.add('hidden'); } }
     else { note.innerHTML = 'The shared leaderboard is not switched on yet, so scores are only saved on this device for now. To compete today, send a <b>challenge link</b> from your results screen: your friend gets the exact same questions and sees your score to beat.'; tbl.innerHTML = ''; }
   }
 }
