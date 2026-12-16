@@ -483,7 +483,7 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
       s[m[0]].gw += m[2]; s[m[0]].gl += m[3]; s[m[1]].gw += m[3]; s[m[1]].gl += m[2];
       if (decided(m, BO)) { const w = winnerOf(m, BO); s[w].w++; s[w === m[0] ? m[1] : m[0]].l++; }
     });
-    const rows = Object.values(s).sort((x, y) => y.w - x.w || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
+    const rows = Object.values(s).sort((x, y) => y.w - x.w || (y.w + y.l) - (x.w + x.l) || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
     return `<div class="team-card"><h3>${name}</h3><div class="overflow-x"><table><thead><tr><th class="rank">#</th><th>Player</th><th class="num">Matches</th><th class="num">Games</th></tr></thead><tbody>${
       rows.map((r, i) => `<tr class="${i === 1 ? 'cut' : ''}"><td class="rank">${i + 1}</td><td>${nameLink(r.name)}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
