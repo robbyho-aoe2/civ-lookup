@@ -442,7 +442,7 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
   };
   const table = (list, cls, label) => {
     const safe = locked(list);
-    const rows = list.map(n => stats[n]).sort((x, y) => y.w - x.w || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
+    const rows = list.map(n => stats[n]).sort((x, y) => y.w - x.w || y.played - x.played || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
     return `<div class="team-card ${cls}"><h3>${label}</h3><div class="overflow-x"><table>
       <thead><tr><th class="rank">#</th><th>Player</th><th class="num">Matches</th><th class="num">Games</th><th class="num">Played</th></tr></thead><tbody>${
       rows.map((r, i) => `<tr class="${(i === 3 ? 'cut ' : '') + (safe.has(r.name) ? 'locked' : '')}"><td class="rank">${i + 1}</td><td>${nameLink(r.name)}${SUBS[r.name] ? '*' : ''}${safe.has(r.name) ? '<span class="lock-tag">Gold locked</span>' : ''}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td><td class="num">${r.played}/8</td></tr>`).join('')
@@ -455,7 +455,7 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
   note.innerHTML = 'The dashed line is the cut: above it goes to the <b>Gold League</b>, below it to the <b>Silver League</b>. ' +
     '<span class="lock-key">Green rows</span> have locked a Gold League place: no more than three teammates can still finish level with or ahead of them, even if they lose every match they have left. ' +
     (lockedNames.length ? 'Locked so far: <b>' + lockedNames.map(esc).join(', ') + '</b>. ' : 'Nobody has locked a place yet. ') +
-    'The handbook does not say how ties on wins are broken, so a tie is counted against the player, and the order inside a tie (game difference, then name) is only a placeholder until that is decided.';
+    'The handbook does not say how ties on wins are broken, so a tie is counted against the player, and the order inside a tie (matches played, then game difference, then name) is only a placeholder until that is decided.';
   document.getElementById('s1-tables').after(note);
 
   // grid
