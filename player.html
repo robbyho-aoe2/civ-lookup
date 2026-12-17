@@ -236,6 +236,14 @@ svg{display:block;width:100%;height:auto;overflow:visible;}
 .tooltip.show{opacity:1;}
 .tooltip .row1{font-weight:700;}
 .tooltip .row2{color:var(--text2);}
+.elo-line{fill:none;stroke:var(--amberL);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;}
+.elo-area{fill:var(--amber);opacity:.13;}
+.elo-peak{fill:#FFD34D;stroke:var(--bg);stroke-width:2;}
+.elo-peak-label{fill:#FFD34D;font-size:11px;font-weight:700;}
+.elo-dot{fill:var(--amberL);stroke:var(--bg);stroke-width:2;}
+.elo-guide{stroke:var(--text3);stroke-width:1;stroke-dasharray:3 3;}
+#elo-chart{width:100%;height:auto;display:block;touch-action:pan-y;}
+.elo-up{color:var(--green);} .elo-down{color:var(--red);}
 
 .loading,.error{font-size:13px;color:var(--text2);padding:20px;text-align:center;}
 .error{color:var(--red);}
@@ -343,8 +351,8 @@ svg{display:block;width:100%;height:auto;overflow:visible;}
     <a href="index.html">🏠 Auto Scout</a>
     <a href="console-live.html">🎮 Console Live</a>
     <a href="player.html" class="on">🔎 Player Spotlight</a>
+    <a href="competitive.html">Nations Cup</a>
     <a href="clash.html">⚔️ Clash of Continents</a>
-    <a href="quiz.html">🧠 Quiz</a>
     <a href="insights.html">📊 Console Insights</a>
     <a href="leaderboard.html">🏆 Leaderboard</a>
     <a href="civ-insights.html">🧮 Civ Insights</a>
@@ -352,7 +360,6 @@ svg{display:block;width:100%;height:auto;overflow:visible;}
     <a href="podcast.html">🎙️ Podcast</a>
     <a href="build-order.html">🛠️ Build Order</a>
     <a href="investigations.html">🕵️ Investigations</a>
-    <a href="archive.html">🗄️ Archive</a>
   </nav>
 
   <div class="card" id="lookup-card">
@@ -1414,6 +1421,19 @@ function render(content, entry, player) {
       <div class="similar-players" id="similar-players"></div>
     </div>
 
+    <div class="card" id="elo-card" hidden>
+      <h2>Elo Over Time</h2>
+      <p class="desc" id="elo-desc">Rating after every game on this ladder.</p>
+      <div class="ladder-toggle" id="elo-range" style="margin:0 0 12px">
+        <button data-range="3m">3 months</button><button data-range="1y">1 year</button><button data-range="all" class="on">All time</button>
+      </div>
+      <div class="chart-wrap">
+        <svg id="elo-chart" viewBox="0 0 820 280" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="tooltip" id="elo-tooltip"></div>
+      </div>
+      <div class="stat-row" id="elo-stats" style="margin-top:12px"></div>
+    </div>
+
     <div class="card">
       <h2>Win Rate Over Time</h2>
       <p class="desc">Monthly win rate for the last 24 months, bar height = games played that month.</p>
@@ -1571,6 +1591,9 @@ function render(content, entry, player) {
 
     // ---- win rate over time (monthly, last 24 months) ----
     renderTrend(matches);
+
+    // ---- Elo over time (rating after every game, from the AoE2Companion ratings history) ----
+    renderElo(ladderName);
 
     // ---- civ pool ----
     renderBreakdownTable('civ-table', matches, m => m.civ, { limit: 10, descId: 'civ-desc', noun: 'civs', nameLabel: 'Civ' });
@@ -2126,6 +2149,132 @@ function render(content, entry, player) {
       return `<tr><td>${playerLinkOrName(r.name, r.profileId)}</td><td class="num">${r.games}</td><td class="num ${wrCls}">${(wr * 100).toFixed(1)}%</td></tr>`;
     }).join('') + '</tbody>';
     tableEl.innerHTML = thead + tbody;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Elo Over Time: the rating after every game on the selected ladder. The history
+  // comes straight from AoE2Companion (one point per game, back to the ladder's start).
+  // ---------------------------------------------------------------------------
+  const ELO_LB = { '1v1 Console': 'rm_1v1_console', 'Team Console': 'rm_team_console', '1v1 PC': 'rm_1v1', 'Team PC': 'rm_team' };
+  const eloCache = new Map();
+  let eloToken = 0, eloRange = 'all', eloState = null;
+
+  function loadEloHistory(lb) {
+    const key = entry.profileId + '|' + lb;
+    if (!eloCache.has(key)) {
+      eloCache.set(key, fetch(`https://data.aoe2companion.com/api/profiles/${Number(entry.profileId)}/ratings?leaderboard_id=${lb}&language=en`)
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(d => ((d.ratings && d.ratings[0] && d.ratings[0].ratings) || [])
+          .map(x => ({ t: Date.parse(x.date), r: x.rating, d: x.ratingDiff, g: x.games }))
+          .filter(x => x.r != null && !isNaN(x.t))
+          .sort((a, b) => a.t - b.t))
+        .catch(e => { eloCache.delete(key); throw e; }));
+    }
+    return eloCache.get(key);
+  }
+
+  async function renderElo(ladderName) {
+    const card = document.getElementById('elo-card');
+    const lb = ELO_LB[ladderName];
+    if (!lb) { card.hidden = true; return; }
+    card.hidden = false;
+    const svg = document.getElementById('elo-chart'), desc = document.getElementById('elo-desc'), stats = document.getElementById('elo-stats');
+    const my = ++eloToken;
+    svg.innerHTML = ''; stats.innerHTML = ''; eloState = null;
+    desc.textContent = 'Loading rating history…';
+    let pts;
+    try { pts = await loadEloHistory(lb); }
+    catch (e) { if (my === eloToken) desc.textContent = 'Rating history is unavailable right now. Try again in a moment.'; return; }
+    if (my !== eloToken) return;                                   // the ladder was switched while loading
+    if (pts.length < 2) { desc.textContent = `Not enough rated ${ladderName} games yet to draw a rating curve.`; return; }
+    eloState = { ladderName, pts };
+    drawElo();
+  }
+
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest && ev.target.closest('#elo-range button');
+    if (!b) return;
+    eloRange = b.dataset.range;
+    document.querySelectorAll('#elo-range button').forEach(x => x.classList.toggle('on', x === b));
+    if (eloState) drawElo();
+  });
+
+  function drawElo() {
+    const { ladderName, pts: all } = eloState;
+    const svg = document.getElementById('elo-chart'), tooltip = document.getElementById('elo-tooltip'), wrap = svg.parentElement;
+    const desc = document.getElementById('elo-desc'), stats = document.getElementById('elo-stats');
+    svg.innerHTML = ''; stats.innerHTML = '';
+    const mon = t => new Date(t).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+    const dayFmt = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+    const last = all[all.length - 1];
+    const days = { '3m': 90, '1y': 365, all: Infinity }[eloRange];
+    let pts = days === Infinity ? all : all.filter(p => p.t >= last.t - days * 864e5);
+    if (days !== Infinity && pts.length && pts[0] !== all[0]) pts = [all[all.indexOf(pts[0]) - 1], ...pts];   // start the line at the window edge
+    if (pts.length < 2) pts = all.slice(-2);
+
+    const W = 820, H = 280, mL = 44, mR = 16, mT = 22, mB = 30, pw = W - mL - mR, ph = H - mT - mB;
+    const t0 = pts[0].t, t1 = pts[pts.length - 1].t, span = Math.max(t1 - t0, 1);
+    const rMin = Math.min(...pts.map(p => p.r)), rMax = Math.max(...pts.map(p => p.r));
+    const step = [25, 50, 100, 200, 250, 500].find(s => (rMax - rMin + 40) / s <= 6) || 500;
+    const lo = Math.floor((rMin - 15) / step) * step, hi = Math.ceil((rMax + 15) / step) * step;
+    const X = t => mL + (t - t0) / span * pw, Y = r => mT + ph - (r - lo) / (hi - lo) * ph;
+    const mk = (tag, attrs, text) => { const e = document.createElementNS(svgNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
+
+    for (let v = lo; v <= hi; v += step) {
+      mk('line', { x1: mL, x2: W - mR, y1: Y(v), y2: Y(v), class: v === lo ? 'baseline' : 'gridline' });
+      mk('text', { x: mL - 6, y: Y(v) + 3, 'text-anchor': 'end', class: 'tick-label' }, v);
+    }
+    // time axis: month starts, thinned to roughly 6-8 labels
+    const spanMonths = span / (30.44 * 864e5), every = Math.max(1, Math.ceil(spanMonths / 7));
+    const d0 = new Date(t0); let cur = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + 1, 1), n = 0;
+    while (cur < t1) {
+      if (n % every === 0 && X(cur) > mL + 20 && X(cur) < W - mR - 20) mk('text', { x: X(cur), y: H - mB + 15, 'text-anchor': 'middle', class: 'tick-label' }, mon(cur));
+      const d = new Date(cur); cur = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); n++;
+    }
+
+    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)},${Y(p.r).toFixed(1)}`).join('');
+    mk('path', { d: `${line}L${X(t1).toFixed(1)},${Y(lo)}L${X(t0).toFixed(1)},${Y(lo)}Z`, class: 'elo-area' });
+    mk('path', { d: line, class: 'elo-line' });
+
+    const peak = pts.reduce((b, p) => p.r > b.r ? p : b, pts[0]);
+    mk('circle', { cx: X(peak.t), cy: Y(peak.r), r: 4.5, class: 'elo-peak' });
+    const lx = Math.min(Math.max(X(peak.t), mL + 30), W - mR - 30);
+    mk('text', { x: lx, y: Y(peak.r) - 9, 'text-anchor': 'middle', class: 'elo-peak-label' }, `Peak ${peak.r}`);
+    mk('circle', { cx: X(t1), cy: Y(pts[pts.length - 1].r), r: 4, class: 'elo-dot' });
+
+    // hover / touch: nearest game
+    const guide = mk('line', { y1: mT, y2: mT + ph, class: 'elo-guide', visibility: 'hidden' });
+    const dot = mk('circle', { r: 4.5, class: 'elo-dot', visibility: 'hidden' });
+    const hit = mk('rect', { x: mL, y: mT, width: pw, height: ph, fill: 'transparent' });
+    const showAt = ev => {
+      const box = svg.getBoundingClientRect(), t = t0 + Math.min(Math.max((ev.clientX - box.left) / box.width * W - mL, 0), pw) / pw * span;
+      let a = 0, b = pts.length - 1;
+      while (b - a > 1) { const m = (a + b) >> 1; if (pts[m].t <= t) a = m; else b = m; }
+      const p = Math.abs(pts[a].t - t) <= Math.abs(pts[b].t - t) ? pts[a] : pts[b];
+      guide.setAttribute('x1', X(p.t)); guide.setAttribute('x2', X(p.t)); guide.setAttribute('visibility', 'visible');
+      dot.setAttribute('cx', X(p.t)); dot.setAttribute('cy', Y(p.r)); dot.setAttribute('visibility', 'visible');
+      const wb = wrap.getBoundingClientRect();
+      tooltip.style.left = Math.min(Math.max(X(p.t) / W * box.width + (box.left - wb.left), 60), wb.width - 60) + 'px';
+      tooltip.style.top = (Y(p.r) / H * box.height + (box.top - wb.top) - 10) + 'px';
+      const dd = p.d == null ? '' : ` <span class="${p.d >= 0 ? 'elo-up' : 'elo-down'}">${p.d >= 0 ? '+' : ''}${p.d}</span>`;
+      tooltip.innerHTML = `<div class="row1">${p.r}${dd}</div><div class="row2">${dayFmt(p.t)}</div>`;
+      tooltip.classList.add('show');
+    };
+    const hideAt = () => { guide.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); tooltip.classList.remove('show'); };
+    hit.addEventListener('pointermove', showAt); hit.addEventListener('pointerdown', showAt); hit.addEventListener('pointerleave', hideAt);
+
+    // summary tiles use the whole ladder history, except the change which follows the chosen range
+    const allPeak = all.reduce((b, p) => p.r > b.r ? p : b, all[0]), allLow = all.reduce((b, p) => p.r < b.r ? p : b, all[0]);
+    const chg = last.r - pts[0].r, rangeName = { '3m': 'last 3 months', '1y': 'last year', all: 'since first game' }[eloRange];
+    [['Current', last.r], ['Peak', allPeak.r, '', mon(allPeak.t)], ['Lowest', allLow.r, '', mon(allLow.t)],
+     ['Rated games', all.length.toLocaleString()], ['Change', (chg >= 0 ? '+' : '') + chg, chg > 0 ? 'good' : chg < 0 ? 'bad' : '', rangeName]]
+      .forEach(([label, value, cls, sub]) => {
+        const el = document.createElement('div'); el.className = 'stat-tile';
+        el.innerHTML = `<div class="label">${label}</div><div class="value${cls ? ' ' + cls : ''}">${value}</div>${sub ? `<div class="label" style="margin:4px 0 0;text-transform:none;letter-spacing:0">${sub}</div>` : ''}`;
+        stats.appendChild(el);
+      });
+    desc.textContent = `Rating after each of ${all.length.toLocaleString()} games on ${ladderName}, ${mon(all[0].t)} to ${mon(last.t)}. Hover or tap the chart for any game.`;
   }
 
   function renderTrend(matches) {
