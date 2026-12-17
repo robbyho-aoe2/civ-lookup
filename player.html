@@ -1424,6 +1424,7 @@ function render(content, entry, player) {
     <div class="card" id="elo-card" hidden>
       <h2>Elo Over Time</h2>
       <p class="desc" id="elo-desc">Rating after every game on this ladder.</p>
+      <div class="ladder-toggle" id="elo-ladder" style="margin:0 0 10px;flex-wrap:wrap;width:auto"></div>
       <div class="ladder-toggle" id="elo-range" style="margin:0 0 12px">
         <button data-range="3m">3 months</button><button data-range="1y">1 year</button><button data-range="all" class="on">All time</button>
       </div>
@@ -2157,7 +2158,8 @@ function render(content, entry, player) {
   // ---------------------------------------------------------------------------
   const ELO_LB = { '1v1 Console': 'rm_1v1_console', 'Team Console': 'rm_team_console', '1v1 PC': 'rm_1v1', 'Team PC': 'rm_team' };
   const eloCache = new Map();
-  let eloToken = 0, eloRange = 'all', eloState = null;
+  let eloToken = 0, eloRange = 'all', eloState = null, eloLadder = null;
+  const eloLadders = ladders.filter(l => ELO_LB[l]);          // the ladders this player has games on that we can chart
 
   function loadEloHistory(lb) {
     const key = entry.profileId + '|' + lb;
@@ -2173,17 +2175,28 @@ function render(content, entry, player) {
     return eloCache.get(key);
   }
 
-  async function renderElo(ladderName) {
+  // The card has its own ladder buttons. They start on the ladder the page is showing, follow the page's
+  // toggle when it changes, and can also be switched here without touching the rest of the page.
+  function renderElo(pageLadder) {
     const card = document.getElementById('elo-card');
-    const lb = ELO_LB[ladderName];
-    if (!lb) { card.hidden = true; return; }
+    if (!eloLadders.length) { card.hidden = true; return; }
     card.hidden = false;
+    if (ELO_LB[pageLadder] && eloLadders.includes(pageLadder)) eloLadder = pageLadder;
+    else if (!eloLadder || !eloLadders.includes(eloLadder)) eloLadder = eloLadders[0];
+    showEloLadder(eloLadder);
+  }
+
+  async function showEloLadder(ladderName) {
+    eloLadder = ladderName;
+    const sw = document.getElementById('elo-ladder');
+    sw.hidden = eloLadders.length < 2;                                  // nothing to switch between
+    sw.innerHTML = eloLadders.map(l => `<button data-ladder="${l}" class="${l === ladderName ? 'on' : ''}">${l}</button>`).join('');
     const svg = document.getElementById('elo-chart'), desc = document.getElementById('elo-desc'), stats = document.getElementById('elo-stats');
     const my = ++eloToken;
     svg.innerHTML = ''; stats.innerHTML = ''; eloState = null;
     desc.textContent = 'Loading rating history…';
     let pts;
-    try { pts = await loadEloHistory(lb); }
+    try { pts = await loadEloHistory(ELO_LB[ladderName]); }
     catch (e) { if (my === eloToken) desc.textContent = 'Rating history is unavailable right now. Try again in a moment.'; return; }
     if (my !== eloToken) return;                                   // the ladder was switched while loading
     if (pts.length < 2) { desc.textContent = `Not enough rated ${ladderName} games yet to draw a rating curve.`; return; }
@@ -2191,8 +2204,12 @@ function render(content, entry, player) {
     drawElo();
   }
 
-  document.addEventListener('click', ev => {
-    const b = ev.target.closest && ev.target.closest('#elo-range button');
+  document.getElementById('elo-ladder').addEventListener('click', ev => {
+    const b = ev.target.closest('button');
+    if (b && b.dataset.ladder !== eloLadder) showEloLadder(b.dataset.ladder);
+  });
+  document.getElementById('elo-range').addEventListener('click', ev => {
+    const b = ev.target.closest('button');
     if (!b) return;
     eloRange = b.dataset.range;
     document.querySelectorAll('#elo-range button').forEach(x => x.classList.toggle('on', x === b));
