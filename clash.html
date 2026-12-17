@@ -291,9 +291,10 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
 
 <script>
 // ============================ DATA (edit here) ============================
-// Factions as drawn. Mew took Anglo K's place.
-const NEW_WORLD = ['Sammy Diamonds', 'Desyres', 'Not a theist', 'I love villagers', 'Chuz', 'Aziz merguez', 'Prince of persia', 'Gdn_steiner'];
-const OLD_WORLD = ['Ryanp1001', 'Mew', 'Shot_A_Burger', 'Spacy Babushka', 'Agent_kNoUKilLs', 'CaboOsEo304', 'Shahwajeh5', 'Stell4rBurst'];
+// Factions as drawn. Mew took Anglo K's place; Seth41737 took I love villagers' place and D0cTOrSniper took Stell4rBurst's.
+// The two players who left had their Stage 1 matches removed from the standings.
+const NEW_WORLD = ['Sammy Diamonds', 'Desyres', 'Not a theist', 'Seth41737', 'Chuz', 'Aziz merguez', 'Prince of persia', 'Gdn_steiner'];
+const OLD_WORLD = ['Ryanp1001', 'Mew', 'Shot_A_Burger', 'Spacy Babushka', 'Agent_kNoUKilLs', 'CaboOsEo304', 'Shahwajeh5', 'D0cTOrSniper'];
 const SUBS = {};   // replacements, if ever needed: { 'Name': { faction: 'old', replaces: 'Old name', note: '...' } }
 const nameLink = n => WHO[n] && WHO[n].id ? `<a href="player.html?id=${WHO[n].id}">${esc(n)}</a>` : esc(n);   // links to Player Spotlight
 const REPLACED = Object.fromEntries(Object.entries(SUBS).map(([n, v]) => [v.replaces, n]));   // 'Anglo K' -> 'Mew'
@@ -306,7 +307,7 @@ const WHO = {
   'Sammy Diamonds':   { discord: 'Sammy Diamonds',          aoe2: 'SammyDiamonds', id: 22753596 },
   'Desyres':          { discord: 'Cryyo (drafts say Bevo)', aoe2: 'Desyres', id: 506341 },
   'Not a theist':     { discord: 'Not a theist',            aoe2: 'Not a theist', id: 14602117 },
-  'I love villagers': { discord: 'Ro?',                     aoe2: 'I love villagers', id: 16283013 },
+  'Seth41737':        { discord: 'Seth41737',               aoe2: 'Seth41737spare', id: 16829189 },
   'Chuz':             { discord: 'Chuz',                    aoe2: 'Chuz', id: 4539440 },
   'Aziz merguez':     { discord: 'Yung (YoungFragger)',     aoe2: 'Aziz Merguez', id: 25475659 },
   'Prince of persia': { discord: 'Robin Hood',              aoe2: 'Prince_of_Persia', id: 15301374 },
@@ -317,7 +318,7 @@ const WHO = {
   'Agent_kNoUKilLs':  { discord: '?',                       aoe2: 'AgenT_kNoUKilLs', id: 6647764 },
   'CaboOsEo304':      { discord: 'CaBoOsE0304',             aoe2: 'CaBoOsE0304', id: 11632800 },
   'Shahwajeh5':       { discord: 'Shaggy?',                 aoe2: 'shahwajeh5', id: 26107227 },
-  'Stell4rBurst':     { discord: '?',                       aoe2: 'Stell4rBurst', id: 17181621 },
+  'D0cTOrSniper':     { discord: 'D0cTOrSniper',            aoe2: 'D0cTOrSniper', id: 13323926 },
   'Mew':              { discord: 'Mew',                       aoe2: 'Mew', id: 4511847 },
 };
 
@@ -352,9 +353,6 @@ const STAGE1 = [
   // Bevo (posts as Cryyo on Discord) is Desyres: the replay files list the player as Desyres.
   ['Desyres', 'CaboOsEo304', 2, 0],
   ['Desyres', 'Ryanp1001', 1, 2],            // posted as Bo5 but scored 1-2 (a Bo3 result); four replay files exist
-  ['Desyres', 'Stell4rBurst', 2, 0],
-  // Ro is I love villagers by elimination (not confirmed by a replay).
-  ['I love villagers', 'Shahwajeh5', 2, 1],
 ];
 
 // Stage 2 (best of 5). Groups are filled in after Stage 1: { players: [...], matches: [[playerA, playerB, gamesA, gamesB], ...] }
