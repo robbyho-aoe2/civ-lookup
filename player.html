@@ -782,6 +782,9 @@ const POSSIBLE_ALTS = [
 
 // YouTube videos a player appears in. `players` lists profileIds; a video also shows on
 // every confirmed alt account of any listed player (via findAltGroup).
+// The hosts of the Idle Villagers podcast (not A theist and SammyDiamonds) get one link to the podcast page instead of a link per episode;
+// episodes are only linked on their guests' pages (PLAYER_VIDEOS).
+const PODCAST_HOSTS = [14602117, 22753596];
 const PLAYER_VIDEOS = [
   { id: 'jpf3bYoRP3c', title: "MARKET ABUSE ON MICHI!", players: [12527010, 12893749, 2835363, 3460005] }, // Faith2Adventure / volcanloup vs MZTK | UVA / WAIRO
   { id: 'UBfIxd2DPJQ', title: "NATION'S CUP FINAL - USA v CANADA BO5", players: [12527010, 13467931, 12554124, 13479761, 17828880, 7096003, 8154765, 12893749, 14276793] }, // Faith2Adventure / PrEyOnU1 / Donald2O16Trump / Cain2point0 / Ice2207 vs Arbiters Son / GOAT Gobz / volcanloup / Dbs Elm
@@ -1348,10 +1351,12 @@ function render(content, entry, player) {
 
   const videos = videosFor(entry.profileId);
   const VIDEOS_COLLAPSED = 2;
-  const videoPills = videos.map((v, i) => {
+  const isPodcastHost = (findAltGroup(Number(entry.profileId)) || [Number(entry.profileId)]).some(p => PODCAST_HOSTS.includes(p));
+  const podcastPill = `<a class="nc-link-a" href="podcast.html">🎙️ Idle Villagers podcast → <span>Podcast page</span></a>`;
+  const videoPills = (isPodcastHost ? [podcastPill] : []).concat(videos.map((v, i) => {
     const label = v.title ? escapeHtml(v.title) : `Watch ${escapeHtml(entry.name)} in ${videos.length > 1 ? 'video ' + (i + 1) : 'a video'}`;
     return `<a class="nc-link-a" href="https://youtu.be/${v.id}" target="_blank" rel="noopener">▶ ${label} ↗ <span>YouTube</span></a>`;
-  });
+  }));
   const videoMoreCount = Math.max(0, videoPills.length - VIDEOS_COLLAPSED);
   const videoHtml = videoPills.slice(0, VIDEOS_COLLAPSED).join(' ')
     + (videoMoreCount ? `<div class="video-more" id="video-more" hidden>${videoPills.slice(VIDEOS_COLLAPSED).join(' ')}</div>
