@@ -98,6 +98,23 @@ input[type=text]:focus{outline:none;border-color:var(--amber);}
 .why{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--surf2);border:1px solid var(--border2);font-size:13px;line-height:1.55;color:var(--text2);}
 .why b.ok{color:var(--green);} .why b.no{color:var(--red);}
 .after{display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:10px;flex-wrap:wrap;}
+/* The card is the same size before and after you answer, so the options never move and Next stays in one place:
+   the explanation and the Next row keep their space while hidden (invisible, not removed), and the question
+   and explanation have a minimum height of a couple of lines. */
+#q-why.hidden,#q-after.hidden{display:block!important;visibility:hidden;}
+.why{min-height:66px;box-sizing:border-box;}
+.qtext{min-height:calc(1.45em*2);}
+/* On wide screens the emblem sits beside the answers, so an emblem question is no taller than any other. */
+@media (min-width:641px){
+  .qcard.roundq{display:grid;grid-template-columns:168px minmax(0,1fr);column-gap:22px;align-items:start;}
+  .qcard.roundq .qmeta,.qcard.roundq .qtext{grid-column:1/-1;}
+  .qcard.roundq .qimgwrap{grid-column:1;grid-row:3/span 3;margin:0;}
+  .qcard.roundq .opts,.qcard.roundq .why,.qcard.roundq .after{grid-column:2;}
+}
+/* While a run is on, the site header and menu are out of the way so the whole question fits on one screen. */
+body.playing header,body.playing .page-tabs{display:none;}
+body.playing .wrap{padding-top:14px;}
+body.playing .tab-row{margin-bottom:12px;}
 .flag{background:none;border:0;color:var(--text3);font:inherit;font-size:11.5px;cursor:pointer;text-decoration:underline;padding:4px;}
 .flag:hover{color:var(--text2);}
 .hint{font-size:11px;color:var(--text3);text-align:center;margin-top:12px;}
@@ -150,6 +167,21 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
   .qtext{font-size:17px;}
   .bigscore{font-size:46px;}
   .qcard{padding:16px 14px;}
+  .qmeta{margin-bottom:8px;}
+  .qtext{margin-bottom:12px;}
+  .opts{gap:8px;}
+  .opt{padding:10px 12px;}
+  .why{margin-top:10px;min-height:86px;}
+  .qimgwrap{margin:0 0 12px;}
+  .qimgwrap img{width:88px;height:88px;padding:8px;}
+  body.playing .tab-row{display:none;}
+  .hud{margin-bottom:10px;}
+  .ages{margin-bottom:10px;}
+  .age-label{margin:-4px 0 10px;}
+  .qcard.roundq .why{min-height:46px;}
+  #screen-play>.hint{display:none;}
+  /* if a short phone screen can't fit the whole card, the Next row stays pinned to the bottom of the screen */
+  .after{position:sticky;bottom:0;margin:10px -14px -16px;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));background:var(--surf);border-top:1px solid var(--border);border-radius:0 0 14px 14px;}
 }
 
 /* ---------- Leaderboard: podium + list (built to screenshot well) ---------- */
@@ -712,7 +744,7 @@ const bestRun = runs => runs.reduce((b, r) => (!b || r.score > b.score ? r : b),
    ===================================================================== */
 let G = null;
 const $ = id => document.getElementById(id);
-const show = (id, on) => $(id).classList.toggle('hidden', !on);
+const show = (id, on) => { $(id).classList.toggle('hidden', !on); if (id === 'screen-play') document.body.classList.toggle('playing', !!on); };
 
 function newSeed() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
 
@@ -750,12 +782,14 @@ function renderHud() {
 }
 function renderQuestion() {
   const q = G.q; renderHud();
+  window.scrollTo(0, 0);   // every question starts from the same place on the page
   const tier = q.tier;
   $('h-ages').innerHTML = AGES.map((a, k) => `<div class="age ${k + 1 < tier ? 'done' : k + 1 === tier ? 'now' : ''}"></div>`).join('');
   $('h-agename').innerHTML = `<b>${AGES[tier - 1]}</b> · ${TIER_POINTS[tier]} pt${TIER_POINTS[tier] > 1 ? 's' : ''} per answer`;
   $('h-qno').textContent = G.cap ? `Question ${G.i + 1} of ${G.cap}` : 'Question ' + (G.i + 1);
   $('q-cat').textContent = q.round ? `Emblem round ${q.roundPos + 1}/${q.roundSize}` : q.cat; $('q-cat').classList.toggle('round', !!q.round); $('q-tier').textContent = AGES[tier - 1];
   $('q-text').textContent = q.text;
+  $('qcard').classList.toggle('roundq', !!q.round);
   $('q-img').innerHTML = q.img ? `<img src="${esc(q.img)}" alt="Civilization emblem">` : ''; show('q-img', !!q.img);
   $('q-opts').innerHTML = q.opts.map((o, k) => `<button class="opt" data-k="${k}"><span class="k">${'ABCD'[k]}</span>${q.civ ? `<img src="${civIcon(o)}" alt="" onerror="this.style.display='none'">` : ''}<span class="lab">${esc(o)}</span></button>`).join('');
   show('q-why', false); show('q-after', false);
