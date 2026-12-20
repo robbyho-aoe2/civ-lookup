@@ -492,7 +492,7 @@ const RANK_KEY = 'autoscout-cl-ranks-1', RANK_TOP = 200, RANK_TTL = 20 * 60000;
 let LADDER_RANKS = {};   // '1v1 Console' -> Map(profileId -> rank)
 const rankTagHtml = (ladder, id) => {
   const r = LADDER_RANKS[ladder] && LADDER_RANKS[ladder].get(Number(id));
-  return r ? `<span class="rk" title="#${r} on the ${ladder} ladder">#${r}</span>` : '';
+  return r ? `<span class="rk" title="Currently #${r} on the ${ladder} ladder">#${r}</span>` : '';
 };
 function paintRanks() { document.querySelectorAll('.rk-slot').forEach(sl => { sl.innerHTML = rankTagHtml(sl.dataset.ladder, sl.dataset.pid); }); }
 async function loadLadderRanks() {
@@ -1749,6 +1749,7 @@ function render(content, entry, player) {
     // Build order: any player in a finished game, read from that player's own recording (see replay-order.js)
     const canBuildOrder = raw.matchId != null && !!raw.finished;
     const boOpen = canBuildOrder ? RS.bo.get(raw.matchId) : null;
+    const rkLadder = PROFILE_LADDER_MAP[raw.leaderboardId] || '';   // the gold #N is the player's current rank on this game's ladder
     const playerRow = p => {
       const d = p.ratingDiff;
       const colName = PLAYER_COLOR_NAMES[p.color];
@@ -1759,7 +1760,7 @@ function render(content, entry, player) {
         `<span class="mc-civrow"><span class="mc-civn" title="${escapeHtml(p.civName || '')}">${escapeHtml(p.civName || '')}</span>` +
         (canBuildOrder && p.profileId != null ? `<button type="button" class="mc-bo${boOpen && boOpen.pid === p.profileId ? ' on' : ''}" data-mid="${raw.matchId}" data-pid="${p.profileId}" title="Build order for ${escapeHtml(p.name || 'this player')}" aria-label="Build order for ${escapeHtml(p.name || 'this player')}">${BO_ICON}</button>` : '') +
         `</span></span>` +
-        `<span class="mc-rt">${p.rating != null ? p.rating : ''}</span>` +
+        `<span class="mc-rt">${p.rating != null ? p.rating : ''}<span class="rk-slot" data-ladder="${rkLadder}" data-pid="${p.profileId}">${rankTagHtml(rkLadder, p.profileId)}</span></span>` +
         `<span class="mc-d ${d > 0 ? 'up' : 'dn'}">${d ? (d > 0 ? '↑' : '↓') + Math.abs(d) : ''}</span></div>`;
     };
     const teamHtml = t => {
