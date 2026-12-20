@@ -41,6 +41,33 @@
 
   var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
+  // "← Back" bar. The installed app has no browser back button, so after tapping from one player to another (or from any page to the
+  // next) there was no way to return, e.g. from an opponent back to your own profile. Shown when you arrived from another page on this
+  // site (or, in the installed app, whenever there is somewhere to go back to). Sticks to the top while you scroll.
+  function addBack() {
+    if (/launch\.html$/.test(location.pathname) || document.querySelector('.as-back-bar')) return;
+    var sameRef = false;
+    try { sameRef = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
+    var canGo = window.navigation && typeof window.navigation.canGoBack === 'boolean' ? window.navigation.canGoBack : history.length > 1;
+    if (!(sameRef || (standalone && canGo))) return;
+    var css = document.createElement('style');
+    css.textContent = '.as-back-bar{position:sticky;top:0;z-index:40;margin:0 0 6px;padding:calc(6px + env(safe-area-inset-top,0px)) 0 8px;background:var(--bg,#100E0C);}' +
+      '.as-back{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:6px 15px 6px 12px;font:600 14px system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--text,#EDE8DD);' +
+      'background:var(--surf2,#1F1A15);border:1px solid var(--border2,#362E24);border-radius:999px;cursor:pointer;-webkit-tap-highlight-color:transparent;}' +
+      '.as-back:hover,.as-back:focus-visible{border-color:var(--amberL,#5FB88C);color:var(--amberL,#5FB88C);outline:none;}.as-back span{font-size:17px;line-height:1;}';
+    document.head.appendChild(css);
+    var bar = document.createElement('div'); bar.className = 'as-back-bar';
+    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'as-back'; btn.setAttribute('aria-label', 'Back to the previous page');
+    btn.innerHTML = '<span aria-hidden="true">\u2190</span> Back';
+    btn.addEventListener('click', function () {
+      if (canGo) history.back(); else location.href = sameRef ? document.referrer : 'index.html';   // a link opened in a new tab has no history to go back through
+    });
+    bar.appendChild(btn);
+    var host = document.querySelector('.wrap') || document.body;
+    host.insertBefore(bar, host.firstChild);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addBack); else addBack();
+
   function spot() {
     var footer = document.querySelector('.footer');
     if (footer) return footer;
