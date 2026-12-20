@@ -37,7 +37,7 @@ header h1{font-family:var(--font-display);font-weight:600;letter-spacing:.02em;f
 .tools input{flex:1 1 180px;max-width:280px;}
 .tools input:focus,.tools select:focus{outline:none;border-color:var(--amber);}
 .tools .count{font-size:12px;color:var(--text3);margin-left:auto;}
-.lb-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:8px;}
+.lb-wrap{overflow:auto;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);border:1px solid var(--border);border-radius:8px;}   /* the table scrolls inside this box so the header can stay pinned while you scroll down it */
 table{width:100%;border-collapse:collapse;font-size:13px;}
 th,td{padding:6px 9px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;white-space:nowrap;}
 tbody tr:hover{background:var(--surf2);}
@@ -61,6 +61,10 @@ td.nm a:hover{color:var(--amberL);}
 .merged{display:inline-block;margin-left:6px;font-size:10px;color:var(--text2);border:1px solid var(--border2);border-radius:10px;padding:0 6px;cursor:help;}
 td.nm{position:sticky;left:0;background:var(--surf);z-index:1;max-width:240px;overflow:hidden;text-overflow:ellipsis;}
 thead th.nm{position:sticky;left:0;z-index:2;}
+/* pinned header: both rows stay at the top of the table box; the second row sits under the first (--h1 is measured in render()) */
+thead tr.grp th{position:sticky;top:0;z-index:3;box-shadow:inset 0 -1px 0 var(--border2);}
+thead tr:not(.grp) th{position:sticky;top:var(--h1,30px);z-index:3;box-shadow:inset 0 -1px 0 var(--border2);}
+thead tr.grp th.nm{z-index:4;}
 tbody tr:hover td.nm{background:var(--surf2);}
 td.ov{border-left:1px solid var(--border2);}
 td.fl{text-align:center;font-size:13px;padding-left:4px;padding-right:4px;width:1%;}
@@ -276,8 +280,15 @@ function render() {
     else { sortKey = k; sortDir = (k === 'name' || k === 'country' || k === 'overall') ? 'asc' : 'desc'; }
     shown = PAGE; render();
   });
+  pinHeader();
   if (window.tagImposters) window.tagImposters(document.getElementById('out'));
 }
+// the second header row pins just under the first, so measure how tall the first one is (it grows when names wrap on a phone)
+function pinHeader() {
+  const t = document.querySelector('#out table'), g = t && t.querySelector('tr.grp');
+  if (g) t.style.setProperty('--h1', g.offsetHeight + 'px');
+}
+window.addEventListener('resize', pinHeader);
 
 (async function () {
   try {
