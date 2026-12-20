@@ -271,6 +271,7 @@ svg{display:block;width:100%;height:auto;overflow:visible;}
 .opp-pick{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:7px 12px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);font:inherit;font-size:13px;color:var(--text);cursor:pointer;text-align:left;}
 .opp-pick:hover{border-color:var(--amber);}
 .opp-pick span{font-size:11px;color:var(--text3);flex-shrink:0;}
+.opp-alt{font-size:10px;color:var(--text3);}
 #opp-detail:empty{display:none;}
 #opp-detail{margin:10px 0 14px;padding:10px 12px;border:1px solid var(--border2);border-radius:var(--radius);background:var(--bg);}
 .opp-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px;}
@@ -2024,16 +2025,22 @@ function render(content, entry, player) {
   function buildOppIndex(byLadder) {
     const map = new Map();
     Object.entries(byLadder || {}).forEach(([ladder, ld]) => (ld.matches || []).forEach(m => (m.opponents || []).forEach(o => {
-      const key = o.profileId != null ? String(o.profileId) : (o.name ? 'n:' + o.name : null);
+      // Known alt accounts count as one opponent (keyed by the group's main account), so 1v1s against one account and team games against another show together.
+      const grp = o.profileId != null ? findAltGroup(o.profileId) : null;
+      const key = grp ? 'g' + grp[0] : (o.profileId != null ? String(o.profileId) : (o.name ? 'n:' + o.name : null));
       if (key == null) return;
       let r = map.get(key);
-      if (!r) { r = { key, profileId: o.profileId, name: o.name || `#${o.profileId}`, names: new Set(), ms: [] }; map.set(key, r); }
+      if (!r) { r = { key, profileId: grp ? grp[0] : o.profileId, name: o.name || `#${o.profileId}`, names: new Set(), ids: new Set(), ms: [], merged: !!grp }; map.set(key, r); }
       if (o.name) r.names.add(o.name.toLowerCase());
+      if (o.profileId != null) r.ids.add(String(o.profileId));
+      if (grp && o.profileId === grp[0] && o.name) r.mainName = o.name;
       r.ms.push({ m, name: o.name, ladder });
     })));
     map.forEach(r => {
       r.ms.sort((a, b) => oppSort(b.m) < oppSort(a.m) ? -1 : oppSort(b.m) > oppSort(a.m) ? 1 : 0);   // newest first
       const named = r.ms.find(x => x.name); if (named) r.name = named.name;
+      if (r.mainName) r.name = r.mainName;   // a merged group goes by its main account's name
+      if (r.merged) r.accounts = [...new Set(r.ms.map(x => x.name).filter(Boolean))];
       r.wins = r.ms.filter(x => x.m.won === true).length;
       r.losses = r.ms.filter(x => x.m.won === false).length;
     });
@@ -2042,7 +2049,7 @@ function render(content, entry, player) {
   function oppMatches(q) {
     q = q.trim().toLowerCase();
     const all = [...oppIndex.values()];
-    const hit = q ? all.filter(r => String(r.profileId) === q || [...r.names].some(n => n.includes(q)) || (/^\d{3,}$/.test(q) && String(r.profileId).startsWith(q))) : all;
+    const hit = q ? all.filter(r => [...r.ids].some(id => id === q) || [...r.names].some(n => n.includes(q)) || (/^\d{3,}$/.test(q) && [...r.ids].some(id => id.startsWith(q)))) : all;
     return hit.sort((a, b) => b.ms.length - a.ms.length).slice(0, 8);
   }
   function renderOppSuggestions() {
@@ -2064,11 +2071,12 @@ function render(content, entry, player) {
     const lad = {};
     r.ms.forEach(x => { const v = lad[x.ladder] || (lad[x.ladder] = { w: 0, l: 0 }); if (x.m.won === true) v.w++; else if (x.m.won === false) v.l++; });
     const byLadder = Object.entries(lad);
-    const rows = shown.map(({ m, ladder }) => `<tr><td>${escapeHtml(m.date ? formatPulledDate(m.date) : '—')}</td><td>${escapeHtml(ladder)}</td><td>${m.won == null ? '—' : m.won ? '<b class="wr-good">Win</b>' : '<b class="wr-bad">Loss</b>'}</td><td>${escapeHtml(m.civ || '—')}</td><td>${escapeHtml(m.map || '—')}</td><td class="num">${m.dur ? fmtLong(m.dur) : '—'}</td><td class="num">${m.matchId ? `<a href="https://www.aoe2insights.com/match/${m.matchId}/" target="_blank" rel="noopener">↗ Insights</a>` : ''}</td></tr>`).join('');
+    const rows = shown.map(({ m, ladder, name }) => `<tr><td>${escapeHtml(m.date ? formatPulledDate(m.date) : '—')}</td><td>${escapeHtml(ladder)}${r.merged && name ? ` <span class="opp-alt">as ${escapeHtml(name)}</span>` : ''}</td><td>${m.won == null ? '—' : m.won ? '<b class="wr-good">Win</b>' : '<b class="wr-bad">Loss</b>'}</td><td>${escapeHtml(m.civ || '—')}</td><td>${escapeHtml(m.map || '—')}</td><td class="num">${m.dur ? fmtLong(m.dur) : '—'}</td><td class="num">${m.matchId ? `<a href="https://www.aoe2insights.com/match/${m.matchId}/" target="_blank" rel="noopener">↗ Insights</a>` : ''}</td></tr>`).join('');
     el.innerHTML = `
       <div class="opp-head"><span class="opp-name">vs. ${playerLinkOrName(r.name, r.profileId)}</span><button type="button" class="opp-close" id="opp-close">Close</button></div>
       <div class="opp-rec"><span class="wr-good">${r.wins}</span>–<span class="wr-bad">${r.losses}</span> <span style="font-size:13px;font-weight:600;color:var(--text2)">${pct} over ${r.ms.length} game${r.ms.length !== 1 ? 's' : ''}</span></div>
       <div class="opp-sub">${dates.length ? `First met ${escapeHtml(formatPulledDate(dates[0]))} · last ${escapeHtml(formatPulledDate(dates[dates.length - 1]))}` : ''}${streak > 1 ? ` · ${streakWin ? 'won' : 'lost'} the last ${streak}` : ''}</div>
+      ${r.merged && r.accounts && r.accounts.length > 1 ? `<div class="opp-sub">Includes games against their other accounts: ${r.accounts.map(escapeHtml).join(', ')}</div>` : ''}
       ${byLadder.length > 1 ? `<div class="opp-sub">${byLadder.map(([l, v]) => `${escapeHtml(l)} <b>${v.w}–${v.l}</b>`).join(' · ')}</div>` : ''}
       <div class="table-scroll"><table class="opp-games"><thead><tr><th>Date</th><th>Ladder</th><th>Result</th><th>${escapeHtml(entry.name)}'s civ</th><th>Map</th><th class="num">Length</th><th class="num"></th></tr></thead><tbody>${rows}</tbody></table></div>
       ${r.ms.length > 10 ? `<button type="button" class="rows-more" id="opp-more">${all ? 'Show only the last 10' : `Show all ${r.ms.length} games`}</button>` : ''}`;
@@ -2098,9 +2106,11 @@ function render(content, entry, player) {
       if (!m.opponents || !m.opponents.length) return;
       matchesWithData++;
       m.opponents.forEach(o => {
-        const key = o.profileId != null ? o.profileId : o.name;
+        const grp = o.profileId != null ? findAltGroup(o.profileId) : null;
+        const key = grp ? 'g' + grp[0] : (o.profileId != null ? o.profileId : o.name);
         if (key == null) return;
-        if (!opponents[key]) opponents[key] = { name: o.name || `#${o.profileId}`, profileId: o.profileId, games: 0, wins: 0 };
+        if (!opponents[key]) opponents[key] = { name: o.name || `#${o.profileId}`, profileId: grp ? grp[0] : o.profileId, games: 0, wins: 0 };
+        if (grp && o.profileId === grp[0] && o.name) opponents[key].name = o.name;   // a merged group goes by its main account's name
         opponents[key].games++;
         if (m.won) opponents[key].wins++;
       });
