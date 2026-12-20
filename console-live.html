@@ -50,6 +50,7 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 .act:hover{border-color:var(--amber);}
 .act b{font-weight:700;}
 .act .rt{color:var(--text2);font-variant-numeric:tabular-nums;}
+.act .rk{margin-left:4px;}
 .act .ago{color:var(--text3);}
 .act .atag{font-size:10px;font-weight:700;color:var(--text2);border:1px solid var(--border2);border-radius:20px;padding:0 6px;line-height:16px;white-space:nowrap;}
 .act .w{color:var(--green);}
@@ -163,6 +164,7 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 .p .nm a:hover{color:var(--amberL);}
 .p .cn{font-size:10px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .p .rt{font-size:11px;color:var(--text2);font-variant-numeric:tabular-nums;}
+.rk{color:var(--gold);font-weight:700;margin-left:5px;cursor:help;}
 .p-add{flex:none;width:22px;height:22px;border-radius:50%;border:1px solid var(--border2);background:var(--surf2);color:var(--amberL);font:inherit;font-size:15px;line-height:1;font-weight:700;cursor:pointer;padding:0;}
 .p-add:hover{border-color:var(--amber);background:var(--amberBg);}
 .plat{display:inline-block;width:13px;height:13px;vertical-align:-2px;margin-right:4px;}
@@ -229,7 +231,7 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 
   <div class="card">
     <h2>Who to watch</h2>
-    <p class="desc">Shows games and lobbies with at least one console player in your rating range. Ratings are each player's current console rating; "Top players" starts at 1800 for 1v1 and 1600 for team games, roughly the same top slice of the ladder.</p>
+    <p class="desc">Shows games and lobbies with at least one console player in your rating range. Ratings are each player's current console rating; "Top players" starts at 1800 for 1v1 and 1600 for team games, roughly the same top slice of the ladder. A gold <b class="rk" style="margin:0">#N</b> after a rating means that player is in the top 200 on the ladder the game is played on (console ladders for console games, PC ladders for PC games).</p>
     <div class="presets" id="presets">
       <button class="btn" data-preset="top" type="button">Top players</button>
       <button class="btn" data-preset="my" type="button">My level</button>
@@ -404,7 +406,32 @@ const mapGroup = m => (isRankedLb(m) && MAP_POOL.includes(m.mapName) ? m.mapName
 const mapOk = group => !cfg.map || cfg.map === 'all' || cfg.map === group;
 
 const isConsoleLb = m => /console/.test(m.leaderboardId || '');
-function playerRow(p, canFollow) {
+// ---- ladder ranks: the top 200 on each ranked ladder get a gold #N after their rating ----
+const RANK_LADDERS = { rm_1v1_console: '1v1 Console', rm_team_console: 'Team Console', rm_1v1: '1v1 PC', rm_team: 'Team PC' };
+const RANK_KEY = 'autoscout-cl-ranks-1', RANK_TOP = 200, RANK_TTL = 20 * 60000;
+let ranks = {};   // ladder -> Map(profileId -> rank)
+function rankTag(id, lb) {
+  const r = ranks[lb] && ranks[lb].get(Number(id));
+  return r ? `<span class="rk" title="#${r} on the ${RANK_LADDERS[lb]} ladder">#${r}</span>` : '';
+}
+async function loadRanks() {
+  let data = null;
+  try { const c = JSON.parse(localStorage.getItem(RANK_KEY) || 'null'); if (c && c.d && Date.now() - c.t < RANK_TTL) data = c.d; } catch (e) {}
+  if (!data) {
+    data = {};
+    await Promise.all(Object.keys(RANK_LADDERS).map(async lb => {
+      const rows = [];
+      for (const page of [1, 2]) {   // the API serves 100 a page
+        try { const j = await (await fetch(`${API}/leaderboards/${lb}?page=${page}&perPage=100`)).json(); (j.players || []).forEach(p => rows.push([p.profileId, p.rank])); } catch (e) { break; }
+      }
+      if (rows.length) data[lb] = rows;
+    }));
+    if (Object.keys(data).length === Object.keys(RANK_LADDERS).length) { try { localStorage.setItem(RANK_KEY, JSON.stringify({ t: Date.now(), d: data })); } catch (e) {} }
+  }
+  Object.keys(data).forEach(lb => { ranks[lb] = new Map(data[lb].filter(r => r[1] <= RANK_TOP).map(r => [Number(r[0]), r[1]])); });
+}
+
+function playerRow(p, canFollow, lb) {
   const hex = /^#[0-9a-fA-F]{6}$/.test(p.colorHex || '') ? `<span class="col" style="background:${p.colorHex}" title="${esc(COLOR_NAMES[p.color] || 'Player')} player"></span>` : '';
   const hit = watchedSet.has(p.profileId);
   const isMe = (getMe() || {}).id === p.profileId;
@@ -412,12 +439,12 @@ function playerRow(p, canFollow) {
     (p.civImageUrl ? (() => { const img = `<img class="civ" src="${esc(p.civImageUrl)}" alt="" title="${esc(p.civName || '')}" loading="lazy" onerror="this.style.visibility='hidden'">`;
       return p.civName ? `<a class="civa" href="index.html?civ=${encodeURIComponent(normCiv(p.civName))}" target="_blank" rel="noopener" title="Open the ${esc(p.civName)} card" aria-label="Open the ${esc(p.civName)} card">${img}</a>` : img; })() : '') +
     `<span class="idc"><span class="nm">${platIcon(p.profileId)}<a href="player.html?id=${p.profileId}">${esc(p.name || '')}</a>${impTag(p.profileId)}</span><span class="cn">${civLink(p.civName)}</span></span>` +
-    `<span class="rt">${p.rating != null && p.rating > 0 ? p.rating : ''}</span>` +
+    `<span class="rt">${p.rating != null && p.rating > 0 ? p.rating : ''}${rankTag(p.profileId, lb)}</span>` +
     (canFollow && p.profileId > 0 && !isFollowed(p.profileId) ? `<button class="p-add" type="button" data-id="${p.profileId}" data-name="${esc(p.name || '')}" title="Follow ${esc(p.name || '')}" aria-label="Follow ${esc(p.name || '')}">+</button>` : '') + `</div>`;
 }
-function sidesHtml(players) {
+function sidesHtml(players, lb) {
   const teams = groupTeams(players);
-  const side = t => `<div class="g-team">${t.map(p => playerRow(p, true)).join('')}</div>`;
+  const side = t => `<div class="g-team">${t.map(p => playerRow(p, true, lb)).join('')}</div>`;
   if (teams.length <= 2) return `<div class="g-teams">${teams[0] ? side(teams[0]) : ''}<span class="g-vs">VS</span>${teams[1] ? side(teams[1]) : '<div></div>'}</div>`;
   return `<div class="g-teams" style="grid-template-columns:1fr">${teams.map(side).join('')}</div>`;
 }
@@ -559,7 +586,7 @@ function gameCard(m) {
   return `<div class="game" data-started="${esc(m.started)}"><div class="g-info">${m.mapImageUrl ? `<img class="g-map" src="${esc(m.mapImageUrl)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<div class="g-map"></div>'}` +
     `<div class="g-title"><b>${esc(m.mapName || 'Unknown map')}</b><span>${esc(size)}${avg ? ' · avg ' + avg : ''}</span><span class="g-badge">${esc(ladderLabel(m))}</span>` +
     `<span><span class="g-timer">${clock(Date.now() - Date.parse(m.started))}</span> into the game</span>` +
-    `<span class="g-links"><a href="https://www.aoe2insights.com/match/${m.matchId}/" target="_blank" rel="noopener">↗ Insights</a><a class="g-spec" href="aoe2de://1/${m.matchId}" title="Opens the game to spectate in Age of Empires II on a PC where it is installed (the same link Insights uses)">▶ Spectate on PC</a></span></div></div>${sidesHtml(pl)}${cardOdds(m, pl)}${h2hHtml(m, pl)}${cardTips(m, pl)}${cardScout(m, pl)}</div>`;
+    `<span class="g-links"><a href="https://www.aoe2insights.com/match/${m.matchId}/" target="_blank" rel="noopener">↗ Insights</a><a class="g-spec" href="aoe2de://1/${m.matchId}" title="Opens the game to spectate in Age of Empires II on a PC where it is installed (the same link Insights uses)">▶ Spectate on PC</a></span></div></div>${sidesHtml(pl, m.leaderboardId)}${cardOdds(m, pl)}${h2hHtml(m, pl)}${cardTips(m, pl)}${cardScout(m, pl)}</div>`;
 }
 function lobbyPlayers(id) {
   const info = lobbyInfo.get(id);
@@ -572,7 +599,7 @@ function lobbyCard(id) {
   return `<div class="game lobby"><div class="g-info">${info.mapImageUrl ? `<img class="g-map" src="${esc(info.mapImageUrl)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<div class="g-map"></div>'}` +
     `<div class="g-title"><b title="${esc(info.name || '')}">${esc(info.name || 'Lobby')}</b><span>${esc(info.mapName || '')}${avg ? ' · avg ' + avg : ''}</span>` +
     `<span class="g-badge">Lobby · ${pl.length}${total ? '/' + total : ''} players</span>` +
-    `<span>${esc(info.gameModeName || '')}${info.server ? ' · ' + esc(info.server) : ''}</span></div></div>${sidesHtml(pl)}</div>`;
+    `<span>${esc(info.gameModeName || '')}${info.server ? ' · ' + esc(info.server) : ''}</span></div></div>${sidesHtml(pl, info.leaderboardId)}</div>`;
 }
 
 // ---- rendering ----
@@ -890,7 +917,7 @@ function renderActive() {
     const p = byId.get(id), rating = p ? (e.kind === 'ct' ? p.rt : e.kind === 'c1' ? p.r1 : Math.max(p.r1, p.rt)) : 0;
     const mins = Math.max(0, Math.round((now - e.t) / 60000));
     const res = e.won === true ? ' · <span class="w">won</span>' : e.won === false ? ' · <span class="l">lost</span>' : '';
-    return `<a class="act" href="player.html?id=${id}" title="${esc(lobbyTag(e) + (e.mapName ? ' on ' + e.mapName : ''))}">${platIcon(id)}<b>${esc((p && p.name) || e.name || id)}</b>${rating ? `<span class="rt">${rating}</span>` : ''}<span class="atag">${esc(lobbyTag(e))}</span><span class="ago">${mins < 1 ? 'just now' : mins + ' min ago'}${res}</span></a>`;
+    return `<a class="act" href="player.html?id=${id}" title="${esc(lobbyTag(e) + (e.mapName ? ' on ' + e.mapName : ''))}">${platIcon(id)}<b>${esc((p && p.name) || e.name || id)}</b>${rating ? `<span class="rt">${rating}${rankTag(id, e.kind === 'c1' ? 'rm_1v1_console' : e.kind === 'ct' ? 'rm_team_console' : '')}</span>` : ''}<span class="atag">${esc(lobbyTag(e))}</span><span class="ago">${mins < 1 ? 'just now' : mins + ' min ago'}${res}</span></a>`;
   }).join('') : '<div class="hint">Nobody has just finished a game. Check back in a few minutes.</div>';
 }
 $('active-min').addEventListener('change', () => { cfg.activeMin = Number($('active-min').value); save(); renderActive(); });
@@ -1174,6 +1201,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && cf
     if (cfg.preset !== 'followed') { $('status').innerHTML = '<span class="dot wait"></span>Could not load the console player list.'; return; }
   }
   recompute(); connect(); paintMe(); renderFollowing();
+  loadRanks().then(() => { render(); renderActive(); }).catch(() => {});   // gold #N for the top 200 on each ladder
   if (cfg.preset === 'followed') { fetchLast(); runSuggestions(true); }
 })();
 </script>
