@@ -597,6 +597,12 @@ async function liveTopUpTracked(entry, player) {
     });
     status.newGames += updatedResults;
     if (pRes.status === 'fulfilled') {
+      // The saved name is a snapshot from when the player was added; show the name aoe2companion has now, and keep the old one for a note.
+      const nm = pRes.value.name;
+      if (nm && nm !== entry.name) {
+        if (nm.toLowerCase() !== String(entry.name).toLowerCase() && !/^player_/.test(String(entry.name))) entry.formerName = entry.name;   // a case-only change is not worth a note
+        entry.name = nm;
+      }
       if (pRes.value.platformName) entry.platform = pRes.value.platformName;
       entry.ratings = entry.ratings || {};
       entry.peaks = entry.peaks || {};
@@ -1401,6 +1407,7 @@ function render(content, entry, player) {
         ${updatedNoteHtml}
       </div>
       ${entry.live ? `<div class="tracker-hint">Not part of the permanent AoE2 Auto Scout roster — this page was fetched live from AoE2Companion and won't be saved or refreshed automatically. <a href="${requestTrackingUrl(entry.name, entry.profileId)}" target="_blank" rel="noopener">Request ${escapeHtml(entry.name)} be tracked permanently</a> (form pre-filled), or ask in the <a href="https://discord.gg/2uRZG6qSyy" target="_blank" rel="noopener">Discord</a> or a <a href="https://www.youtube.com/@Fastcastleandchill" target="_blank" rel="noopener">Fast Castle and Chill</a> video comment.</div>` : ''}
+      ${entry.formerName ? `<div class="tracker-hint">🏷️ <b>Name change.</b> This account is now called <b>${escapeHtml(entry.name)}</b>. Auto Scout had it saved as <b>${escapeHtml(entry.formerName)}</b>, so older videos, posts and results may use that name.</div>` : ''}
       ${imposterHintHtml}
       ${impersonatorsHintHtml}
       ${possibleAltHtml}
