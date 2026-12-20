@@ -98,6 +98,7 @@ header .back:hover{color:var(--amberL);}
 .badge.platform{background:var(--surf2);color:var(--text);border-color:var(--border2);}
 .badge.rating.crossplay{background:var(--surf2);color:var(--text2);border-color:var(--border2);}
 .badge-peak{font-weight:400;opacity:.75;}
+.rk{color:#fbbf24;font-weight:700;font-size:.8em;margin-left:5px;cursor:help;}
 
 .mc{display:grid;grid-template-columns:250px 1fr;gap:16px;align-items:center;padding:12px 16px;margin-bottom:10px;background:var(--surf2);border:1px solid var(--border);border-left:4px solid var(--border2);border-radius:10px;}
 .mc.win{border-left-color:var(--green);}
@@ -485,6 +486,33 @@ const LADDER_MAP = {
   'Team Random Map':              'Team PC',
 };
 const PROFILE_LADDER_MAP = { rm_1v1_console: '1v1 Console', rm_team_console: 'Team Console', rm_1v1: '1v1 PC', rm_team: 'Team PC' };
+
+// ---- ladder ranks: top 200 on each ranked ladder, shown as a gold #N after the rating (shares Console Live's 20 minute cache) ----
+const RANK_KEY = 'autoscout-cl-ranks-1', RANK_TOP = 200, RANK_TTL = 20 * 60000;
+let LADDER_RANKS = {};   // '1v1 Console' -> Map(profileId -> rank)
+const rankTagHtml = (ladder, id) => {
+  const r = LADDER_RANKS[ladder] && LADDER_RANKS[ladder].get(Number(id));
+  return r ? `<span class="rk" title="#${r} on the ${ladder} ladder">#${r}</span>` : '';
+};
+function paintRanks() { document.querySelectorAll('.rk-slot').forEach(sl => { sl.innerHTML = rankTagHtml(sl.dataset.ladder, sl.dataset.pid); }); }
+async function loadLadderRanks() {
+  let data = null;
+  try { const c = JSON.parse(localStorage.getItem(RANK_KEY) || 'null'); if (c && c.d && Date.now() - c.t < RANK_TTL) data = c.d; } catch (e) {}
+  if (!data) {
+    data = {};
+    await Promise.all(Object.keys(PROFILE_LADDER_MAP).map(async lb => {
+      const rows = [];
+      for (const page of [1, 2]) {   // the API serves 100 a page
+        try { const j = await (await fetch(`${API}/leaderboards/${lb}?page=${page}&perPage=100`)).json(); (j.players || []).forEach(p => rows.push([p.profileId, p.rank])); } catch (e) { break; }
+      }
+      if (rows.length) data[lb] = rows;
+    }));
+    if (Object.keys(data).length === Object.keys(PROFILE_LADDER_MAP).length) { try { localStorage.setItem(RANK_KEY, JSON.stringify({ t: Date.now(), d: data })); } catch (e) {} }
+  }
+  Object.keys(data).forEach(lb => { if (PROFILE_LADDER_MAP[lb]) LADDER_RANKS[PROFILE_LADDER_MAP[lb]] = new Map(data[lb].filter(r => r[1] <= RANK_TOP).map(r => [Number(r[0]), r[1]])); });
+  paintRanks();
+}
+loadLadderRanks().catch(() => {});
 const CIV_NORM = { Mayans: 'Maya', Inca: 'Incas' };
 const MAX_DUR = 5 * 3600;
 
@@ -1543,7 +1571,7 @@ function render(content, entry, player) {
   };
   const crossplayBadges = Object.entries(entry.peaks || {})
     .filter(([l, p]) => !shownLadders.has(l) && p && p.current != null)
-    .map(([l, p]) => `<span class="badge rating crossplay">${l}: ${p.current}${peakSuffix(l, p.current)}</span>`)
+    .map(([l, p]) => `<span class="badge rating crossplay">${l}: ${p.current}<span class="rk-slot" data-ladder="${l}" data-pid="${entry.profileId}"></span>${peakSuffix(l, p.current)}</span>`)
     .join('');
   const PLATFORM_LABEL = { PSN: '🎮 PSN', Xbox: '🎮 Xbox', Steam: '🖥️ Steam' };
   // The group badge used to just say "console" for every console player,
@@ -1562,8 +1590,9 @@ function render(content, entry, player) {
     : '';
   badgesEl.innerHTML = countryBadge +
     `<span class="badge" title="Platform / pool">${escapeHtml(groupBadgeText)}</span>` +
-    Object.entries(entry.ratings || {}).map(([l, r]) => `<span class="badge rating">${l}: ${r}${peakSuffix(l, r)}</span>`).join('') +
+    Object.entries(entry.ratings || {}).map(([l, r]) => `<span class="badge rating">${l}: ${r}<span class="rk-slot" data-ladder="${l}" data-pid="${entry.profileId}"></span>${peakSuffix(l, r)}</span>`).join('') +
     crossplayBadges;
+  paintRanks();   // the ranks may already be loaded (cache) -- otherwise loadLadderRanks fills the slots when they arrive
 
   if (altGroup) {
     const altsEl = document.getElementById('alts-players');
