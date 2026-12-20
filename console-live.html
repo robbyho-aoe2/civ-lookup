@@ -106,6 +106,18 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 .g-odds .sc-bar{flex:1;min-width:60px;}
 .g-odds .go-l{font-weight:700;white-space:nowrap;max-width:36%;overflow:hidden;text-overflow:ellipsis;}
 .g-odds .go-r{white-space:nowrap;max-width:36%;overflow:hidden;text-overflow:ellipsis;}
+.g-tipsrow{grid-column:1/-1;}
+.g-tipsbtn{font:inherit;font-size:11px;font-weight:700;padding:3px 11px;border-radius:20px;border:1px solid var(--border2);background:var(--surf);color:var(--amberL);cursor:pointer;}
+.g-tipsbtn:hover{border-color:var(--amberL);}
+.g-tips{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.g-tip{background:var(--surf);border:1px solid var(--border);border-radius:6px;padding:9px 11px;font-size:12px;line-height:1.5;color:var(--text2);min-width:0;}
+.g-tip h4{margin:0 0 5px;font-size:12px;color:var(--text);display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px;}
+.g-tip h4 .cf{font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;border:1px solid var(--border2);color:var(--text2);}
+.g-tip h4 .cf.H{color:var(--green);border-color:var(--greenBd);}
+.g-tip b{color:var(--text);font-weight:600;}
+.g-tip div+div{margin-top:4px;}
+.g-tipnote{grid-column:1/-1;font-size:10.5px;color:var(--text3);}
+@media (max-width:640px){.g-tips{grid-template-columns:1fr;}}
 .g-scoutrow{grid-column:1/-1;}
 .g-scout{font:inherit;font-size:11px;font-weight:700;padding:3px 11px;border-radius:20px;border:1px solid var(--border2);background:var(--surf);color:var(--amberL);cursor:pointer;}
 .g-scout:hover{border-color:var(--amber);}
@@ -186,6 +198,7 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script src="pwa.js?v=312" defer></script>
 <script src="imposters.js?v=22"></script>
+<script src="civ-playbook.js?v=1"></script>
 <meta name="description" content="Console AoE2 games and lobbies happening right now, filtered to top players or your own rating range.">
 </head>
 <body>
@@ -481,6 +494,46 @@ function cardOdds(m, pl) {
   const pc = pctShow(o.p);
   return `<div class="g-odds" title="${esc(o.steps.map(s => `${s.label} ${Math.round(s.p * 100)}%`).join(' → '))}. ${modelled ? 'Fitted on recent console games; press Scout for the full report.' : 'From the ratings alone (plain Elo on the team averages).'}"><span class="go-l" style="color:${cl}">${left} ${pc}%</span>${oddsBar(pc, cl, cr)}<span class="go-r" style="color:${cr}">${100 - pc}% ${right}</span></div>`;
 }
+// ---- How to play this matchup (1v1 cards) ----
+// Plain reminders from civ-playbook.js (built from civ_playbook.md): what each civ does well and what to have ready against the other.
+const tipsOpen = new Set();   // matchIds whose tips are open
+const PB_ALIAS = { Maya: 'Mayans', Inca: 'Incas', Indians: 'Hindustanis', Mayan: 'Mayans' };
+const pbName = c => (typeof CIV_PLAYBOOK !== 'undefined' && CIV_PLAYBOOK[c]) ? c : (PB_ALIAS[c] || c);
+const pbOf = c => (typeof CIV_PLAYBOOK !== 'undefined') ? CIV_PLAYBOOK[pbName(c)] : null;
+const PB_LOWER = new Set(['Cavalry', 'Infantry', 'Archer', 'Early', 'Little', 'Long-range', 'Fast', 'Cheap', 'Armored', 'Camels', 'Gunpowder', 'Towers', 'Slingers', 'Skirmishers', 'Elephants', 'Heavy', 'Pierce-armored', 'Counter-units', 'Relic-boosted', 'Archers', 'Knight', 'Fire']);
+const pbPhrase = t => { const w = (t || '').split(/[ ,(]/)[0]; return PB_LOWER.has(w) ? t.charAt(0).toLowerCase() + t.slice(1) : t; };
+function pbCounter(f, ownCiv) {
+  switch (f) {
+    case 'cavalry': return CAMEL_CIVS.includes(pbName(ownCiv)) ? 'Camel Riders and Pikes' : 'Pikes and Skirmishers';
+    case 'cavarch': return 'Skirmishers, and fast cavalry to catch them';
+    case 'archers': return 'Skirmishers or cavalry';
+    case 'infantry': return 'ranged units behind a wall or buildings';
+    case 'elephants': return 'Monks or Halberdiers';
+    case 'gunpowder': return 'cavalry to catch the gunners, or Rams';
+    case 'siege': return 'cavalry to catch the siege';
+    case 'monks': return 'cavalry and Skirmishers';
+    default: return 'early pressure, before they boom';
+  }
+}
+function tipPanel(p, q, map) {
+  const a = pbOf(p.civName), b = pbOf(q.civName), an = pbName(p.civName), bn = pbName(q.civName);
+  const sure = a.c === 'L' || b.c === 'L' ? 'L' : (a.c === 'M' || b.c === 'M' ? 'M' : 'H');
+  const chip = { H: 'sure', M: 'fair guess', L: 'rough guess' }[sure];
+  const fc = FAST_CASTLE_MAPS.some(n => (map || '').toLowerCase().includes(n.toLowerCase()));
+  const defend = b.f === 'boom' ? `${esc(bn)} play a slow, defensive game, so prepare ${pbCounter('boom', p.civName)}.`
+    : `${esc(bn)} have ${esc(pbPhrase(b.t))}, so prepare ${pbCounter(b.f, p.civName)}.`;
+  return `<div class="g-tip"><h4>Playing ${esc(an)}<span class="cf ${sure}" title="How sure the playbook is about these two civs">${chip}</span></h4>` +
+    `<div><b>Open:</b> ${esc(a.o)}</div>` + (fc ? `<div><b>Safe map, a Fast Castle works:</b> skip Feudal units and go up.</div>` : '') + `<div><b>Defend:</b> ${defend}</div></div>`;
+}
+function cardTips(m, pl) {
+  const teams = groupTeams(pl);
+  if (teams.length !== 2 || teams[0].length !== 1 || teams[1].length !== 1) return '';
+  const [p, q] = [teams[0][0], teams[1][0]];
+  if (!p.civName || !q.civName || !pbOf(p.civName) || !pbOf(q.civName)) return '';
+  const open = tipsOpen.has(m.matchId);
+  return `<div class="g-tipsrow"><button type="button" class="g-tipsbtn" data-id="${m.matchId}">${open ? 'Hide tips' : 'How to play this matchup'}</button></div>` +
+    (open ? `<div class="g-tips">${tipPanel(p, q, m.mapName)}${tipPanel(q, p, m.mapName)}<div class="g-tipnote">Rules of thumb from each civ's strengths, not a build order. Tap a civ icon for its full card.</div></div>` : '');
+}
 const scoutOpen = new Set();   // matchIds whose full report is open
 function cardScout(m, pl) {
   const teams = groupTeams(pl);
@@ -506,7 +559,7 @@ function gameCard(m) {
   return `<div class="game" data-started="${esc(m.started)}"><div class="g-info">${m.mapImageUrl ? `<img class="g-map" src="${esc(m.mapImageUrl)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<div class="g-map"></div>'}` +
     `<div class="g-title"><b>${esc(m.mapName || 'Unknown map')}</b><span>${esc(size)}${avg ? ' · avg ' + avg : ''}</span><span class="g-badge">${esc(ladderLabel(m))}</span>` +
     `<span><span class="g-timer">${clock(Date.now() - Date.parse(m.started))}</span> into the game</span>` +
-    `<span class="g-links"><a href="https://www.aoe2insights.com/match/${m.matchId}/" target="_blank" rel="noopener">↗ Insights</a><a class="g-spec" href="aoe2de://1/${m.matchId}" title="Opens the game to spectate in Age of Empires II on a PC where it is installed (the same link Insights uses)">▶ Spectate on PC</a></span></div></div>${sidesHtml(pl)}${cardOdds(m, pl)}${h2hHtml(m, pl)}${cardScout(m, pl)}</div>`;
+    `<span class="g-links"><a href="https://www.aoe2insights.com/match/${m.matchId}/" target="_blank" rel="noopener">↗ Insights</a><a class="g-spec" href="aoe2de://1/${m.matchId}" title="Opens the game to spectate in Age of Empires II on a PC where it is installed (the same link Insights uses)">▶ Spectate on PC</a></span></div></div>${sidesHtml(pl)}${cardOdds(m, pl)}${h2hHtml(m, pl)}${cardTips(m, pl)}${cardScout(m, pl)}</div>`;
 }
 function lobbyPlayers(id) {
   const info = lobbyInfo.get(id);
@@ -524,6 +577,8 @@ function lobbyCard(id) {
 
 // ---- rendering ----
 $('games').addEventListener('click', e => {
+  const t = e.target.closest('.g-tipsbtn');
+  if (t) { const id = Number(t.dataset.id); if (tipsOpen.has(id)) tipsOpen.delete(id); else tipsOpen.add(id); render(); return; }
   const b = e.target.closest('.g-scout'); if (!b) return;
   const id = Number(b.dataset.id);
   if (scoutOpen.has(id)) scoutOpen.delete(id); else scoutOpen.add(id);
