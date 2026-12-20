@@ -1310,7 +1310,16 @@ function render(content, entry, player) {
     .map(([name]) => name);
 
   if (!ladders.length) {
-    content.innerHTML = `<div class="error">${escapeHtml(entry.name)} has no match history pulled yet.</div>`;
+    // No ranked games on any ladder. Say why instead of showing an error: custom lobbies (unranked) are not shown on player pages.
+    const note = html => `<div class="card"><div class="player-hero"><div><div class="player-name">${escapeHtml(entry.name)}</div></div></div><div class="tracker-hint" id="no-ranked-note">${html}</div></div>`;
+    content.innerHTML = note(`No ranked games on record for ${escapeHtml(entry.name)}, so there is nothing to show here. Auto Scout covers ranked 1v1 and team games; custom lobbies are not included.`);
+    fetch(`${LIVE_PROFILE_URL}/${Number(entry.profileId)}`).then(r => r.ok ? r.json() : null).then(pr => {
+      const lbs = (pr && pr.leaderboards) || [];
+      if (!lbs.length || !lbs.every(l => l.leaderboardId === 'unranked')) return;
+      const last = lbs.map(l => l.lastMatchTime).filter(Boolean).sort().pop();
+      const el = document.getElementById('no-ranked-note');
+      if (el) el.innerHTML = `<b>Custom games only.</b> ${escapeHtml(entry.name)} has only played custom lobbies (unranked games)${last ? `, the latest on ${escapeHtml(new Date(last).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }))}` : ''}. Auto Scout covers ranked 1v1 and team games, so this page has nothing to display.`;
+    }).catch(() => {});
     return;
   }
 
