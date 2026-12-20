@@ -41,6 +41,8 @@ header h1{font-family:var(--font-display);font-weight:600;letter-spacing:.02em;f
 table{width:100%;border-collapse:collapse;font-size:13px;}
 th,td{padding:6px 9px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;white-space:nowrap;}
 tbody tr:hover{background:var(--surf2);}
+tbody tr.hl td{background:var(--amberBg);}
+tbody tr.hl td.nm a{color:var(--amberL);}
 thead th{background:var(--surf2);color:var(--text3);font-weight:600;text-transform:uppercase;font-size:10px;letter-spacing:.04em;text-align:center;}
 thead tr.grp th{border-bottom:1px solid var(--border2);color:var(--text2);}
 th.s{cursor:pointer;user-select:none;}
@@ -155,7 +157,7 @@ const LADDERS = ['1v1 Console', 'Team Console', '1v1 PC', 'Team PC'];
 const PAGE = 100;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-let rows = [], sortKey = '1v1 Console|cur', sortDir = 'desc', shown = PAGE;
+let rows = [], sortKey = '1v1 Console|cur', sortDir = 'desc', shown = PAGE, hlId = null;   // hlId: the row to highlight when a player page links here (?sort=<ladder>&id=<profileId>)
 
 const cur = (p, l) => (p.ratings && p.ratings[l] != null) ? p.ratings[l] : ((p.peaks && p.peaks[l] && p.peaks[l].current != null) ? p.peaks[l].current : null);
 const pk = (p, l) => {
@@ -259,7 +261,7 @@ function render() {
   const showRank = true;     // every rating shows its overall rank beside it, small
   const body = v.slice(0, shown).map((r, i) => {
     const badge = r.others.length ? `<span class="merged" title="${esc((r.others.length + 1) + ' accounts in total. This row is the highest-rated: ' + [r.name].concat(r.others.map(o => o.name)).join(', '))}">+${r.others.length} alt${r.others.length > 1 ? 's' : ''}</span>` : '';
-    return `<tr><td class="rk">${i + 1}</td><td class="nm"><a href="player.html?id=${r.id}">${esc(r.name)}</a>${badge}</td><td class="fl" title="${esc(r.countryName || '')}">${r.countryIcon || esc((r.country || '').toUpperCase())}</td>` +
+    return `<tr data-id="${r.id}"${r.id === hlId ? ' class="hl"' : ''}><td class="rk">${i + 1}</td><td class="nm"><a href="player.html?id=${r.id}">${esc(r.name)}</a>${badge}</td><td class="fl" title="${esc(r.countryName || '')}">${r.countryIcon || esc((r.country || '').toUpperCase())}</td>` +
       (r.overall == null ? `<td class="na">–</td>` : `<td class="num ov" title="Average of the current ranks on ${r.ladders} ladders: top ${r.score.toFixed(1)}% of each ladder's field">#${r.overall.toLocaleString()}<span class="rk2">top ${r.score < 10 ? r.score.toFixed(1) : Math.round(r.score)}%</span></td>`) +
       LADDERS.map(l => cell(r[l + '|cur'], 'cur l', showRank && RANKS[l + '|cur'].get(r.id)) + cell(r[l + '|peak'], 'pk', showRank && RANKS[l + '|peak'].get(r.id))).join('') +
       `<td class="num pk l">${r.games ? r.games.toLocaleString() : '–'}</td></tr>`;
@@ -289,7 +291,15 @@ function render() {
     rows.forEach(r => { if (r.country) cs.set(r.country, r.countryName || r.country); });
     document.getElementById('country').insertAdjacentHTML('beforeend', [...cs.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join(''));
     ['q', 'country', 'plat'].forEach(id => document.getElementById(id).addEventListener(id === 'q' ? 'input' : 'change', () => { shown = PAGE; render(); }));
+    const qs = new URLSearchParams(location.search);
+    if (LADDERS.includes(qs.get('sort'))) { sortKey = qs.get('sort') + '|cur'; sortDir = 'desc'; }
+    const want = Number(qs.get('id')) || null;
+    if (want) {
+      const v = visible(), i = v.findIndex(r => r.id === want || r.others.some(o => o.profileId === want));
+      if (i >= 0) { hlId = v[i].id; shown = Math.max(PAGE, Math.ceil((i + 1) / PAGE) * PAGE); }
+    }
     render();
+    if (hlId != null) { const tr = document.querySelector(`tr[data-id="${hlId}"]`); if (tr) tr.scrollIntoView({ block: 'center' }); }
   } catch (e) {
     document.getElementById('out').innerHTML = `<div class="error">Could not load player data: ${esc(e.message)}</div>`;
   }
