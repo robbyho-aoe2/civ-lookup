@@ -17,7 +17,7 @@
 }
 *{box-sizing:border-box;}
 body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-body);}
-.wrap{max-width:1100px;margin:0 auto;padding:28px 20px 60px;}
+.wrap{max-width:1280px;margin:0 auto;padding:28px 20px 60px;}   /* wide enough for the whole table, so it needs no sideways scroll on a desktop */
 header{display:flex;align-items:center;gap:14px;margin-bottom:22px;padding-bottom:18px;border-bottom:1px solid var(--border);}
 header h1{font-family:var(--font-display);font-weight:600;letter-spacing:.02em;font-size:22px;margin:0;}
 .footer{font-size:11px;color:var(--text3);text-align:center;margin-top:30px;padding-top:16px;border-top:1px solid var(--border);}
@@ -39,7 +39,7 @@ header h1{font-family:var(--font-display);font-weight:600;letter-spacing:.02em;f
 .tools .count{font-size:12px;color:var(--text3);margin-left:auto;}
 .lb-wrap{overflow:auto;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);border:1px solid var(--border);border-radius:8px;}   /* the table scrolls inside this box so the header can stay pinned while you scroll down it */
 table{width:100%;border-collapse:collapse;font-size:13px;}
-th,td{padding:6px 9px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;white-space:nowrap;}
+th,td{padding:6px 6px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;white-space:nowrap;}
 tbody tr:hover{background:var(--surf2);}
 tbody tr.hl td{background:var(--amberBg);}
 tbody tr.hl td.nm a{color:var(--amberL);}
@@ -50,7 +50,7 @@ th.s:hover{color:var(--amberL);}
 th.s.on{color:var(--amberL);}
 th.s.on::after{content:' ▾';}
 th.s.on.asc::after{content:' ▴';}
-td.num{text-align:right;font-family:var(--font-mono);font-size:12.5px;}
+td.num{text-align:right;font-family:var(--font-mono);font-size:12px;}
 td.l,th.l{border-left:1px solid var(--border2);}
 td.cur{color:var(--text);}
 td.pk{color:var(--text2);}
@@ -59,17 +59,29 @@ td.rk{color:var(--text3);text-align:right;font-family:var(--font-mono);font-size
 td.nm a{color:var(--text);text-decoration:none;font-weight:600;}
 td.nm a:hover{color:var(--amberL);}
 .merged{display:inline-block;margin-left:6px;font-size:10px;color:var(--text2);border:1px solid var(--border2);border-radius:10px;padding:0 6px;cursor:help;}
-td.nm{position:sticky;left:0;background:var(--surf);z-index:1;max-width:240px;overflow:hidden;text-overflow:ellipsis;}
-thead th.nm{position:sticky;left:0;z-index:2;}
+td.nm{position:sticky;left:var(--rkw,40px);background:var(--surf);z-index:1;max-width:240px;overflow:hidden;text-overflow:ellipsis;}
+thead th.nm{position:sticky;left:var(--rkw,40px);z-index:2;}
 /* pinned header: both rows stay at the top of the table box; the second row sits under the first (--h1 is measured in render()) */
 thead tr.grp th{position:sticky;top:0;z-index:3;box-shadow:inset 0 -1px 0 var(--border2);}
 thead tr:not(.grp) th{position:sticky;top:var(--h1,30px);z-index:3;box-shadow:inset 0 -1px 0 var(--border2);}
 thead tr.grp th.nm{z-index:4;}
-tbody tr:hover td.nm{background:var(--surf2);}
+tbody tr:hover td.nm,tbody tr:hover td.rk{background:var(--surf2);}
+/* the # column is pinned too, next to the Player column, so nothing slides under the name when the table scrolls sideways (--rkw is its measured width) */
+td.rk{position:sticky;left:0;background:var(--surf);z-index:1;}
+thead th.rkh{position:sticky;left:0;}
+thead tr.grp th.rkh{z-index:5;}
+tbody tr.hl td.nm,tbody tr.hl td.rk{background:linear-gradient(var(--amberBg),var(--amberBg)),var(--surf);}   /* the highlight tint is see-through, so the pinned cells keep a solid base under it */
 td.ov{border-left:1px solid var(--border2);}
 td.fl{text-align:center;font-size:13px;padding-left:4px;padding-right:4px;width:1%;}
 thead th.fl{padding-left:4px;padding-right:4px;}
-.rk2{display:inline-block;margin-left:5px;font-size:10px;color:var(--amberL);font-family:var(--font-body);font-weight:600;}
+.rk2{display:inline-block;margin-left:3px;font-size:9.5px;color:var(--amberL);font-family:var(--font-body);font-weight:600;}
+.lb-wrap::-webkit-scrollbar{width:10px;height:0;}   /* where the table is still wider than the screen it still scrolls sideways (swipe / shift+wheel), but with no sideways bar on screen; the up-down bar stays, slim */
+.lb-wrap::-webkit-scrollbar-thumb{background:var(--border2);border-radius:6px;}
+.lb-wrap::-webkit-scrollbar-track{background:transparent;}
+@media (max-width:1150px){
+  .wrap{padding-left:10px;padding-right:10px;}
+  .card{padding:16px 10px 12px;}
+}
 .more{margin-top:12px;text-align:center;}
 .more button{background:var(--surf2);color:var(--text2);border:1px solid var(--border2);border-radius:6px;padding:6px 16px;font:inherit;font-size:12px;cursor:pointer;}
 .more button:hover{color:var(--amberL);border-color:var(--amber);}
@@ -255,7 +267,7 @@ function head() {
   const th = (key, label, cls) => `<th class="s ${cls || ''}${on(key)}" data-k="${key}">${label}</th>`;
   const g1 = LADDERS.map(l => `<th colspan="2" class="l">${l}</th>`).join('');
   const g2 = LADDERS.map(l => th(l + '|cur', 'Now', 'l') + th(l + '|peak', 'Peak')).join('');
-  return `<thead><tr class="grp"><th rowspan="2">#</th><th rowspan="2" class="nm s${on('name')}" data-k="name" style="text-align:left">Player</th><th rowspan="2" class="fl s${on('country')}" data-k="country" title="Country">🌐</th><th rowspan="2" class="s${on('overall')}" data-k="overall" title="Overall ranking: the average of the player's current rank on every ladder they are rated on, as a percentile of each ladder (needs 2 or more ladders)">Overall</th>${g1}<th rowspan="2" class="s l${on('games')}" data-k="games">Games</th></tr><tr>${g2}</tr></thead>`;
+  return `<thead><tr class="grp"><th rowspan="2" class="rkh">#</th><th rowspan="2" class="nm s${on('name')}" data-k="name" style="text-align:left">Player</th><th rowspan="2" class="fl s${on('country')}" data-k="country" title="Country">🌐</th><th rowspan="2" class="s${on('overall')}" data-k="overall" title="Overall ranking: the average of the player's current rank on every ladder they are rated on, as a percentile of each ladder (needs 2 or more ladders)">Overall</th>${g1}<th rowspan="2" class="s l${on('games')}" data-k="games">Games</th></tr><tr>${g2}</tr></thead>`;
 }
 
 const cell = (v, cls, rk) => v == null ? `<td class="na ${cls}">–</td>` : `<td class="num ${cls}">${v.toLocaleString()}${rk ? `<span class="rk2" title="Overall rank among all listed console players">#${rk.toLocaleString()}</span>` : ''}</td>`;
@@ -287,6 +299,7 @@ function render() {
 function pinHeader() {
   const t = document.querySelector('#out table'), g = t && t.querySelector('tr.grp');
   if (g) t.style.setProperty('--h1', g.offsetHeight + 'px');
+  const rk = t && t.querySelector('th.rkh'); if (rk) t.style.setProperty('--rkw', rk.offsetWidth + 'px');
 }
 window.addEventListener('resize', pinHeader);
 
