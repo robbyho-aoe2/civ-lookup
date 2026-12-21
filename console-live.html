@@ -654,7 +654,7 @@ function gameCard(m) {
   return `<div class="game" data-started="${esc(m.started)}"><div class="g-info">${m.mapImageUrl ? `<img class="g-map" src="${esc(m.mapImageUrl)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<div class="g-map"></div>'}` +
     `<div class="g-title"><b>${esc(m.mapName || 'Unknown map')}</b><span>${esc(size)}${avg ? ' · avg ' + avg : ''}</span><span class="g-badge">${esc(ladderLabel(m))}</span>` +
     `<span><span class="g-timer">${clock(Date.now() - Date.parse(m.started))}</span> into the game</span>` +
-    `<span class="g-links">${m.leaderboardId === 'rm_1v1' ? `<a href="https://www.aoe2insights.com/match/${m.matchId}/" target="_blank" rel="noopener">↗ Insights</a>` : `<a href="https://www.aoe2companion.com/matches/${m.matchId}" target="_blank" rel="noopener" title="Match details on AoE2 Companion (aoe2insights only has ranked PC 1v1 games)">↗ Match page</a>`}<a class="g-spec" href="aoe2de://1/${m.matchId}" title="Opens the game to spectate in Age of Empires II on a PC where it is installed (the same link Insights uses)">▶ Spectate on PC</a></span></div></div>${sidesHtml(pl, m.leaderboardId)}${cardOdds(m, pl)}${h2hHtml(m, pl)}${cardTips(m, pl)}${cardScout(m, pl)}</div>`;
+    `<span class="g-links"><a href="match.html?id=${m.matchId}" target="_blank" rel="noopener">↗ Match page</a><a class="g-spec" href="aoe2de://1/${m.matchId}" title="Opens the game to spectate in Age of Empires II on a PC where it is installed (the same link Insights uses)">▶ Spectate on PC</a></span></div></div>${sidesHtml(pl, m.leaderboardId)}${cardOdds(m, pl)}${h2hHtml(m, pl)}${cardTips(m, pl)}${cardScout(m, pl)}</div>`;
 }
 function lobbyPlayers(id) {
   const info = lobbyInfo.get(id);
