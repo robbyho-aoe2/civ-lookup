@@ -563,6 +563,11 @@ function pbCounter(f, ownCiv) {
     default: return 'early pressure, before they boom';
   }
 }
+// Map-specific reminders, matched on the map name (add a line here for any map). Shown on both players' tip cards.
+const MAP_TIPS = [
+  { map: 'arena', text: 'Defense first. Scout in front of your base and prepare for a Castle drop; if one is coming, use Mangonels and build inside your walls.' },
+];
+const mapTipsHtml = map => MAP_TIPS.filter(t => (map || '').toLowerCase().includes(t.map)).map(t => `<div><b>${esc(map)}:</b> ${esc(t.text)}</div>`).join('');
 function tipPanel(p, q, map) {
   const a = pbOf(p.civName), b = pbOf(q.civName), an = pbName(p.civName), bn = pbName(q.civName);
   const sure = a.c === 'L' || b.c === 'L' ? 'L' : (a.c === 'M' || b.c === 'M' ? 'M' : 'H');
@@ -571,7 +576,7 @@ function tipPanel(p, q, map) {
   const defend = b.f === 'boom' ? `${esc(bn)} play a slow, defensive game, so prepare ${pbCounter('boom', p.civName)}.`
     : `${esc(bn)} have ${esc(pbPhrase(b.t))}, so prepare ${pbCounter(b.f, p.civName)}.`;
   return `<div class="g-tip"><h4>Playing ${esc(an)}<span class="cf ${sure}" title="How sure the playbook is about these two civs">${chip}</span></h4>` +
-    `<div><b>Open:</b> ${esc(a.o)}</div>` + (fc ? `<div><b>Safe map, a Fast Castle works:</b> skip Feudal units and go up.</div>` : '') + `<div><b>Defend:</b> ${defend}</div></div>`;
+    `<div><b>Open:</b> ${esc(a.o)}</div>` + (fc ? `<div><b>Safe map, a Fast Castle works:</b> skip Feudal units and go up.</div>` : '') + mapTipsHtml(map) + `<div><b>Defend:</b> ${defend}</div></div>`;
 }
 // ---- Suggest how to play a matchup: a small box on the tips panel, saved by the quiz worker (POST /suggest) ----
 const SUG_API = 'https://aoe2-quiz-scores.robbyho.workers.dev/suggest', SUG_MAX = 300, SUG_PID_KEY = 'autoscout-pid';
