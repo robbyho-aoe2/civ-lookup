@@ -549,20 +549,26 @@ function chatList() {
     const id = (m.lobby ? 'L' : 'G') + m.t.toFixed(3) + '|' + key(m); if (seen.has(id)) return; seen.add(id);
     const q = /^(?:<gamepad_\w+>)*\d+: \( (.*) \)$/.exec(m.text);
     m.quick = !!q; m.text = (q ? q[1] : m.text.replace(/<gamepad_\w+>/g, '').replace(/<platform_icon_\w+>?/g, '')).trim();
+    // a bare number typed into chat is that taunt (11 is Laugh, as the quick-chat entries show); the other numbers are left unnamed
+    const tn = /^\d{1,3}$/.exec(m.text);
+    if (tn) { m.tag = 'taunt'; m.text = 'Taunt ' + tn[0] + (tn[0] === '11' ? ' (Laugh)' : ''); } else if (m.quick) m.tag = 'quick chat';
     if (m.text) out.push(m);
   });
-  return out;
+  // the same message sent again within a few seconds (taunt spam) becomes one line with a count
+  const merged = [];
+  out.forEach(m => { const l = merged[merged.length - 1]; if (l && l.num === m.num && l.text === m.text && l.lobby === m.lobby && m.t - l.lastT <= 12) { l.n++; l.lastT = m.t; } else { m.n = 1; m.lastT = m.t; merged.push(m); } });
+  return merged;
 }
 function chatHtml() {
   const list = chatList();
-  if (!list.length) return '<div class="card"><h2>Chat</h2><div class="empty" style="padding:14px 0 6px">No chat this game.</div></div>';
+  if (!list.length) return '<div class="card" id="chat"><h2>Chat</h2><div class="empty" style="padding:14px 0 6px">No chat this game.</div></div>';
   const row = m => {
     const p = players.find(q => q.an && q.an.num === m.num);
-    return `<div class="cm ${m.quick ? 'q' : ''}"><span class="tm">${m.lobby ? 'lobby' : clk(m.t)}</span><span class="by" style="color:${p ? p.col : 'var(--text2)'}">${esc(p ? p.name : (m.num != null ? 'Player ' + m.num : 'Game'))}</span>
-      <span class="tx">${esc(m.text)}${m.quick ? '<span class="tg">quick chat</span>' : ''}${m.team ? '<span class="tg team">team</span>' : ''}</span></div>`;
+    return `<div class="cm ${m.tag ? 'q' : ''}"><span class="tm">${m.lobby ? 'lobby' : clk(m.t)}</span><span class="by" style="color:${p ? p.col : 'var(--text2)'}">${esc(p ? p.name : (m.num != null ? 'Player ' + m.num : 'Game'))}</span>
+      <span class="tx">${esc(m.text)}${m.n > 1 ? ` <b>×${m.n}</b>` : ''}${m.tag ? `<span class="tg">${m.tag}</span>` : ''}${m.team ? '<span class="tg team">team</span>' : ''}</span></div>`;
   };
   const lobby = list.filter(m => m.lobby), game = list.filter(m => !m.lobby);
-  return `<div class="card"><h2>Chat</h2><p class="desc">What players typed or sent as quick chat, from the recording. In-game times are the game clock.</p><div class="chat">
+  return `<div class="card" id="chat"><h2>Chat</h2><p class="desc">What players typed or sent as quick chat or taunts, from the recording. In-game times are the game clock.</p><div class="chat">
     ${lobby.length ? `<h3>In the lobby</h3>${lobby.map(row).join('')}` : ''}${game.length ? `<h3>In game</h3>${game.map(row).join('')}` : ''}</div></div>`;
 }
 
@@ -591,6 +597,7 @@ function render() {
   app.innerHTML = heroHtml() + (analysisState === 'ok' ? momentsHtml() + numbersHtml() + chartsHtml() + unitsHtml() + boHtml() + chatHtml() : analysisNote()) + settingsHtml() +
     `<p class="credit">Match details and replay analysis come from <a href="https://www.aoe2companion.com" target="_blank" rel="noopener">AoE2 Companion</a>, which reads each recording's list of commands. That is a good guide but not exact: the recording does not say when buildings are destroyed, and some numbers are estimates.</p>`;
   wire(); paintCharts();
+  if (location.hash === '#chat' && !render.jumped && analysisState === 'ok') { render.jumped = true; const c = document.getElementById('chat'); if (c) c.scrollIntoView(); }
 }
 function wire() {
   const seg = document.getElementById('lead-seg');
