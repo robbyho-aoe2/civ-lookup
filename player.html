@@ -1743,7 +1743,9 @@ function render(content, entry, player) {
     const live = isLiveGame(raw);
     const ago = live ? 'In game, started ' + timeAgo(raw.started) : timeAgo(raw.finished || raw.started);
     const insightsLink = raw.matchId != null
-      ? `<a class="mc-insights" href="https://www.aoe2insights.com/match/${raw.matchId}/" target="_blank" rel="noopener">↗ Insights</a>` : '';
+      ? (raw.leaderboardId === 'rm_1v1'
+          ? `<a class="mc-insights" href="https://www.aoe2insights.com/match/${raw.matchId}/" target="_blank" rel="noopener">↗ Insights</a>`
+          : `<a class="mc-insights" href="https://www.aoe2companion.com/matches/${raw.matchId}" target="_blank" rel="noopener" title="Match details on AoE2 Companion (aoe2insights only has ranked PC 1v1 games)">↗ Match page</a>`) : '';
     // Replay download (opens through the game's own aoe.ms link, so like Spectate on PC it only helps on a PC): hidden on phones
     const replayLink = raw.matchId != null && raw.finished
       ? `<span class="mc-replay"> · <a class="mc-insights" href="https://aoe.ms/replay/?gameId=${raw.matchId}&profileId=${me}" target="_blank" rel="noopener" title="Download the game recording (.aoe2record) to watch it in Age of Empires II on a PC">⬇ Replay</a></span>` : '';
@@ -2123,7 +2125,7 @@ function render(content, entry, player) {
     const lad = {};
     r.ms.forEach(x => { const v = lad[x.ladder] || (lad[x.ladder] = { w: 0, l: 0 }); if (x.m.won === true) v.w++; else if (x.m.won === false) v.l++; });
     const byLadder = Object.entries(lad);
-    const rows = shown.map(({ m, ladder, name }) => `<tr><td>${escapeHtml(m.date ? formatPulledDate(m.date) : '—')}</td><td>${escapeHtml(ladder)}${r.merged && name ? ` <span class="opp-alt">as ${escapeHtml(name)}</span>` : ''}</td><td>${m.won == null ? '—' : m.won ? '<b class="wr-good">Win</b>' : '<b class="wr-bad">Loss</b>'}</td><td>${escapeHtml(m.civ || '—')}</td><td>${escapeHtml(m.map || '—')}</td><td class="num">${m.dur ? fmtLong(m.dur) : '—'}</td><td class="num">${m.matchId ? `<a href="https://www.aoe2insights.com/match/${m.matchId}/" target="_blank" rel="noopener">↗ Insights</a>` : ''}</td></tr>`).join('');
+    const rows = shown.map(({ m, ladder, name }) => `<tr><td>${escapeHtml(m.date ? formatPulledDate(m.date) : '—')}</td><td>${escapeHtml(ladder)}${r.merged && name ? ` <span class="opp-alt">as ${escapeHtml(name)}</span>` : ''}</td><td>${m.won == null ? '—' : m.won ? '<b class="wr-good">Win</b>' : '<b class="wr-bad">Loss</b>'}</td><td>${escapeHtml(m.civ || '—')}</td><td>${escapeHtml(m.map || '—')}</td><td class="num">${m.dur ? fmtLong(m.dur) : '—'}</td><td class="num">${m.matchId ? (ladder === '1v1 PC' ? `<a href="https://www.aoe2insights.com/match/${m.matchId}/" target="_blank" rel="noopener">↗ Insights</a>` : `<a href="https://www.aoe2companion.com/matches/${m.matchId}" target="_blank" rel="noopener" title="Match details on AoE2 Companion (aoe2insights only has ranked PC 1v1 games)">↗ Match page</a>`) : ''}</td></tr>`).join('');
     el.innerHTML = `
       <div class="opp-head"><span class="opp-name">vs. ${playerLinkOrName(r.name, r.profileId)}</span><button type="button" class="opp-close" id="opp-close">Close</button></div>
       <div class="opp-rec"><span class="wr-good">${r.wins}</span>–<span class="wr-bad">${r.losses}</span> <span style="font-size:13px;font-weight:600;color:var(--text2)">${pct} over ${r.ms.length} game${r.ms.length !== 1 ? 's' : ''}</span></div>
