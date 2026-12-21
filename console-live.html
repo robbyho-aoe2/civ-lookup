@@ -130,6 +130,13 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 .g-sugfoot .g-sugcount{margin-right:auto;}
 .g-sugmsg{font-size:11px;color:var(--text2);}
 .g-sugmsg.ok{color:var(--green);} .g-sugmsg.bad{color:var(--red);}
+.g-sugside{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11px;color:var(--text2);}
+.g-q{display:flex;flex-direction:column;gap:4px;}
+.g-qt{font-size:11.5px;font-weight:700;color:var(--text);}
+.g-pills{display:flex;flex-wrap:wrap;gap:5px;}
+.g-pill{font:inherit;font-size:11px;padding:3px 10px;border-radius:20px;border:1px solid var(--border2);background:var(--surf);color:var(--text2);cursor:pointer;}
+.g-pill:hover{border-color:var(--amberL);color:var(--text);}
+.g-pill.sel{background:var(--amberBg);border-color:var(--amberL);color:var(--amberL);font-weight:700;}
 @media (max-width:640px){.g-tips{grid-template-columns:1fr;}}
 .g-scoutrow{grid-column:1/-1;}
 .g-scout{font:inherit;font-size:11px;font-weight:700;padding:3px 11px;border-radius:20px;border:1px solid var(--border2);background:var(--surf);color:var(--amberL);cursor:pointer;}
@@ -213,6 +220,7 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 <script src="pwa.js?v=312" defer></script>
 <script src="imposters.js?v=22"></script>
 <script src="civ-playbook.js?v=1"></script>
+<script src="civ-castle.js?v=1"></script>
 <meta name="description" content="Console AoE2 games and lobbies happening right now, filtered to top players or your own rating range.">
 </head>
 <body>
@@ -567,13 +575,25 @@ function tipPanel(p, q, map) {
 }
 // ---- Suggest how to play a matchup: a small box on the tips panel, saved by the quiz worker (POST /suggest) ----
 const SUG_API = 'https://aoe2-quiz-scores.robbyho.workers.dev/suggest', SUG_MAX = 300, SUG_PID_KEY = 'autoscout-pid';
-const sug = new Map();   // matchId -> { open, draft, msg, bad, sending }; kept here because the cards redraw every few seconds
+const sug = new Map();   // matchId -> { open, side, a:{attack,expect,castle,castleExpect}, draft, msg, bad, sending }; kept here because the cards redraw every few seconds
 let sugTyping = false, sugDeferred = false;   // do not redraw the cards while someone is typing in a suggestion box
 const sugPid = () => { try { let v = localStorage.getItem(SUG_PID_KEY); if (!v || !/^[A-Za-z0-9-]{8,64}$/.test(v)) { v = (crypto.randomUUID ? crypto.randomUUID() : 'p' + Math.random().toString(36).slice(2) + Date.now().toString(36)); localStorage.setItem(SUG_PID_KEY, v); } return v; } catch (e) { return 'anon-' + Math.random().toString(36).slice(2, 12); } };
+const SUG_BASE_ATTACK = ['Infantry', 'Scouts', 'Archers', 'Fast Castle'];
+// "How would you attack?" pills for a civ: the same four, except civs with no Scout Cavalry (CIV_SCOUT_PILL in civ-castle.js)
+const attackPills = civ => SUG_BASE_ATTACK.flatMap(x => { if (x !== 'Scouts' || typeof CIV_SCOUT_PILL === 'undefined' || !(civ in CIV_SCOUT_PILL)) return [x]; return CIV_SCOUT_PILL[civ] ? [CIV_SCOUT_PILL[civ]] : []; });
+const castlePills = civ => (typeof CIV_CASTLE !== 'undefined' && CIV_CASTLE[civ]) || ['Knights', 'Crossbowmen', 'Long Swordsmen', 'Pikemen', 'Mangonels', 'Monks'];
+const pillRow = (id, q, list, cur) => `<div class="g-pills">${list.map(v => `<button type="button" class="g-pill${cur === v ? ' sel' : ''}" data-id="${id}" data-q="${q}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>`;
 function sugBox(m, p, q) {
-  const st = sug.get(m.matchId) || {}, civ = pbName(p.civName), opp = pbName(q.civName), map = m.mapName || '';
+  const st = sug.get(m.matchId) || {}, civs = [pbName(p.civName), pbName(q.civName)], map = m.mapName || '';
   if (!st.open) return `<div class="g-sugrow"><button type="button" class="g-sugbtn" data-id="${m.matchId}">Make a suggestion on how to play this matchup</button>${st.msg ? ` <span class="g-sugmsg ${st.bad ? 'bad' : 'ok'}">${esc(st.msg)}</span>` : ''}</div>`;
-  return `<div class="g-sugform"><textarea class="g-sug-text" data-id="${m.matchId}" data-civ="${esc(civ)}" data-opp="${esc(opp)}" data-map="${esc(map)}" maxlength="${SUG_MAX}" placeholder="${esc(`Your tip for ${civ} vs ${opp}${map ? ' on ' + map : ''}, in a sentence or two`)}">${esc(st.draft || '')}</textarea>` +
+  const side = st.side === 1 ? 1 : 0, civ = civs[side], opp = civs[1 - side], a = st.a || {};
+  const Q = (title, qk, list) => `<div class="g-q"><div class="g-qt">${esc(title)}</div>${pillRow(m.matchId, qk, list, a[qk])}</div>`;
+  return `<div class="g-sugform"><div class="g-sugside">Your plan for:${civs.map((c, i) => `<button type="button" class="g-pill${i === side ? ' sel' : ''}" data-id="${m.matchId}" data-q="side" data-v="${i}">${esc(c)}</button>`).join('')}</div>` +
+    Q(`How would you attack as ${civ}?`, 'attack', attackPills(civ)) +
+    Q(`What should you expect from ${opp}?`, 'expect', attackPills(opp)) +
+    Q(`What do you plan in Castle Age as ${civ}?`, 'castle', castlePills(civ)) +
+    Q(`What should you expect from ${opp} in Castle Age?`, 'castleExpect', castlePills(opp)) +
+    `<textarea class="g-sug-text" data-id="${m.matchId}" data-civ="${esc(civ)}" data-opp="${esc(opp)}" data-map="${esc(map)}" maxlength="${SUG_MAX}" placeholder="${esc(`Anything else for ${civ} vs ${opp}${map ? ' on ' + map : ''}? (optional)`)}">${esc(st.draft || '')}</textarea>` +
     `<div class="g-sugfoot"><span class="g-sugcount">${(st.draft || '').length}/${SUG_MAX}</span><button type="button" class="g-sugcancel g-sugbtn" data-id="${m.matchId}">Cancel</button><button type="button" class="g-tipsbtn g-sugsend" data-id="${m.matchId}"${st.sending ? ' disabled' : ''}>${st.sending ? 'Sending...' : 'Send'}</button></div>` +
     (st.msg ? `<div class="g-sugmsg ${st.bad ? 'bad' : 'ok'}">${esc(st.msg)}</div>` : '') + `</div>`;
 }
@@ -581,14 +601,16 @@ async function sugSend(id) {
   const ta = document.querySelector(`.g-sug-text[data-id="${id}"]`), st = sug.get(id);
   if (!ta || !st || st.sending) return;
   sugTyping = false; sugDeferred = false;
-  const text = ta.value.replace(/\s+/g, ' ').trim();
-  if (text.length < 5) { st.msg = 'Write a little more first (at least 5 characters).'; st.bad = true; render(); return; }
+  const text = ta.value.replace(/\s+/g, ' ').trim(), a = st.a || {};
+  const answered = a.attack || a.expect || a.castle || a.castleExpect;
+  if (text && text.length < 5) { st.msg = 'Write a little more in the note, or clear it (at least 5 characters).'; st.bad = true; render(); return; }
+  if (!text && !answered) { st.msg = 'Pick an answer or write a note first.'; st.bad = true; render(); return; }
   st.sending = true; st.msg = ''; render();
   try {
-    const r = await fetch(SUG_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: sugPid(), civ: ta.dataset.civ, opp: ta.dataset.opp, map: ta.dataset.map, text }) });
+    const r = await fetch(SUG_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: sugPid(), civ: ta.dataset.civ, opp: ta.dataset.opp, map: ta.dataset.map, attack: a.attack || '', expect: a.expect || '', castle: a.castle || '', castleExpect: a.castleExpect || '', text }) });
     const j = await r.json().catch(() => ({}));
     st.sending = false;
-    if (r.ok && j.ok) { st.open = false; st.draft = ''; st.msg = 'Thanks, saved.'; st.bad = false; }
+    if (r.ok && j.ok) { st.open = false; st.draft = ''; st.a = {}; st.msg = 'Thanks, saved.'; st.bad = false; }
     else { st.msg = r.status === 429 ? 'You have sent a lot today, try again tomorrow.' : (j.error === 'not allowed' ? 'Please keep it friendly.' : 'Could not save that, try again.'); st.bad = true; }
   } catch (e) { st.sending = false; st.msg = 'Could not reach the server, try again.'; st.bad = true; }
   render();
@@ -645,6 +667,13 @@ function lobbyCard(id) {
 
 // ---- rendering ----
 $('games').addEventListener('click', e => {
+  const pl = e.target.closest('.g-pill');   // suggestion box pills: which side the plan is for, and the four questions
+  if (pl) {
+    const id = Number(pl.dataset.id), st = sug.get(id) || {}; sug.set(id, st); st.a = st.a || {}; st.msg = '';
+    if (pl.dataset.q === 'side') { const sd = Number(pl.dataset.v); if (sd !== (st.side || 0)) { st.side = sd; st.a = {}; } }   // another civ has other pills, so start the answers again
+    else st.a[pl.dataset.q] = st.a[pl.dataset.q] === pl.dataset.v ? '' : pl.dataset.v;   // tap again to clear
+    render(); return;
+  }
   const sb = e.target.closest('.g-sugbtn, .g-sugsend');   // suggestion box: open, cancel, send
   if (sb) {
     const id = Number(sb.dataset.id), st = sug.get(id) || {}; sug.set(id, st);
@@ -666,17 +695,24 @@ $('games').addEventListener('input', e => {
   const id = Number(ta.dataset.id), st = sug.get(id) || {}; sug.set(id, st);
   st.draft = ta.value; const c = ta.parentElement.querySelector('.g-sugcount'); if (c) c.textContent = `${ta.value.length}/${SUG_MAX}`;
 });
-$('games').addEventListener('mousedown', e => { if (e.target.closest('.g-sugsend, .g-sugcancel')) e.preventDefault(); });   // keep the box focused during the click so a redraw cannot replace the button under the cursor
+$('games').addEventListener('mousedown', e => { if (e.target.closest('.g-sugsend, .g-sugcancel, .g-pill')) e.preventDefault(); });   // keep the box focused during the click so a redraw cannot replace the button under the cursor
 $('games').addEventListener('focusin', e => { if (e.target.closest('.g-sug-text')) sugTyping = true; });
-$('games').addEventListener('focusout', e => { if (e.target.closest('.g-sug-text')) { sugTyping = false; if (sugDeferred) setTimeout(() => { if (!sugTyping && sugDeferred) { sugDeferred = false; render(); } }, 400); } });
+$('games').addEventListener('focusout', e => { if (e.target.closest('.g-sug-text')) { sugTyping = false; releaseRender(400); } });
+// A redraw replaces every card, so one that lands between a mouse press and release would swallow the click (pills, Send). Hold redraws while the button is down.
+let ptrUntil = 0;
+const renderHeld = () => {
+  if (Date.now() < ptrUntil) return true;
+  if (sugTyping) { const a = document.activeElement; if (a && a.classList && a.classList.contains('g-sug-text')) return true; sugTyping = false; }   // no textarea focused: the hold is stale, drop it
+  return false;
+};
+function releaseRender(ms) { setTimeout(() => { if (!sugDeferred) return; if (renderHeld()) { releaseRender(500); return; } sugDeferred = false; render(); }, ms); }   // keeps retrying while a redraw is waiting, so it cannot be left pending
+document.addEventListener('mousedown', () => { ptrUntil = Date.now() + 5000; }, true);
+document.addEventListener('mouseup', () => { ptrUntil = 0; releaseRender(80); }, true);
+window.addEventListener('blur', () => { ptrUntil = 0; });
 let renderQueued = false;
 function queueRender() { if (renderQueued) return; renderQueued = true; setTimeout(() => { renderQueued = false; render(); }, 250); }
 function render() {
-  if (sugTyping) {   // someone is typing a suggestion: redraw when they click away (if the box is gone or unfocused the hold is stale, so drop it)
-    const a = document.activeElement;
-    if (a && a.classList && a.classList.contains('g-sug-text')) { sugDeferred = true; return; }
-    sugTyping = false; sugDeferred = false;
-  }
+  if (renderHeld()) { if (!sugDeferred) { sugDeferred = true; releaseRender(500); } return; }   // someone is typing a suggestion or pressing a button: redraw right after
   const games = [...matches.values()].filter(m => {
     if (m.finished || !m.started || Date.now() - Date.parse(m.started) > STALE_LIVE_MS) return false;
     if (kindsOf()[gameKind(m)] === false) return false;   // a setting saved before a pill existed counts as on
