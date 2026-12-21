@@ -554,7 +554,8 @@ function chatList() {
   return out;
 }
 function chatHtml() {
-  const list = chatList(); if (!list.length) return '';
+  const list = chatList();
+  if (!list.length) return '<div class="card"><h2>Chat</h2><div class="empty" style="padding:14px 0 6px">No chat this game.</div></div>';
   const row = m => {
     const p = players.find(q => q.an && q.an.num === m.num);
     return `<div class="cm ${m.quick ? 'q' : ''}"><span class="tm">${m.lobby ? 'lobby' : clk(m.t)}</span><span class="by" style="color:${p ? p.col : 'var(--text2)'}">${esc(p ? p.name : (m.num != null ? 'Player ' + m.num : 'Game'))}</span>
