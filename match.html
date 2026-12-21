@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Match — AoE2 Auto Scout</title>
+<style>
+:root{
+  --bg:#100E0C;--surf:#17130F;--surf2:#1F1A15;--border:#241F1A;--border2:#362E24;
+  --amber:#3F9B72;--amberL:#5FB88C;--amberBg:rgba(63,155,114,.12);
+  --text:#EDE8DD;--text2:#8F8578;--text3:#5C544A;
+  --green:#4ade80;--greenBg:rgba(74,222,128,.07);--greenBd:rgba(74,222,128,.25);
+  --red:#f87171;--redBg:rgba(248,113,113,.07);--redBd:rgba(248,113,113,.25);
+  --gold:#fbbf24;--radius:8px;
+}
+*{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;}
+.wrap{max-width:980px;margin:0 auto;padding:28px 20px 60px;}
+a{color:var(--amberL);}
+.page-tabs{display:flex;gap:6px;margin:0 0 22px;border-bottom:1px solid var(--border);flex-wrap:wrap;}
+.page-tabs a{padding:10px 16px;font-size:13px;font-weight:600;color:var(--text2);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;}
+.page-tabs a:hover{color:var(--text);}
+.card{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:20px 22px 18px;margin-bottom:18px;}
+.card h2{font-size:15px;margin:0 0 4px;color:var(--amberL);}
+.card .desc{font-size:12px;color:var(--text2);margin:0 0 14px;line-height:1.5;}
+.loading,.empty{color:var(--text2);font-size:14px;padding:30px 0;text-align:center;}
+.note{font-size:12px;color:var(--text2);line-height:1.5;}
+.rk{color:var(--gold);font-weight:700;font-size:.8em;margin-left:5px;cursor:help;}
+
+/* hero */
+.crumbs{font-size:12px;color:var(--text3);margin:0 0 6px;}
+.crumbs a{color:var(--text2);text-decoration:none;}
+.crumbs a:hover{color:var(--amberL);}
+h1.mt{font-size:26px;margin:0 0 4px;font-weight:800;}
+.mt-sub{font-size:13px;color:var(--text2);margin:0 0 16px;}
+.sides{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:stretch;}
+.side{border:1px solid var(--border2);border-radius:10px;padding:10px 12px;background:var(--surf2);display:flex;flex-direction:column;gap:8px;min-width:0;}
+.side.win{border-color:var(--greenBd);background:linear-gradient(0deg,var(--greenBg),var(--surf2));}
+.side.loss{border-color:var(--redBd);}
+.side-tag{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);}
+.side.win .side-tag{color:var(--green);} .side.loss .side-tag{color:var(--red);}
+.pl{display:flex;align-items:center;gap:10px;min-width:0;}
+.pl img.civ{width:36px;height:36px;border-radius:6px;flex:none;background:var(--bg);object-fit:cover;}
+.pl .pc{width:6px;align-self:stretch;border-radius:3px;flex:none;}
+.pl .who{min-width:0;flex:1;}
+.pl .nm{font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pl .nm a{color:var(--text);text-decoration:none;} .pl .nm a:hover{color:var(--amberL);}
+.pl .cv{font-size:12px;color:var(--text2);}
+.pl .rt{text-align:right;font-weight:700;font-size:15px;white-space:nowrap;}
+.pl .rt small{display:block;font-size:12px;font-weight:700;}
+.up{color:var(--green);} .dn{color:var(--red);}
+.vs{align-self:center;font-weight:800;color:var(--text3);font-size:13px;letter-spacing:.1em;}
+.meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;font-size:13px;color:var(--text2);}
+.meta b{color:var(--text);font-weight:600;}
+.meta a{text-decoration:none;font-weight:600;}
+.odds{margin-top:16px;border-top:1px solid var(--border);padding-top:14px;}
+.odds .bar{height:9px;border-radius:5px;background:#f59e0b;overflow:hidden;margin:6px 0 4px;}
+.odds .bar i{display:block;height:100%;background:#4c8dff;}
+.odds .row{display:flex;justify-content:space-between;font-size:13px;gap:10px;}
+.odds .row b{font-weight:700;}
+.odds .why{font-size:11px;color:var(--text3);margin-top:4px;line-height:1.45;}
+.upset{display:inline-block;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;background:rgba(251,191,36,.15);color:var(--gold);border:1px solid rgba(251,191,36,.35);border-radius:10px;padding:2px 8px;margin-left:6px;}
+
+/* key moments */
+.moments{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;}
+.moments li{font-size:14px;line-height:1.5;padding-left:20px;position:relative;}
+.moments li::before{content:'';position:absolute;left:4px;top:.6em;width:7px;height:7px;border-radius:50%;background:var(--amber);}
+
+/* tables */
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+table.st{width:100%;border-collapse:collapse;font-size:13px;}
+table.st th,table.st td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap;}
+table.st th{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text2);}
+table.st td.n,table.st th.n{text-align:right;}
+table.st tr:last-child td{border-bottom:0;}
+.ph{display:inline-flex;align-items:center;gap:7px;}
+.ph i{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none;}
+.dl{font-size:11px;color:var(--text2);margin-left:6px;}
+.dl.best{color:var(--green);font-weight:700;}
+.sub-row td{color:var(--text2);}
+
+/* charts */
+.chart{position:relative;width:100%;}
+.chart svg{display:block;width:100%;height:auto;touch-action:pan-y;}
+.chart .tip{position:absolute;pointer-events:none;background:#0c0a08;border:1px solid var(--border2);border-radius:8px;padding:7px 9px;font-size:12px;line-height:1.5;white-space:nowrap;z-index:3;display:none;box-shadow:0 4px 14px rgba(0,0,0,.5);}
+.chart .tip b{font-weight:700;}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--text2);margin:2px 0 10px;}
+.legend span{display:inline-flex;align-items:center;gap:6px;}
+.legend i{width:14px;height:3px;border-radius:2px;display:inline-block;}
+.seg{display:inline-flex;border:1px solid var(--border2);border-radius:8px;overflow:hidden;margin:0 0 10px;}
+.seg button{background:none;border:0;color:var(--text2);font:inherit;font-size:12px;font-weight:700;padding:6px 13px;cursor:pointer;}
+.seg button.on{background:var(--amberBg);color:var(--amberL);}
+.head-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;}
+
+/* build order */
+.bo{display:grid;gap:0;}
+.bo>div{padding:6px 8px;border-bottom:1px solid var(--border);font-size:12px;}
+.bo .hd{font-weight:700;position:sticky;top:0;background:var(--surf);border-bottom:2px solid var(--border2);display:flex;align-items:center;gap:7px;}
+.bo .hd i{width:4px;align-self:stretch;border-radius:2px;display:inline-block;}
+.bo .tm{color:var(--text3);font-variant-numeric:tabular-nums;text-align:right;}
+.chips{display:flex;flex-wrap:wrap;gap:4px;}
+.chip{border-radius:5px;padding:2px 7px;font-size:11.5px;line-height:1.45;border:1px solid transparent;}
+.chip.u{background:rgba(76,141,255,.12);border-color:rgba(76,141,255,.3);color:#a8c8ff;}
+.chip.b{background:rgba(251,191,36,.1);border-color:rgba(251,191,36,.3);color:#f7d680;}
+.chip.t{background:rgba(74,222,128,.09);border-color:rgba(74,222,128,.28);color:#9be8b6;}
+.chip.a{background:rgba(251,191,36,.22);border-color:rgba(251,191,36,.6);color:#ffe49a;font-weight:700;}
+.chip.v{background:rgba(143,133,120,.12);border-color:rgba(143,133,120,.3);color:var(--text2);}
+.more{display:block;margin:12px auto 0;background:none;border:1px dashed var(--border2);color:var(--text2);border-radius:14px;padding:6px 16px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;}
+.more:hover{color:var(--amberL);}
+
+/* units by age */
+.ages{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;}
+.ages .box{border:1px solid var(--border2);border-radius:10px;padding:10px 12px;background:var(--surf2);min-width:0;}
+.ages .box h3{font-size:13px;margin:0 0 8px;display:flex;align-items:center;gap:7px;}
+.ages table{font-size:12px;} .ages th,.ages td{padding:5px 6px;}
+
+/* settings */
+details.cc>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;}
+details.cc>summary::-webkit-details-marker{display:none;}
+details.cc>summary h2{margin:0;}
+details.cc>summary::after{content:'Show ▾';font-size:12px;font-weight:700;color:var(--text2);border:1px dashed var(--border2);border-radius:14px;padding:5px 12px;white-space:nowrap;}
+details.cc[open]>summary::after{content:'Hide ▴';}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:2px 30px;margin-top:14px;font-size:13px;}
+.set div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--border);}
+.set div span:first-child{color:var(--text2);}
+.set .flag{justify-content:flex-start;gap:8px;color:var(--text2);} .set .flag.on{color:var(--text);}
+
+.credit{font-size:11px;color:var(--text3);line-height:1.55;margin-top:6px;}
+.footer{font-size:11px;color:var(--text3);text-align:center;margin-top:30px;padding-top:16px;border-top:1px solid var(--border);}
+.footer a{color:var(--text2);text-decoration:none;} .footer a:hover{color:var(--amberL);}
+
+@media (max-width:640px){
+  .wrap{padding:18px 12px 50px;}
+  .card{padding:16px 14px 14px;}
+  h1.mt{font-size:21px;}
+  .sides{grid-template-columns:1fr;gap:8px;}
+  .vs{justify-self:center;}
+  .page-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}
+  .page-tabs::-webkit-scrollbar{display:none;}
+  .page-tabs a{flex:none;padding:8px 10px;font-size:12px;white-space:nowrap;}
+}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#100E0C">
+<link rel="icon" type="image/svg+xml" href="app-icons/favicon.svg?v=2">
+<link rel="icon" type="image/png" sizes="32x32" href="app-icons/favicon-32.png?v=2">
+<link rel="apple-touch-icon" href="app-icons/apple-touch-icon.png?v=2">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Auto Scout">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="description" content="Match report for an Age of Empires II game: who played, pre-game odds, age-up times, charts, build orders and army composition.">
+<script src="pwa.js?v=312" defer></script>
+</head>
+<body>
+<div class="wrap">
+  <nav class="page-tabs">
+    <a href="index.html">🏠 Auto Scout</a>
+    <a href="console-live.html">🎮 Console Live</a>
+    <a href="player.html">🔎 Player Spotlight</a>
+    <a href="clash.html">⚔️ Clash of Continents</a>
+    <a href="quiz.html">🧠 Quiz</a>
+    <a href="insights.html">📊 Console Insights</a>
+    <a href="leaderboard.html">🏆 Leaderboard</a>
+    <a href="civ-insights.html">🧮 Civ Insights</a>
+    <a href="ccl.html">CCL</a>
+    <a href="podcast.html">🎙️ Podcast</a>
+    <a href="build-order.html">🛠️ Build Order</a>
+    <a href="investigations.html">🕵️ Investigations</a>
+    <a href="archive.html">🗄️ Archive</a>
+  </nav>
+  <div id="app"><div class="loading">Loading match…</div></div>
+  <div class="footer">
+    <a href="https://www.twitch.tv/fastcastleandchill" target="_blank">📺 Twitch</a> &nbsp;·&nbsp;
+    <a href="https://www.youtube.com/@Fastcastleandchill" target="_blank">▶ YouTube</a> &nbsp;·&nbsp;
+    <a href="https://streamelements.com/notatheist/tip" target="_blank">💛 Support the channel</a>
+  </div>
+</div>
+
+<script>
+// what scout.js (the win-chance model shared with Console Live and the player pages) expects from the page
+const API = 'https://data.aoe2companion.com/api';
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const platIcon = () => '';
+let matchRedraw = () => {};
+function queueRender() { matchRedraw(); }
+</script>
+<script src="scout.js?v=18"></script>
+<script>
+(function () {
+'use strict';
+const app = document.getElementById('app');
+const matchId = (new URLSearchParams(location.search).get('id') || '').trim();
+const LADDER_NAME = { rm_1v1_console: '1v1 Console', rm_team_console: 'Team Console', rm_1v1: '1v1 PC', rm_team: 'Team PC' };
+
+// ---------- small helpers ----------
+const pad2 = n => String(n).padStart(2, '0');
+const secs = s => { const m = /^(\d+):(\d+):(\d+(?:\.\d+)?)$/.exec(s || ''); return m ? (+m[1]) * 3600 + (+m[2]) * 60 + parseFloat(m[3]) : null; };
+const clk = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60; return h ? `${h}:${pad2(m)}:${pad2(s)}` : `${m}:${pad2(s)}`; };
+const real = sec => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.round(sec % 60); return h ? `${h}h ${pad2(m)}m` : `${m}m ${pad2(s)}s`; };
+const ago = iso => {
+  const t = iso ? new Date(iso).getTime() : NaN; if (isNaN(t)) return '';
+  const sec = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (sec < 90) return 'just now';
+  if (sec < 3600) return Math.round(sec / 60) + ' minutes ago';
+  if (sec < 86400) { const h = Math.round(sec / 3600); return h + ' hour' + (h !== 1 ? 's' : '') + ' ago'; }
+  if (sec < 86400 * 30) { const d = Math.round(sec / 86400); return d + ' day' + (d !== 1 ? 's' : '') + ' ago'; }
+  return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+};
+const CIV_FILE = { mayans: 'maya', inca: 'incas', indians: 'hindustanis' };
+const civImg = n => { const k = String(n || '').toLowerCase().replace(/[^a-z]/g, ''); return 'img/civs/' + (CIV_FILE[k] || k) + '.png'; };
+// dark in-game colours (blue, purple) vanish on a dark page: lift them toward white
+function vivid(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return '#8F8578';
+  let r = parseInt(m[1].slice(0, 2), 16), g = parseInt(m[1].slice(2, 4), 16), b = parseInt(m[1].slice(4), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (lum < 0.45) { const k = (0.45 - lum) * 1.1; r += (255 - r) * k; g += (255 - g) * k; b += (255 - b) * k; }
+  return '#' + [r, g, b].map(v => pad2(Math.round(v).toString(16))).join('');
+}
+async function getJson(url, quiet) {
+  try { const r = await fetch(url); if (!r.ok) return quiet ? null : Promise.reject(new Error('HTTP ' + r.status)); return await r.json(); }
+  catch (e) { if (quiet) return null; throw e; }
+}
+
+// ---------- ladder ranks (gold #N), cached 20 minutes ----------
+let ranks = null;
+async function loadRanks(lb) {
+  if (!LADDER_NAME[lb]) return;
+  const key = 'autoscout-match-ranks-' + lb;
+  try { const c = JSON.parse(localStorage.getItem(key) || 'null'); if (c && Date.now() - c.t < 20 * 60000) { ranks = new Map(c.d); return; } } catch (e) {}
+  const rows = [];
+  for (const page of [1, 2]) {
+    const j = await getJson(`${API}/leaderboards/${lb}?page=${page}&perPage=100`, true);
+    if (!j) break; (j.players || []).forEach(p => { if (p.rank <= 200) rows.push([Number(p.profileId), p.rank]); });
+  }
+  if (rows.length) { ranks = new Map(rows); try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), d: rows })); } catch (e) {} }
+}
+const rankTag = (lb, id) => { const r = ranks && ranks.get(Number(id)); return r ? `<span class="rk" title="Currently #${r} on the ${LADDER_NAME[lb]} ladder">#${r}</span>` : ''; };
+
+// ---------- model ----------
+let M = null, A = null, analysisState = 'loading';   // match, analysis, 'loading' | 'ok' | 'none' | 'live'
+let teams = [], players = [];
+
+function buildModel() {
+  teams = (M.teams || []).filter(t => (t.players || []).length).map((t, i) => ({ id: t.teamId, idx: i, players: t.players.map(p => Object.assign({ teamIdx: i }, p)) }));
+  players = teams.flatMap(t => t.players);
+  players.forEach(p => { p.col = vivid(p.colorHex); });
+  if (A) {
+    const used = new Set();
+    A.players.forEach(ap => {
+      let p = players.find(q => q.profileId != null && q.profileId === ap.profileId && !used.has(q));
+      if (!p) p = players.find(q => q.color === ap.colorId && !used.has(q));
+      if (!p) return; used.add(p); p.an = enrich(ap);
+    });
+  }
+}
+
+const ECO_UNITS = new Set(['Villager', 'Fishing Ship', 'Trade Cart', 'Trade Cog', 'Transport Ship']);
+const MIL_BUILD = new Set(['Barracks', 'Archery Range', 'Stable', 'Siege Workshop', 'Castle', 'Krepost', 'Donjon']);
+const MIL_TECH = /Armor|Mail|Fletching|Bodkin|Bracer|Forging|Iron Casting|Blast Furnace|Barding|Bloodlines|Husbandry|Ballistics|Siege|Chemistry|Squires|Arson|Conscription|Elite|Champion|Pikeman|Halberdier|Swordsman|Light Cavalry|Hussar|Heavy|Cavalier|Paladin|Crossbowman|Arbalester|Parthian|Thumb Ring|Gambesons|Logistica|Plate|Padded|Leather|Ring Archer|Supplies|Shipwright|Bearded|Redemption|Atonement|Sanctity|Fervor|Illumination|Devotion|Block Printing|Theocracy|Faith|Herbal|Heresy|Warwolf|Furor|Anarchy|Marauders|Yeomen|Kataparuto|Zealotry/;
+const AGE_TECH = /^(Feudal|Castle|Imperial) Age$/;
+
+function enrich(ap) {
+  const up = {}; (ap.uptimes || []).forEach(u => { up[u.age] = secs(u.timestamp); });
+  const ts = (ap.timeseries || []).map(r => ({ t: secs(r.timestamp), res: r.totalResources, obj: r.totalObjects })).filter(r => r.t != null);
+  const units = (ap.queuedUnits || []).map(u => ({ t: secs(u.timestamp), name: u.unit, n: u.amount || 1 })).filter(u => u.t != null);
+  const techs = (ap.queuedTechs || []).map(u => ({ t: secs(u.timestamp), name: u.unit })).filter(u => u.t != null);
+  const blds = (ap.queuedBuildings || []).map(u => ({ t: secs(u.timestamp), name: u.unit })).filter(u => u.t != null);
+  const mkt = (ap.market || []).map(u => ({ t: secs(u.timestamp), res: u.unit, amount: u.amount, type: u.type }));
+  const bounds = [up.feudal_age, up.castle_age, up.imperial_age].map(v => v == null ? Infinity : v);
+  const ageOf = t => bounds.filter(b => b <= t).length;     // 0 dark, 1 feudal, 2 castle, 3 imperial
+  const milB = blds.filter(b => MIL_BUILD.has(b.name)).sort((a, b) => a.t - b.t);
+  const eapm = []; Object.keys(ap.eapmPerMinute || {}).forEach(k => eapm.push([((+k) + 0.5) * 60, ap.eapmPerMinute[k]]));
+  eapm.sort((a, b) => a[0] - b[0]);
+  return {
+    up, ts, units, techs, blds, mkt, ageOf, eapmSeries: eapm, eapmAvg: ap.eapm,
+    resign: ap.resignation ? secs(ap.resignation.timestamp) : null,
+    villagers: units.filter(u => u.name === 'Villager').reduce((s, u) => s + u.n, 0),
+    tcs: 1 + blds.filter(b => b.name === 'Town Center').length,
+    milBuildings: milB.length, firstMil: milB[0] || null,
+    castles: blds.filter(b => b.name === 'Castle').length,
+    trades: mkt.length,
+    last: ts.length ? ts[ts.length - 1] : null,
+  };
+}
+
+// ---------- win chance ----------
+function computeOdds() {
+  if (teams.length !== 2 || !/^rm_/.test(M.leaderboardId || '')) return null;
+  const a = teams[0].players, b = teams[1].players;
+  if (a.length !== b.length || !a.concat(b).every(p => p.rating > 0)) return null;
+  try {
+    const lb = M.leaderboardId;
+    if (lb === 'rm_1v1_console' && a.length === 1) return { p: oddsFor('1v1', a[0], b[0], null, null, '').p, civs: true };
+    if (lb === 'rm_team_console') return { p: oddsTeam(a, b).p, civs: true };
+    return { p: oddsElo(a, b).p, civs: false };
+  } catch (e) { return null; }
+}
+
+// ---------- hero ----------
+const names = t => t.players.map(p => p.name).join(' & ');
+function playerHtml(p) {
+  const d = p.ratingDiff;
+  return `<div class="pl"><span class="pc" style="background:${p.col}"></span>
+    <img class="civ" src="${civImg(p.civName)}" alt="" onerror="this.style.visibility='hidden'">
+    <div class="who"><div class="nm">${p.profileId != null ? `<a href="player.html?id=${p.profileId}">${esc(p.name)}</a>` : esc(p.name)}</div><div class="cv">${esc(p.civName || '')}</div></div>
+    <div class="rt">${p.rating != null ? p.rating : ''}${rankTag(M.leaderboardId, p.profileId)}${d != null && d !== 0 ? `<small class="${d > 0 ? 'up' : 'dn'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</small>` : ''}</div></div>`;
+}
+function sideHtml(t) {
+  const won = t.players.some(p => p.won === true), lost = t.players.length && t.players.every(p => p.won === false);
+  return `<div class="side ${won ? 'win' : lost ? 'loss' : ''}"><div class="side-tag">${won ? 'Winner' : lost ? 'Defeated' : (M.finished ? 'No result recorded' : 'Playing')}</div>${t.players.map(playerHtml).join('')}</div>`;
+}
+function oddsHtml() {
+  const o = computeOdds(); if (!o || teams.length !== 2) return '';
+  const pc = pctShow(o.p), a = teams[0], b = teams[1];
+  const aWon = a.players.some(p => p.won === true), bWon = b.players.some(p => p.won === true);
+  const upset = (aWon && o.p <= 0.35) || (bWon && o.p >= 0.65);
+  return `<div class="odds"><div class="row"><span><b>${esc(names(a))}</b> ${pc}%</span><span>${100 - pc}% <b>${esc(names(b))}</b></span></div>
+    <div class="bar"><i style="width:${pc}%"></i></div>
+    <div class="why">Pre-game win chance${upset ? '<span class="upset">Upset</span>' : ''}: from both sides' ratings${o.civs ? ' and the civs played' : ' only (the civ model is fitted on console ladders)'}. A rough guide, not a result.</div></div>`;
+}
+function metaHtml() {
+  const t0 = M.started ? Date.parse(M.started) : NaN, t1 = M.finished ? Date.parse(M.finished) : NaN;
+  const bits = [];
+  bits.push(`<span><b>${esc(M.leaderboardName || M.gameModeName || 'Match')}</b></span>`);
+  if (M.mapName) bits.push(`<span>🗺 <b>${esc(M.mapName)}</b></span>`);
+  if (M.server) bits.push(`<span>${esc(M.server)}</span>`);
+  if (M.finished) bits.push(`<span>${esc(ago(M.finished))}${t1 > t0 ? ' · ' + real((t1 - t0) / 1000) + ' real time' : ''}</span>`);
+  else if (M.started) bits.push(`<span>In progress, started ${esc(ago(M.started))}</span>`);
+  if (A && A.duration) { const d = secs(A.duration); if (d) bits.push(`<span title="The in-game clock at the end of the recording">⏱ ${clk(d)} game clock</span>`); }
+  bits.push(`<span>#${esc(M.matchId)}</span>`);
+  bits.push(`<a href="https://www.aoe2companion.com/matches/${esc(M.matchId)}" target="_blank" rel="noopener">AoE2 Companion ↗</a>`);
+  const first = players.find(p => p.profileId != null);
+  if (M.finished && first) bits.push(`<a href="https://aoe.ms/replay/?gameId=${esc(M.matchId)}&profileId=${first.profileId}" target="_blank" rel="noopener" title="Download the recording (.aoe2record) to watch it in Age of Empires II on a PC">⬇ Replay</a>`);
+  return `<div class="meta">${bits.join('')}</div>`;
+}
+function heroHtml() {
+  const sides = teams.map(sideHtml);
+  const grid = teams.length === 2 ? `<div class="sides">${sides[0]}<div class="vs">VS</div>${sides[1]}</div>`
+    : `<div class="sides" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">${sides.join('')}</div>`;
+  const tag = teams.length === 2 && teams.every(t => t.players.length === 1) ? '1v1' : teams.map(t => t.players.length).join('v');
+  return `<div class="card"><div class="crumbs"><a href="index.html">Auto Scout</a> › Match</div>
+    <h1 class="mt">${esc(M.mapName || 'Match')}</h1><p class="mt-sub">${esc(tag)} · ${esc(M.leaderboardName || M.gameModeName || '')}</p>
+    ${grid}${metaHtml()}${oddsHtml()}</div>`;
+}
+
+// ---------- key moments ----------
+function momentsHtml() {
+  const out = [];
+  const withA = players.filter(p => p.an);
+  if (teams.length === 2) {
+    const w = teams.find(t => t.players.some(p => p.won === true)), l = w && teams.find(t => t !== w);
+    if (w && l) {
+      const resigned = l.players.map(p => p.an && p.an.resign).filter(v => v != null);
+      out.push(`<b>${esc(names(w))}</b> beat <b>${esc(names(l))}</b>${resigned.length ? `, who resigned at ${clk(Math.min(...resigned))} on the game clock` : ''}.`);
+    }
+  }
+  [['feudal_age', 'Feudal'], ['castle_age', 'Castle'], ['imperial_age', 'Imperial']].forEach(([k, label]) => {
+    const got = withA.filter(p => p.an.up[k] != null).sort((x, y) => x.an.up[k] - y.an.up[k]);
+    if (got.length >= 2) { const gap = got[1].an.up[k] - got[0].an.up[k]; if (gap >= 5) out.push(`${label} Age: <b>${esc(got[0].name)}</b> got there first at ${clk(got[0].an.up[k])}, ${clk(gap)} ahead of ${esc(got[1].name)}.`); }
+    else if (got.length === 1 && withA.length >= 2 && k !== 'feudal_age') out.push(`Only <b>${esc(got[0].name)}</b> reached the ${label} Age (${clk(got[0].an.up[k])}).`);
+  });
+  if (withA.length >= 2) {
+    const v = withA.slice().sort((x, y) => y.an.villagers - x.an.villagers);
+    if (v[0].an.villagers - v[v.length - 1].an.villagers >= 10) out.push(`<b>${esc(v[0].name)}</b> queued ${v[0].an.villagers} villagers against ${v[v.length - 1].an.villagers} for ${esc(v[v.length - 1].name)}.`);
+  }
+  teams.forEach(t => {
+    const tot = {}; t.players.forEach(p => p.an && p.an.units.forEach(u => { if (!ECO_UNITS.has(u.name)) tot[u.name] = (tot[u.name] || 0) + u.n; }));
+    const top = Object.entries(tot).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    if (top.length) out.push(`<b>${esc(names(t))}</b> built mostly ${top.map(([n, c]) => `${c} ${esc(n)}`).join(', ')}.`);
+  });
+  if (!out.length) return '';
+  return `<div class="card"><h2>Key moments</h2><p class="desc">Read from the recording's commands: what each player ordered, and when.</p><ul class="moments">${out.map(s => `<li>${s}</li>`).join('')}</ul></div>`;
+}
+
+// ---------- by the numbers ----------
+function numbersHtml() {
+  const ps = players.filter(p => p.an); if (!ps.length) return '';
+  const head = ps.map(p => `<th class="n"><span class="ph"><i style="background:${p.col}"></i>${esc(p.name)}</span></th>`).join('');
+  const ageRow = (k, label) => {
+    const vals = ps.map(p => p.an.up[k]), have = vals.filter(v => v != null), best = have.length ? Math.min(...have) : null;
+    return `<tr><td>${label}</td>${vals.map(v => v == null ? '<td class="n">—</td>' : `<td class="n">${clk(v)}${best != null && ps.length > 1 ? (v === best ? '<span class="dl best">first</span>' : `<span class="dl">+${clk(v - best)}</span>`) : ''}</td>`).join('')}</tr>`;
+  };
+  const row = (label, f) => `<tr><td>${label}</td>${ps.map(p => `<td class="n">${f(p.an, p)}</td>`).join('')}</tr>`;
+  return `<div class="card"><h2>By the numbers</h2><p class="desc">Age-up times are when the age arrived on the game clock. The grey gap is how far behind the fastest player they were.</p>
+    <div class="scroll"><table class="st"><thead><tr><th></th>${head}</tr></thead><tbody>
+    ${ageRow('feudal_age', 'Reached Feudal Age')}${ageRow('castle_age', 'Reached Castle Age')}${ageRow('imperial_age', 'Reached Imperial Age')}
+    ${row('Villagers queued', a => a.villagers)}${row('Town Centers', a => a.tcs)}
+    ${row('Military buildings', a => a.milBuildings)}${row('First military building', a => a.firstMil ? `${esc(a.firstMil.name)} · ${clk(a.firstMil.t)}` : '—')}
+    ${row('Castles built', a => a.castles)}${row('Market trades', a => a.trades)}${row('Average eAPM', a => a.eapmAvg != null ? a.eapmAvg : '—')}
+    ${row('Objects at the end', a => a.last ? a.last.obj : '—')}${row('Resources held at the end', a => a.last ? a.last.res.toLocaleString() : '—')}
+    ${ps.some(p => p.an.resign != null) ? row('Resigned', a => a.resign != null ? clk(a.resign) : '—') : ''}
+    </tbody></table></div></div>`;
+}
+
+// ---------- charts ----------
+const charts = [];
+function niceTicks(lo, hi, n) {
+  if (hi <= lo) hi = lo + 1;
+  const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+  const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag, out = [];
+  for (let v = Math.floor(lo / step) * step; v < hi + step * 0.999; v += step) out.push(Math.round(v * 1e6) / 1e6);
+  return out;
+}
+const abbr = v => Math.abs(v) >= 1000 ? (v / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(Math.round(v));
+function drawChart(host, cfg) {
+  const W = Math.max(280, host.clientWidth || 640), H = cfg.h || 210, L = 42, R = 10, T = 18, B = 26;
+  const xMax = cfg.xMax || 1;
+  const all = cfg.series.flatMap(s => s.pts.map(p => p[1]));
+  let lo = cfg.zero ? Math.min(0, ...all) : 0, hi = Math.max(1, ...all);
+  if (cfg.sym) { const m = Math.max(Math.abs(lo), Math.abs(hi)); lo = -m; hi = m; }
+  const ticks = niceTicks(lo, hi, 4); lo = ticks[0]; hi = ticks[ticks.length - 1];
+  const X = x => L + (W - L - R) * x / xMax, Y = y => T + (H - T - B) * (1 - (y - lo) / ((hi - lo) || 1));
+  const xs = xMax / 60, xstep = [1, 2, 5, 10, 15, 20, 30].find(s => xs / s <= 9) || 30;
+  let g = '';
+  ticks.forEach(v => { g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v === 0 && cfg.zero ? '#5C544A' : '#2a241d'}" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="10.5" fill="#8F8578">${cfg.yFmt ? cfg.yFmt(v) : abbr(v)}</text>`; });
+  for (let m = 0; m <= xs + 0.001; m += xstep) g += `<text x="${X(m * 60)}" y="${H - 8}" text-anchor="middle" font-size="10.5" fill="#8F8578">${m}</text>`;
+  g += `<text x="${W - R}" y="${H - 8}" text-anchor="end" font-size="10" fill="#5C544A">min</text>`;
+  if (cfg.fill) {
+    const s = cfg.series[0], base = Y(0), d = s.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ') + ` L${X(s.pts[s.pts.length - 1][0]).toFixed(1)},${base} L${X(s.pts[0][0]).toFixed(1)},${base} Z`;
+    const id = 'cp' + Math.random().toString(36).slice(2, 7);
+    g += `<defs><clipPath id="${id}a"><rect x="0" y="0" width="${W}" height="${base}"/></clipPath><clipPath id="${id}b"><rect x="0" y="${base}" width="${W}" height="${H}"/></clipPath></defs>
+      <path d="${d}" fill="${cfg.fill[0]}" fill-opacity=".38" clip-path="url(#${id}a)"/><path d="${d}" fill="${cfg.fill[1]}" fill-opacity=".38" clip-path="url(#${id}b)"/>`;
+  }
+  (cfg.marks || []).forEach(mk => { g += `<line x1="${X(mk.t)}" x2="${X(mk.t)}" y1="${T}" y2="${H - B}" stroke="${mk.color}" stroke-opacity=".55" stroke-dasharray="3 3"/><text x="${X(mk.t)}" y="${T - 5}" text-anchor="middle" font-size="10" font-weight="700" fill="${mk.color}">${mk.label}</text>`; });
+  cfg.series.forEach(s => {
+    const d = s.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
+    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${cfg.fill ? 1.6 : 1.7}" stroke-linejoin="round" stroke-linecap="round" opacity=".95"/>`;
+  });
+  g += `<line id="cx" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="#EDE8DD" stroke-opacity=".45" style="display:none"/>`;
+  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(cfg.label || 'chart')}">${g}<rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg><div class="tip"></div>`;
+  const svg = host.querySelector('svg'), tip = host.querySelector('.tip'), cx = svg.querySelector('#cx');
+  const at = (pts, x) => { let a = 0, b = pts.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (pts[m][0] <= x) a = m; else b = m; } return Math.abs(pts[a][0] - x) <= Math.abs(pts[b][0] - x) ? pts[a] : pts[b]; };
+  const move = e => {
+    const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * (W / r.width);
+    if (px < L || px > W - R) { tip.style.display = 'none'; cx.style.display = 'none'; return; }
+    const x = (px - L) / (W - L - R) * xMax;
+    const rows = cfg.series.map(s => { const p = at(s.pts, x); return `<div><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${s.color};margin-right:6px"></i>${esc(s.label)}: <b>${cfg.tipFmt ? cfg.tipFmt(p[1]) : Math.round(p[1]).toLocaleString()}</b></div>`; }).join('');
+    tip.innerHTML = `<div style="color:#8F8578;margin-bottom:2px">${cfg.timeFmt ? cfg.timeFmt(x) : clk(x)}</div>${rows}`;
+    tip.style.display = 'block';
+    const tw = tip.offsetWidth; let left = (px / W) * r.width + 14; if (left + tw > r.width) left = (px / W) * r.width - tw - 14;
+    tip.style.left = Math.max(0, left) + 'px'; tip.style.top = '8px';
+    cx.setAttribute('x1', px); cx.setAttribute('x2', px); cx.style.display = '';
+  };
+  svg.addEventListener('pointermove', move); svg.addEventListener('pointerdown', move);
+  svg.addEventListener('pointerleave', () => { tip.style.display = 'none'; cx.style.display = 'none'; });
+}
+function addChart(id, cfg) { charts.push({ id, cfg }); }
+function paintCharts() { charts.forEach(c => { const h = document.getElementById(c.id); if (h) drawChart(h, c.cfg); }); }
+const legendHtml = ps => `<div class="legend">${ps.map(p => `<span><i style="background:${p.col}"></i>${esc(p.name)}</span>`).join('')}</div>`;
+
+let leadMode = 'res';
+function chartsHtml() {
+  const ps = players.filter(p => p.an && p.an.ts.length); if (!ps.length) return '';
+  charts.length = 0;
+  const xMax = Math.max(...ps.map(p => p.an.ts[p.an.ts.length - 1].t), 60);
+  const few = ps.length <= 4, ageLabel = { feudal_age: 'F', castle_age: 'C', imperial_age: 'I' };
+  const marks = few ? ps.flatMap(p => Object.keys(ageLabel).filter(k => p.an.up[k] != null).map(k => ({ t: p.an.up[k], label: ageLabel[k], color: p.col }))) : [];
+  const ser = f => ps.map(p => ({ label: p.name, color: p.col, pts: f(p.an) })).filter(s => s.pts.length);
+  addChart('ch-res', { series: ser(a => a.ts.map(r => [r.t, r.res])), xMax, marks, label: 'Total resources over time' });
+  addChart('ch-obj', { series: ser(a => a.ts.map(r => [r.t, r.obj])), xMax, marks, label: 'Total objects over time' });
+  addChart('ch-apm', { series: ser(a => a.eapmSeries), xMax, label: 'Effective actions per minute', timeFmt: x => 'Minute ' + Math.floor(x / 60), tipFmt: v => Math.round(v) });
+  const leadOk = teams.length === 2 && teams.every(t => t.players.every(p => p.an && p.an.ts.length));
+  const tmark = few ? '<p class="desc" style="margin:-6px 0 10px">Dotted lines mark each player\'s age-ups: F Feudal, C Castle, I Imperial.</p>' : '';
+  return `<div class="card"><h2>Resources</h2><p class="desc">Everything a player has banked or is carrying, over the game clock.</p>${legendHtml(ps)}${tmark}<div class="chart" id="ch-res"></div></div>
+    <div class="card"><h2>Objects</h2><p class="desc">How many things each player owns: villagers, army, buildings. A steadily rising line is a growing empire.</p>${legendHtml(ps)}<div class="chart" id="ch-obj"></div></div>
+    ${leadOk ? `<div class="card"><div class="head-row"><div><h2>Who's ahead</h2><p class="desc">Above the line is <b style="color:${teams[0].players[0].col}">${esc(names(teams[0]))}</b>, below it is <b style="color:${teams[1].players[0].col}">${esc(names(teams[1]))}</b>.</p></div>
+      <div class="seg" id="lead-seg"><button data-m="res" class="on">Resources</button><button data-m="obj">Objects</button></div></div><div class="chart" id="ch-lead"></div></div>` : ''}
+    <div class="card"><h2>Actions per minute</h2><p class="desc">Effective actions per minute (eAPM): commands that actually did something, counted each game minute.</p>${legendHtml(ps)}<div class="chart" id="ch-apm"></div></div>`;
+}
+function leadCfg() {
+  const tm = teams.map(t => t.players.filter(p => p.an));
+  const grid = []; const xMax = Math.max(...players.filter(p => p.an && p.an.ts.length).map(p => p.an.ts[p.an.ts.length - 1].t));
+  const val = (p, t) => { const a = p.an.ts; if (!a.length || t < a[0].t) return a.length ? a[0][leadMode] : 0; let lo = 0, hi = a.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (a[m].t <= t) lo = m; else hi = m; } return a[lo][leadMode]; };
+  for (let t = 0; t <= xMax; t += 15) grid.push(t);
+  const pts = grid.map(t => [t, tm[0].reduce((s, p) => s + val(p, t), 0) - tm[1].reduce((s, p) => s + val(p, t), 0)]);
+  return { series: [{ label: 'Lead', color: '#EDE8DD', pts }], xMax, zero: true, sym: true, fill: [teams[0].players[0].col, teams[1].players[0].col], label: 'Lead over time', tipFmt: v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v)).toLocaleString() };
+}
+
+// ---------- units by age ----------
+const AGE_NAMES = ['Dark', 'Feudal', 'Castle', 'Imperial'];
+function unitsHtml() {
+  const ps = players.filter(p => p.an && p.an.units.length); if (!ps.length) return '';
+  const box = p => {
+    const rows = {};
+    p.an.units.forEach(u => { const r = rows[u.name] || (rows[u.name] = [0, 0, 0, 0]); r[p.an.ageOf(u.t)] += u.n; });
+    const list = Object.entries(rows).sort((a, b) => (ECO_UNITS.has(a[0]) ? 1 : 0) - (ECO_UNITS.has(b[0]) ? 1 : 0) || b[1].reduce((x, y) => x + y) - a[1].reduce((x, y) => x + y));
+    return `<div class="box"><h3><span class="ph"><i style="width:9px;height:9px;border-radius:50%;background:${p.col};display:inline-block"></i>${esc(p.name)}</span><span class="dl">${esc(p.civName || '')}</span></h3>
+      <div class="scroll"><table class="st"><thead><tr><th>Unit</th>${AGE_NAMES.map(a => `<th class="n">${a}</th>`).join('')}<th class="n">All</th></tr></thead><tbody>
+      ${list.map(([n, r]) => `<tr class="${ECO_UNITS.has(n) ? 'sub-row' : ''}"><td>${esc(n)}</td>${r.map(v => `<td class="n">${v || '·'}</td>`).join('')}<td class="n"><b>${r.reduce((x, y) => x + y)}</b></td></tr>`).join('')}</tbody></table></div></div>`;
+  };
+  return `<div class="card"><h2>Units queued, by age</h2><p class="desc">Every unit a player ordered, grouped by the age it was ordered in. This counts orders, so a unit that was queued and then lost still shows.</p><div class="ages">${ps.map(box).join('')}</div></div>`;
+}
+
+// ---------- build order ----------
+let boMode = 'all', boAll = false;
+function boHtml() {
+  const ps = players.filter(p => p.an); if (!ps.length) return '';
+  const per = ps.map(p => {
+    const rows = new Map();
+    const add = (t, kind, text, n) => { const m = Math.floor(t / 60); const r = rows.get(m) || new Map(); const k = kind + '|' + text; r.set(k, { kind, text, n: ((r.get(k) || { n: 0 }).n) + n }); rows.set(m, r); };
+    p.an.units.forEach(u => { if (boMode === 'mil' && ECO_UNITS.has(u.name)) return; add(u.t, u.name === 'Villager' ? 'v' : 'u', u.name, u.n); });
+    p.an.blds.forEach(b => { if (boMode === 'mil' && !MIL_BUILD.has(b.name)) return; add(b.t, 'b', b.name, 1); });
+    p.an.techs.forEach(x => { const age = AGE_TECH.test(x.name); if (boMode === 'mil' && !age && !MIL_TECH.test(x.name)) return; add(x.t, age ? 'a' : 't', x.name, 1); });
+    return rows;
+  });
+  const minutes = [...new Set(per.flatMap(r => [...r.keys()]))].sort((a, b) => a - b);
+  const shown = boAll ? minutes : minutes.filter(m => m < 20);
+  const cols = `54px repeat(${ps.length}, minmax(190px, 1fr))`;
+  let g = `<div class="bo" style="grid-template-columns:${cols};min-width:${54 + 190 * ps.length}px"><div class="hd"></div>${ps.map(p => `<div class="hd"><i style="background:${p.col}"></i>${esc(p.name)}</div>`).join('')}`;
+  shown.forEach(m => {
+    g += `<div class="tm">${m}:00</div>`;
+    per.forEach(r => {
+      const items = r.get(m);
+      g += `<div><div class="chips">${items ? [...items.values()].map(it => `<span class="chip ${it.kind}">${it.n > 1 ? it.n + '× ' : ''}${esc(it.text)}</span>`).join('') : ''}</div></div>`;
+    });
+  });
+  g += '</div>';
+  return `<div class="card"><div class="head-row"><div><h2>Build order</h2><p class="desc">What each player queued, minute by minute on the game clock: <span class="chip v">villagers</span> <span class="chip u">units</span> <span class="chip b">buildings</span> <span class="chip t">techs</span> <span class="chip a">age-ups</span>. Age-up chips show when the research was started.</p></div>
+    <div class="seg" id="bo-seg"><button data-m="all" class="${boMode === 'all' ? 'on' : ''}">All</button><button data-m="mil" class="${boMode === 'mil' ? 'on' : ''}">Military</button></div></div>
+    <div class="scroll">${g}</div>${minutes.length > shown.length ? `<button class="more" id="bo-more">Show all ${minutes.length} minutes</button>` : (boAll && minutes.some(m => m >= 20) ? '<button class="more" id="bo-less">Show the first 20 minutes</button>' : '')}</div>`;
+}
+
+// ---------- settings ----------
+function settingsHtml() {
+  const kv = (k, v) => v == null || v === '' ? '' : `<div><span>${k}</span><span>${esc(v)}</span></div>`;
+  const fl = (k, v) => `<div class="flag ${v ? 'on' : ''}"><span>${v ? '☑' : '☐'}</span><span>${k}</span></div>`;
+  const seed = A && A.map && A.map.seed;
+  return `<div class="card"><details class="cc"><summary><h2>Game settings</h2></summary><div class="set">
+    ${kv('Game mode', M.gameModeName)}${kv('Map', M.mapName)}${kv('Map size', M.mapSizeName)}${kv('Map seed', seed)}${kv('AI difficulty', M.difficultyName)}${kv('Resources', M.resourcesName)}
+    ${kv('Population', M.population)}${kv('Game speed', M.speedName)}${kv('Reveal map', M.revealMapName)}${kv('Starting age', M.startingAgeName)}${kv('Ending age', M.endingAgeName)}
+    ${kv('Treaty length', M.treatyLength != null ? M.treatyLength + ' minutes' : '')}${kv('Victory', M.victoryName)}${kv('Patch', M.patch)}</div>
+    <div class="set">${fl('Lock teams', M.lockTeams)}${fl('Team together', M.teamTogether)}${fl('Team positions', M.teamPositions)}${fl('Shared exploration', M.sharedExploration)}
+    ${fl('Lock speed', M.lockSpeed)}${fl('Allow cheats', M.allowCheats)}${fl('Turbo mode', M.turboMode)}${fl('Full tech tree', M.fullTechTree)}${fl('Empire Wars mode', M.empireWarsMode)}${fl('Sudden Death mode', M.suddenDeathMode)}${fl('Regicide mode', M.regicideMode)}${fl('Antiquity mode', M.antiquityMode)}${fl('Record game', M.recordGame)}</div></details></div>`;
+}
+
+// ---------- page ----------
+function analysisNote() {
+  if (analysisState === 'loading') return '<div class="card"><div class="loading">Reading the replay analysis… (a few seconds)</div></div>';
+  if (analysisState === 'live') return '<div class="card"><div class="empty">This game is still going. The charts, build orders and army breakdown appear a few minutes after it ends.</div></div>';
+  if (analysisState === 'none') return '<div class="card"><div class="empty">There is no replay analysis for this game. It usually appears a few minutes after a game ends, and a few recordings can\'t be read.</div></div>';
+  return '';
+}
+function render() {
+  document.title = (teams.length ? teams.map(names).join(' vs ') + ' · ' : '') + (M.mapName || 'Match') + ' — AoE2 Auto Scout';
+  app.innerHTML = heroHtml() + (analysisState === 'ok' ? momentsHtml() + numbersHtml() + chartsHtml() + unitsHtml() + boHtml() : analysisNote()) + settingsHtml() +
+    `<p class="credit">Match details and replay analysis come from <a href="https://www.aoe2companion.com" target="_blank" rel="noopener">AoE2 Companion</a>, which reads each recording's list of commands. That is a good guide but not exact: the recording does not say when buildings are destroyed, and some numbers are estimates.</p>`;
+  wire(); paintCharts();
+}
+function wire() {
+  const seg = document.getElementById('lead-seg');
+  if (seg) {
+    const cfg = leadCfg(); charts.push({ id: 'ch-lead', cfg });
+    seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; leadMode = b.dataset.m; seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); const c = charts.find(c => c.id === 'ch-lead'); c.cfg = leadCfg(); drawChart(document.getElementById('ch-lead'), c.cfg); });
+  }
+  const bs = document.getElementById('bo-seg');
+  if (bs) bs.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; boMode = b.dataset.m; redrawBo(); });
+  const more = document.getElementById('bo-more'); if (more) more.addEventListener('click', () => { boAll = true; redrawBo(); });
+  const less = document.getElementById('bo-less'); if (less) less.addEventListener('click', () => { boAll = false; redrawBo(); });
+}
+function redrawBo() { const c = document.getElementById('bo-seg'); if (!c) return; const card = c.closest('.card'); const tmp = document.createElement('div'); tmp.innerHTML = boHtml(); card.replaceWith(tmp.firstElementChild); wire(); }
+
+async function main() {
+  if (!/^\d{5,12}$/.test(matchId)) { app.innerHTML = '<div class="card"><div class="empty">Add a match number to the link, like <code>match.html?id=529211636</code>.</div></div>'; return; }
+  try { M = await getJson(`${API}/matches/${matchId}?language=en&use_enums=true`); }
+  catch (e) { app.innerHTML = '<div class="card"><div class="empty">Could not find match ' + esc(matchId) + '. Check the number, or try again in a moment.</div></div>'; return; }
+  if (!M || !M.matchId) { app.innerHTML = '<div class="card"><div class="empty">Could not find match ' + esc(matchId) + '.</div></div>'; return; }
+  buildModel();
+  analysisState = M.finished ? 'loading' : 'live';
+  matchRedraw = () => { if (M) { const o = document.querySelector('.odds'); if (o) { const t = document.createElement('div'); t.innerHTML = oddsHtml(); if (t.firstElementChild) o.replaceWith(t.firstElementChild); } } };
+  loadCivStats();
+  render();
+  loadRanks(M.leaderboardId).then(() => { if (ranks) render(); });
+  if (!M.finished) return;
+  A = await getJson(`${API}/matches/${matchId}/analysis?language=en`, true);
+  if (A && A.players && A.players.length) { analysisState = 'ok'; buildModel(); } else analysisState = 'none';
+  render();
+}
+let rz = 0;
+window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(paintCharts, 150); });
+main();
+})();
+</script>
+</body>
+</html>
