@@ -2,13 +2,13 @@
 // o = what to do in Feudal Age and what the civ does well, t = what it makes you defend against, f = type of that threat, c = how sure (H/M/L).
 const CIV_PLAYBOOK = {
  "Armenians": {
-  "o": "Men-at-Arms or scouts. Infantry is a strength (Barracks upgrades arrive early); Composite Bowmen from Castle Age.",
+  "o": "Men-at-Arms, Spearmen or Skirmishers in Feudal Age. Infantry is a strength (Barracks upgrades arrive early); Composite Bowmen from Castle Age.",
   "t": "Infantry mass + Composite Bowmen",
   "f": "infantry",
   "c": "M"
  },
  "Aztecs": {
-  "o": "Men-at-Arms with Skirmisher support. Infantry and Monks are the strength; Jaguar Warriors in Castle Age.",
+  "o": "Archers in Feudal Age, with Skirmishers or Men-at-Arms to back them. Infantry and Monks are the strength; Jaguar Warriors in Castle Age.",
   "t": "Jaguar infantry + Monks + Skirmishers",
   "f": "infantry",
   "c": "M"
@@ -86,13 +86,13 @@ const CIV_PLAYBOOK = {
   "c": "L"
  },
  "Dravidians": {
-  "o": "Skirmishers and Men-at-Arms with cheap Barracks upgrades; Urumi Swordsmen in Castle Age.",
+  "o": "Archers in Feudal Age, with Skirmishers or Men-at-Arms (cheap Barracks upgrades); Urumi Swordsmen in Castle Age.",
   "t": "Skirmishers + Urumi + Elephant Archers",
   "f": "infantry",
   "c": "L"
  },
  "Ethiopians": {
-  "o": "Scouts into Archers. Free resources on every Age-up; fast-firing archers.",
+  "o": "Archers in Feudal Age. Free resources on every Age-up; fast-firing archers.",
   "t": "Fast-firing archers + Shotels",
   "f": "archers",
   "c": "M"
@@ -134,7 +134,7 @@ const CIV_PLAYBOOK = {
   "c": "H"
  },
  "Incas": {
-  "o": "Skirmishers or Men-at-Arms; Kamayuks in Castle Age. Infantry is the strength.",
+  "o": "Scouts in Feudal Age, or Skirmishers and Men-at-Arms; Kamayuks in Castle Age. Infantry is the strength.",
   "t": "Kamayuks + Slingers",
   "f": "infantry",
   "c": "M"
@@ -146,7 +146,7 @@ const CIV_PLAYBOOK = {
   "c": "M"
  },
  "Japanese": {
-  "o": "Men-at-Arms (infantry attacks faster); Samurai in Castle Age.",
+  "o": "Archers or Men-at-Arms (infantry attacks faster); Samurai in Castle Age.",
   "t": "Samurai + Trebuchets",
   "f": "infantry",
   "c": "M"
@@ -188,7 +188,7 @@ const CIV_PLAYBOOK = {
   "c": "M"
  },
  "Malay": {
-  "o": "Very fast Age-ups: Men-at-Arms or Archers while you go up; Karambit Warriors in Castle Age.",
+  "o": "Very fast Age-ups: Archers (or Men-at-Arms) while you go up; Karambit Warriors in Castle Age.",
   "t": "Battle Elephants + Karambits",
   "f": "elephants",
   "c": "M"
@@ -242,7 +242,7 @@ const CIV_PLAYBOOK = {
   "c": "M"
  },
  "Romans": {
-  "o": "Men-at-Arms or scouts; infantry is tough. Cheap Scorpions help.",
+  "o": "Men-at-Arms in Feudal Age; infantry is tough. Cheap Scorpions help.",
   "t": "Legionaries + Scorpions",
   "f": "infantry",
   "c": "M"
@@ -290,13 +290,13 @@ const CIV_PLAYBOOK = {
   "c": "M"
  },
  "Teutons": {
-  "o": "Men-at-Arms with Towers; cheap farms. Defense and infantry are the strength.",
+  "o": "Archers or Men-at-Arms with Towers; cheap farms. Defense and infantry are the strength.",
   "t": "Teutonic Knights + Halberdiers + siege",
   "f": "infantry",
   "c": "H"
  },
  "Tupi": {
-  "o": "Skirmishers and Archers; extra resources to start.",
+  "o": "Scouts, Skirmishers and Archers; extra resources to start.",
   "t": "Archers + Ibirapema",
   "f": "archers",
   "c": "L"
@@ -320,7 +320,7 @@ const CIV_PLAYBOOK = {
   "c": "M"
  },
  "Vikings": {
-  "o": "Men-at-Arms drush (extra HP). Infantry is the strength.",
+  "o": "Archers or a Men-at-Arms drush (extra HP). Infantry is the strength.",
   "t": "Berserks + Champions",
   "f": "infantry",
   "c": "M"
