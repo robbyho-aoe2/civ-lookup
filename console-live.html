@@ -120,6 +120,8 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 .g-tip b{color:var(--text);font-weight:600;}
 .g-tip div+div{margin-top:4px;}
 .g-tipnote{grid-column:1/-1;font-size:10.5px;color:var(--text3);}
+.g-tipnote a{color:var(--text2);text-decoration:underline;text-underline-offset:2px;margin-left:4px;white-space:nowrap;}
+.g-tipnote a:hover{color:var(--amberL);}
 @media (max-width:640px){.g-tips{grid-template-columns:1fr;}}
 .g-scoutrow{grid-column:1/-1;}
 .g-scout{font:inherit;font-size:11px;font-weight:700;padding:3px 11px;border-radius:20px;border:1px solid var(--border2);background:var(--surf);color:var(--amberL);cursor:pointer;}
@@ -562,7 +564,7 @@ function cardTips(m, pl) {
   if (!p.civName || !q.civName || !pbOf(p.civName) || !pbOf(q.civName)) return '';
   const open = tipsOpen.has(m.matchId);
   return `<div class="g-tipsrow"><button type="button" class="g-tipsbtn" data-id="${m.matchId}">${open ? 'Hide tips' : 'How to play this matchup'}</button></div>` +
-    (open ? `<div class="g-tips">${tipPanel(p, q, m.mapName)}${tipPanel(q, p, m.mapName)}<div class="g-tipnote">Rules of thumb from each civ's strengths, not a build order. Tap a civ icon for its full card.</div></div>` : '');
+    (open ? `<div class="g-tips">${tipPanel(p, q, m.mapName)}${tipPanel(q, p, m.mapName)}<div class="g-tipnote">Rules of thumb from each civ's strengths, not a build order. Tap a civ icon for its full card. <a href="https://discord.gg/2uRZG6qSyy" target="_blank" rel="noopener">Make a suggestion on how to play this matchup</a></div></div>` : '');
 }
 const scoutOpen = new Set();   // matchIds whose full report is open
 function cardScout(m, pl) {
