@@ -134,7 +134,7 @@ const CIV_PLAYBOOK = {
   "c": "H"
  },
  "Incas": {
-  "o": "Scouts in Feudal Age, or Skirmishers and Men-at-Arms; Kamayuks in Castle Age. Infantry is the strength.",
+  "o": "Skirmishers or Men-at-Arms; Kamayuks in Castle Age. Infantry is the strength.",
   "t": "Kamayuks + Slingers",
   "f": "infantry",
   "c": "M"
@@ -296,7 +296,7 @@ const CIV_PLAYBOOK = {
   "c": "H"
  },
  "Tupi": {
-  "o": "Scouts, Skirmishers and Archers; extra resources to start.",
+  "o": "Skirmishers and Archers; extra resources to start.",
   "t": "Archers + Ibirapema",
   "f": "archers",
   "c": "L"
