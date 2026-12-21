@@ -274,7 +274,7 @@ function standingsTable(rows) {
 // Sat Dec 19: team game with designated roles on Hideout. Team A won.
 const CCL_GAME = {
   until: '2026-12-21T17:00:00Z',
-  match: 'https://www.aoe2companion.com/matches/528843731',
+  match: 'match.html?id=528843731',
   title: 'Role Teams',
   when: 'Saturday, December 19, 2026 · 12:41 PM ET',
   setup: '4v4 team game · Designated roles · Hideout',
@@ -334,8 +334,8 @@ if (gameOn) {
   document.getElementById('game-body' + sfx).innerHTML =
     `<div class="game-head">${g.map ? `<img src="img/maps/${g.map}.jpg" alt="" width="56" height="56">` : ''}<div><h2>${esc(g.title)}</h2><div class="game-when">${esc(g.when)}</div><div class="game-when">${esc(g.setup)}</div></div></div>` +
     `<p class="game-story">${esc(g.story)}</p>` +
-    (res || tres ? `<div class="game-result"><b>${esc((res || tres).headline)}</b><span>${esc((res || tres).detail)}</span>${g.match ? `<a href="${g.match}" target="_blank" rel="noopener" style="color:var(--text);font-weight:600">View the game on AoE2 Companion</a>` : ''}</div>` : '') +
-    (g.placings ? `<div class="game-result"><b>${esc(g.result.headline)}</b><span>${esc(g.result.detail)}</span>${g.match ? `<a href="${g.match}" target="_blank" rel="noopener" style="color:var(--text);font-weight:600">View the game on AoE2 Companion</a>` : ''}</div>` +
+    (res || tres ? `<div class="game-result"><b>${esc((res || tres).headline)}</b><span>${esc((res || tres).detail)}</span>${g.match ? `<a href="${g.match}" target="_blank" rel="noopener" style="color:var(--text);font-weight:600">View the match page</a>` : ''}</div>` : '') +
+    (g.placings ? `<div class="game-result"><b>${esc(g.result.headline)}</b><span>${esc(g.result.detail)}</span>${g.match ? `<a href="${g.match}" target="_blank" rel="noopener" style="color:var(--text);font-weight:600">View the match page</a>` : ''}</div>` +
       `<div class="overflow-x" style="margin:0 0 16px"><table><thead><tr><th class="num">#</th><th>Player</th><th>Colour · civ</th><th>Secret mission</th><th class="num">Place</th><th class="num">Mission</th><th class="num">Kills</th><th class="num">Pts</th></tr></thead><tbody>${g.placings.map(r => `<tr><td class="num">${r[0]}</td><td><a href="player.html?id=${r[2]}" class="x-plink">${esc(r[1])}</a></td><td>${esc(r[3])} · ${esc(r[4])}</td><td>${esc(r[6])}</td><td class="num">${r[5]}</td><td class="num">+${r[7]}</td><td class="num">+${r[8]}</td><td class="num"><b>${r[5] + r[7] + r[8]}</b></td></tr>`).join('')}</tbody></table></div>` : '') +
     (g.ffa ? `<div class="game-result"><b>${esc(g.result.headline)}</b><span>${esc(g.result.detail)}</span></div>` +
       `<div class="overflow-x" style="margin:0 0 16px"><table><thead><tr><th class="num">#</th><th>Player</th><th class="num">Pts</th></tr></thead><tbody>${g.ffa.map(r => `<tr><td class="num${r[0] === 1 ? ' pos-1' : ''}">${r[0]}</td><td><a href="player.html?id=${r[2]}" class="x-plink">${esc(r[1])}</a></td><td class="num"><b>${r[3]}</b></td></tr>`).join('')}</tbody></table></div>` : '') +
