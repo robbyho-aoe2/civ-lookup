@@ -125,6 +125,18 @@ details.cc[open]>summary::after{content:'Hide ▴';}
 .set div span:first-child{color:var(--text2);}
 .set .flag{justify-content:flex-start;gap:8px;color:var(--text2);} .set .flag.on{color:var(--text);}
 
+.chat{display:flex;flex-direction:column;}
+.chat h3{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);margin:12px 0 4px;}
+.chat h3:first-child{margin-top:0;}
+.cm{display:grid;grid-template-columns:50px minmax(0,150px) 1fr;gap:4px 10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px;align-items:baseline;}
+.cm:last-child{border-bottom:0;}
+.cm .tm{color:var(--text3);font-variant-numeric:tabular-nums;text-align:right;}
+.cm .by{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cm .tx{min-width:0;overflow-wrap:anywhere;}
+.cm .tg{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);border:1px solid var(--border2);border-radius:8px;padding:0 6px;margin-left:6px;white-space:nowrap;}
+.cm .tg.team{color:var(--amberL);border-color:var(--amberBg);}
+.cm.q .tx{font-style:italic;color:var(--text2);}
+@media (max-width:640px){.cm{grid-template-columns:44px 1fr;}.cm .tx{grid-column:1/-1;padding-left:54px;}}
 .credit{font-size:11px;color:var(--text3);line-height:1.55;margin-top:6px;}
 .footer{font-size:11px;color:var(--text3);text-align:center;margin-top:30px;padding-top:16px;border-top:1px solid var(--border);}
 .footer a{color:var(--text2);text-decoration:none;} .footer a:hover{color:var(--amberL);}
@@ -273,7 +285,7 @@ function enrich(ap) {
   const eapm = []; Object.keys(ap.eapmPerMinute || {}).forEach(k => eapm.push([((+k) + 0.5) * 60, ap.eapmPerMinute[k]]));
   eapm.sort((a, b) => a[0] - b[0]);
   return {
-    up, ts, units, techs, blds, mkt, ageOf, eapmSeries: eapm, eapmAvg: ap.eapm,
+    num: ap.number, up, ts, units, techs, blds, mkt, ageOf, eapmSeries: eapm, eapmAvg: ap.eapm,
     resign: ap.resignation ? secs(ap.resignation.timestamp) : null,
     villagers: units.filter(u => u.name === 'Villager').reduce((s, u) => s + u.n, 0),
     tcs: 1 + blds.filter(b => b.name === 'Town Center').length,
@@ -521,6 +533,38 @@ function boHtml() {
     <div class="scroll">${g}</div>${minutes.length > shown.length ? `<button class="more" id="bo-more">Show all ${minutes.length} minutes</button>` : (boAll && minutes.some(m => m >= 20) ? '<button class="more" id="bo-less">Show the first 20 minutes</button>' : '')}</div>`;
 }
 
+// ---------- chat ----------
+// The feed lists lobby chat again at the start of the game, so a message sent in the lobby shows up twice; drop that replay.
+function chatList() {
+  const raw = (A && A.allChat) || [];
+  const msgs = raw.map(c => ({ t: secs(c.timestamp) || 0, lobby: c.origination === 'lobby', team: c.audience === 'team', num: c.player, text: String(c.message || '') }));
+  const key = m => m.num + '|' + m.text;
+  const lobbyKeys = new Set(msgs.filter(m => m.lobby).map(key));
+  const groups = new Map(); msgs.filter(m => !m.lobby).forEach(m => { const k = m.t.toFixed(3); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); });
+  const replay = new Set();
+  groups.forEach(g => { if (g.length >= 2 && g.every(m => lobbyKeys.has(key(m)))) g.forEach(m => replay.add(m)); });
+  const seen = new Set(), out = [];
+  msgs.forEach(m => {
+    if (replay.has(m) || (!m.lobby && m.t < 1 && lobbyKeys.has(key(m)))) return;
+    const id = (m.lobby ? 'L' : 'G') + m.t.toFixed(3) + '|' + key(m); if (seen.has(id)) return; seen.add(id);
+    const q = /^(?:<gamepad_\w+>)*\d+: \( (.*) \)$/.exec(m.text);
+    m.quick = !!q; m.text = (q ? q[1] : m.text.replace(/<gamepad_\w+>/g, '').replace(/<platform_icon_\w+>?/g, '')).trim();
+    if (m.text) out.push(m);
+  });
+  return out;
+}
+function chatHtml() {
+  const list = chatList(); if (!list.length) return '';
+  const row = m => {
+    const p = players.find(q => q.an && q.an.num === m.num);
+    return `<div class="cm ${m.quick ? 'q' : ''}"><span class="tm">${m.lobby ? 'lobby' : clk(m.t)}</span><span class="by" style="color:${p ? p.col : 'var(--text2)'}">${esc(p ? p.name : (m.num != null ? 'Player ' + m.num : 'Game'))}</span>
+      <span class="tx">${esc(m.text)}${m.quick ? '<span class="tg">quick chat</span>' : ''}${m.team ? '<span class="tg team">team</span>' : ''}</span></div>`;
+  };
+  const lobby = list.filter(m => m.lobby), game = list.filter(m => !m.lobby);
+  return `<div class="card"><h2>Chat</h2><p class="desc">What players typed or sent as quick chat, from the recording. In-game times are the game clock.</p><div class="chat">
+    ${lobby.length ? `<h3>In the lobby</h3>${lobby.map(row).join('')}` : ''}${game.length ? `<h3>In game</h3>${game.map(row).join('')}` : ''}</div></div>`;
+}
+
 // ---------- settings ----------
 function settingsHtml() {
   const kv = (k, v) => v == null || v === '' ? '' : `<div><span>${k}</span><span>${esc(v)}</span></div>`;
@@ -543,7 +587,7 @@ function analysisNote() {
 }
 function render() {
   document.title = (teams.length ? teams.map(names).join(' vs ') + ' · ' : '') + (M.mapName || 'Match') + ' — AoE2 Auto Scout';
-  app.innerHTML = heroHtml() + (analysisState === 'ok' ? momentsHtml() + numbersHtml() + chartsHtml() + unitsHtml() + boHtml() : analysisNote()) + settingsHtml() +
+  app.innerHTML = heroHtml() + (analysisState === 'ok' ? momentsHtml() + numbersHtml() + chartsHtml() + unitsHtml() + boHtml() + chatHtml() : analysisNote()) + settingsHtml() +
     `<p class="credit">Match details and replay analysis come from <a href="https://www.aoe2companion.com" target="_blank" rel="noopener">AoE2 Companion</a>, which reads each recording's list of commands. That is a good guide but not exact: the recording does not say when buildings are destroyed, and some numbers are estimates.</p>`;
   wire(); paintCharts();
 }
