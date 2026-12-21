@@ -164,6 +164,12 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 .g-h2h .h2h-rec{color:var(--text);font-weight:700;}
 .g-badge{display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:20px;border:1px solid var(--border2);color:var(--amberL);margin-top:2px;}
 .g-timer{font-variant-numeric:tabular-nums;color:var(--green);font-weight:700;}
+.view-seg{display:inline-flex;border:1px solid var(--border2);border-radius:8px;overflow:hidden;margin:0 0 12px;}
+.view-seg button{background:none;border:0;color:var(--text2);font:inherit;font-size:12px;font-weight:700;padding:7px 16px;cursor:pointer;}
+.view-seg button.on{background:var(--amberBg);color:var(--amberL);}
+.g-fin{color:var(--text2);}
+.g-team.win .p{border-color:rgba(74,222,128,.45);}
+.g-team.win .nm::before{content:'👑 ';}
 .g-teams{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;min-width:0;}
 .g-vs{font-size:10px;font-weight:700;color:var(--text3);}
 .g-team{display:flex;flex-direction:column;gap:4px;min-width:0;}
@@ -323,6 +329,7 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
       <div class="chips" id="active"></div>
     </div>
     <div id="scout" hidden></div>
+    <div class="view-seg" id="view-seg"><button type="button" data-v="live" class="on">Live now</button><button type="button" data-v="recent">Recently played</button></div>
     <div class="sec-title" id="games-title">Games right now</div>
     <div id="games"></div>
     <div id="lobbies-wrap">
@@ -718,7 +725,7 @@ let renderQueued = false;
 function queueRender() { if (renderQueued) return; renderQueued = true; setTimeout(() => { renderQueued = false; render(); }, 250); }
 function render() {
   if (renderHeld()) { if (!sugDeferred) { sugDeferred = true; releaseRender(500); } return; }   // someone is typing a suggestion or pressing a button: redraw right after
-  const games = [...matches.values()].filter(m => {
+  const games = viewMode === 'recent' ? [] : [...matches.values()].filter(m => {
     if (m.finished || !m.started || Date.now() - Date.parse(m.started) > STALE_LIVE_MS) return false;
     if (kindsOf()[gameKind(m)] === false) return false;   // a setting saved before a pill existed counts as on
     if (!mapOk(mapGroup(m))) return false;
@@ -728,6 +735,7 @@ function render() {
   $('games').innerHTML = games.length ? games.map(gameCard).join('') :
     `<div class="empty">${cfg.preset === 'followed' ? (watched.length ? 'Nobody you follow is in a game right now.' : 'Follow some players above, or tap a Nations Cup team, and their games show up here as they happen.') : `No games right now with players in your range. ${watched.length ? `Watching ${watched.length} players.` : 'No players match these filters.'}`}</div>`;
   $('games-title').textContent = `Games right now (${games.length})`;
+  if (viewMode === 'recent') renderRecentGames();
 
   $('lobbies-wrap').hidden = !cfg.lobbies;
   if (cfg.lobbies) {
@@ -794,11 +802,11 @@ class Feed {
 const gamesFeed = new Feed('ongoing-matches', events => {
   events.forEach(e => {
     const d = e.data || {};
-    if (e.type === 'matchRemoved') { const was = matches.get(d.matchId); if (was) noteFinish(was, Date.now()); matches.delete(d.matchId); return; }
+    if (e.type === 'matchRemoved') { const was = matches.get(d.matchId); if (was) { noteFinish(was, Date.now()); keepFinished(Object.assign({}, was, { finished: new Date().toISOString() })); } matches.delete(d.matchId); return; }
     if (e.type !== 'matchAdded' && e.type !== 'matchUpdated') return;
     const old = matches.get(d.matchId) || {};
     const next = Object.assign({}, old, d);
-    if (next.finished) { noteFinish(next, Date.parse(next.finished) || Date.now()); matches.delete(d.matchId); return; }
+    if (next.finished) { noteFinish(next, Date.parse(next.finished) || Date.now()); keepFinished(next); matches.delete(d.matchId); return; }
     matches.set(d.matchId, next);
     lobbySlots.delete(d.matchId); lobbyInfo.delete(d.matchId);   // the lobby became a game
   });
@@ -844,6 +852,7 @@ function connect() {
   if (cfg.lobbies) lobbiesFeed.open(ids); else lobbiesFeed.close();
   render();
   backfillRecent();
+  if (viewMode === 'recent') loadRecentGames();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { gamesFeed.close(); lobbiesFeed.close(); } else if (roster.length) connect(); });
 
@@ -956,6 +965,78 @@ document.addEventListener('click', e => {
   if (addFollow(b.dataset.id, b.dataset.name)) { b.remove(); afterFollowChange(); }
 });
 
+
+// ---- recently played: games that just ended, kept so the list can show them (the live feed drops a game the moment it finishes) ----
+const finishedGames = new Map(), RECENT_GAMES_MS = 6 * 3600 * 1000;
+let viewMode = new URLSearchParams(location.search).get('view') === 'recent' ? 'recent' : 'live', recentLoadedAt = 0, recentLoading = false;
+function keepFinished(m) {
+  if (!m || !m.matchId || !m.finished) return;
+  const t = Date.parse(m.finished);
+  if (!t || Date.now() - t > RECENT_GAMES_MS) return;
+  finishedGames.set(m.matchId, m);
+  if (finishedGames.size > 400) { const oldest = [...finishedGames.values()].sort((a, b) => Date.parse(a.finished) - Date.parse(b.finished))[0]; finishedGames.delete(oldest.matchId); }
+}
+// the last few hours of games for the top watched players, a few pages each; the live feed adds new endings after that
+async function loadRecentGames(force) {
+  if (recentLoading || (!force && Date.now() - recentLoadedAt < 300000) || !watched.length) return;
+  recentLoading = true; if (viewMode === 'recent') render();
+  try {
+    const ids = watched.map(x => x.id).slice(0, 150);
+    for (let i = 0; i < ids.length; i += 20) {
+      if (document.hidden) break;
+      const chunk = ids.slice(i, i + 20);
+      for (let page = 1; page <= 3; page++) {
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
+        let ms = [];
+        try {
+          const r = await fetch(`${API}/matches?profile_ids=${chunk.join(',')}&page=${page}&per_page=40`, { cache: 'no-store', signal: ctl.signal });
+          if (!r.ok) break;
+          const j = await r.json(); ms = Array.isArray(j) ? j : (j.matches || []);
+        } catch (e) { break; } finally { clearTimeout(to); }
+        ms.forEach(keepFinished);
+        const ts = ms.filter(m => m.finished).map(m => Date.parse(m.finished)).filter(Boolean);
+        if (!ms.length || (ts.length && Math.min(...ts) < Date.now() - RECENT_GAMES_MS)) break;
+        await new Promise(r => setTimeout(r, 300));
+      }
+      if (viewMode === 'recent') render();
+      await new Promise(r => setTimeout(r, 400));
+    }
+    recentLoadedAt = Date.now();
+  } finally { recentLoading = false; if (viewMode === 'recent') render(); }
+}
+function recentSides(players, lb) {
+  const teams = groupTeams(players);
+  const side = t => `<div class="g-team${t.some(p => p.won === true) ? ' win' : ''}">${t.map(p => playerRow(p, true, lb)).join('')}</div>`;
+  if (teams.length <= 2) return `<div class="g-teams">${teams[0] ? side(teams[0]) : ''}<span class="g-vs">VS</span>${teams[1] ? side(teams[1]) : '<div></div>'}</div>`;
+  return `<div class="g-teams" style="grid-template-columns:1fr">${teams.map(side).join('')}</div>`;
+}
+function recentCard(m) {
+  const pl = matchPlayers(m), size = groupTeams(pl).map(t => t.length).join('v'), avg = avgRating(pl);
+  const fin = Date.parse(m.finished), st = Date.parse(m.started), mins = Math.max(0, Math.round((Date.now() - fin) / 60000));
+  const when = mins < 1 ? 'just now' : mins < 60 ? mins + ' min ago' : Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm ago';
+  return `<div class="game"><div class="g-info">${m.mapImageUrl ? `<img class="g-map" src="${esc(m.mapImageUrl)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<div class="g-map"></div>'}` +
+    `<div class="g-title"><b>${esc(m.mapName || 'Unknown map')}</b><span>${esc(size)}${avg ? ' · avg ' + avg : ''}</span><span class="g-badge">${esc(ladderLabel(m))}</span>` +
+    `<span class="g-fin">Finished ${when}${st && fin > st ? ' · played ' + clock(fin - st) : ''}</span>` +
+    `<span class="g-links"><a href="match.html?id=${m.matchId}" target="_blank" rel="noopener">↗ Match page</a></span></div></div>${recentSides(pl, m.leaderboardId)}${cardOdds(m, pl)}</div>`;
+}
+function renderRecentGames() {
+  const now = Date.now();
+  const list = [...finishedGames.values()].filter(m => now - Date.parse(m.finished) <= RECENT_GAMES_MS && kindsOf()[gameKind(m)] !== false && mapOk(mapGroup(m)) && matchPlayers(m).some(p => watchedSet.has(p.profileId)))
+    .sort((a, b) => Date.parse(b.finished) - Date.parse(a.finished)).slice(0, 60);
+  $('games').innerHTML = list.length ? list.map(recentCard).join('') :
+    `<div class="empty">${recentLoading ? 'Loading recent games…' : 'No finished games from the players you are watching in the last 6 hours.'}</div>`;
+  $('games-title').textContent = `Recently played (${list.length}${recentLoading ? ', still loading' : ''})`;
+}
+function syncView() { document.querySelectorAll('#view-seg button').forEach(b => b.classList.toggle('on', b.dataset.v === viewMode)); }
+$('view-seg').addEventListener('click', e => {
+  const b = e.target.closest('button[data-v]'); if (!b || b.dataset.v === viewMode) return;
+  viewMode = b.dataset.v; syncView();
+  try { const u = new URL(location.href); if (viewMode === 'recent') u.searchParams.set('view', 'recent'); else u.searchParams.delete('view'); history.replaceState(null, '', u); } catch (x) {}
+  if (viewMode === 'recent') loadRecentGames();
+  render();
+});
+syncView();
+setInterval(() => { if (viewMode === 'recent' && !document.hidden) { loadRecentGames(); render(); } }, 60000);
 
 // ---- active players: finished a game recently and not in one now (so possibly searching) ----
 const recent = new Map();      // profileId -> { t, kind, mapName, won, name }
