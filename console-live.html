@@ -967,24 +967,35 @@ document.addEventListener('click', e => {
 
 
 // ---- recently played: games that just ended, kept so the list can show them (the live feed drops a game the moment it finishes) ----
-const finishedGames = new Map(), RECENT_GAMES_MS = 6 * 3600 * 1000;
-let viewMode = new URLSearchParams(location.search).get('view') === 'recent' ? 'recent' : 'live', recentLoadedAt = 0, recentLoading = false;
+const finishedGames = new Map(), RECENT_GAMES_MS = 6 * 3600 * 1000, RECENT_KEEP_MAX = 400, RECENT_PAGE = 100;
+let viewMode = new URLSearchParams(location.search).get('view') === 'recent' ? 'recent' : 'live', recentLoadedAt = 0, recentLoading = false, recentSig = '', recentShown = RECENT_PAGE, recentDone = 0, recentTotal = 0;
+// older than the window, or past the cap, falls off; the newest games are always the ones kept
+function pruneFinished() {
+  const cut = Date.now() - RECENT_GAMES_MS;
+  finishedGames.forEach((m, id) => { if (Date.parse(m.finished) < cut) finishedGames.delete(id); });
+  if (finishedGames.size > RECENT_KEEP_MAX) [...finishedGames.values()].sort((a, b) => Date.parse(b.finished) - Date.parse(a.finished)).slice(RECENT_KEEP_MAX).forEach(m => finishedGames.delete(m.matchId));
+}
 function keepFinished(m) {
   if (!m || !m.matchId || !m.finished) return;
   const t = Date.parse(m.finished);
   if (!t || Date.now() - t > RECENT_GAMES_MS) return;
   finishedGames.set(m.matchId, m);
-  if (finishedGames.size > 400) { const oldest = [...finishedGames.values()].sort((a, b) => Date.parse(a.finished) - Date.parse(b.finished))[0]; finishedGames.delete(oldest.matchId); }
+  if (finishedGames.size > RECENT_KEEP_MAX + 60) pruneFinished();
 }
-// the last few hours of games for the top watched players, a few pages each; the live feed adds new endings after that
+// every watched player, best-rated first, 20 per request and three requests at a time; the live feed adds new endings after that
 async function loadRecentGames(force) {
-  if (recentLoading || (!force && Date.now() - recentLoadedAt < 300000) || !watched.length) return;
-  recentLoading = true; if (viewMode === 'recent') render();
-  try {
-    const ids = watched.map(x => x.id).slice(0, 150);
-    for (let i = 0; i < ids.length; i += 20) {
-      if (document.hidden) break;
-      const chunk = ids.slice(i, i + 20);
+  const sig = watched.length + ':' + (watched[0] ? watched[0].id : 0) + ':' + (watched[watched.length - 1] ? watched[watched.length - 1].id : 0);
+  if (recentLoading || !watched.length) return;
+  if (!force && sig === recentSig && Date.now() - recentLoadedAt < 300000) return;
+  recentLoading = true; recentSig = sig; recentDone = 0;
+  const ids = watched.map(x => x.id), chunks = [];
+  for (let i = 0; i < ids.length; i += 20) chunks.push(ids.slice(i, i + 20));
+  recentTotal = chunks.length;
+  if (viewMode === 'recent') render();
+  let next = 0, lastPaint = 0;
+  async function worker() {
+    while (next < chunks.length && !document.hidden) {
+      const chunk = chunks[next++];
       for (let page = 1; page <= 3; page++) {
         const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
         let ms = [];
@@ -996,13 +1007,15 @@ async function loadRecentGames(force) {
         ms.forEach(keepFinished);
         const ts = ms.filter(m => m.finished).map(m => Date.parse(m.finished)).filter(Boolean);
         if (!ms.length || (ts.length && Math.min(...ts) < Date.now() - RECENT_GAMES_MS)) break;
-        await new Promise(r => setTimeout(r, 300));
+        await new Promise(r => setTimeout(r, 200));
       }
-      if (viewMode === 'recent') render();
-      await new Promise(r => setTimeout(r, 400));
+      recentDone++;
+      if (viewMode === 'recent' && Date.now() - lastPaint > 1500) { lastPaint = Date.now(); render(); }
+      await new Promise(r => setTimeout(r, 250));
     }
-    recentLoadedAt = Date.now();
-  } finally { recentLoading = false; if (viewMode === 'recent') render(); }
+  }
+  try { await Promise.all([worker(), worker(), worker()]); recentLoadedAt = Date.now(); }
+  finally { recentLoading = false; pruneFinished(); if (viewMode === 'recent') render(); }
 }
 function recentSides(players, lb) {
   const teams = groupTeams(players);
@@ -1022,15 +1035,17 @@ function recentCard(m) {
 function renderRecentGames() {
   const now = Date.now();
   const list = [...finishedGames.values()].filter(m => now - Date.parse(m.finished) <= RECENT_GAMES_MS && kindsOf()[gameKind(m)] !== false && mapOk(mapGroup(m)) && matchPlayers(m).some(p => watchedSet.has(p.profileId)))
-    .sort((a, b) => Date.parse(b.finished) - Date.parse(a.finished)).slice(0, 60);
-  $('games').innerHTML = list.length ? list.map(recentCard).join('') :
+    .sort((a, b) => Date.parse(b.finished) - Date.parse(a.finished));
+  const shown = list.slice(0, recentShown), more = list.length - shown.length;
+  $('games').innerHTML = list.length ? shown.map(recentCard).join('') + (more > 0 ? `<button class="btn" id="recent-more" type="button" style="margin-top:10px">Show ${Math.min(RECENT_PAGE, more)} more (${more} older)</button>` : '') :
     `<div class="empty">${recentLoading ? 'Loading recent games…' : 'No finished games from the players you are watching in the last 6 hours.'}</div>`;
-  $('games-title').textContent = `Recently played (${list.length}${recentLoading ? ', still loading' : ''})`;
+  $('games-title').textContent = `Recently played (${list.length}${recentLoading ? `, still loading ${Math.min(99, Math.round(recentDone / Math.max(1, recentTotal) * 100))}%` : ''})`;
+  const mb = $('recent-more'); if (mb) mb.onclick = () => { recentShown += RECENT_PAGE; render(); };
 }
 function syncView() { document.querySelectorAll('#view-seg button').forEach(b => b.classList.toggle('on', b.dataset.v === viewMode)); }
 $('view-seg').addEventListener('click', e => {
   const b = e.target.closest('button[data-v]'); if (!b || b.dataset.v === viewMode) return;
-  viewMode = b.dataset.v; syncView();
+  viewMode = b.dataset.v; syncView(); recentShown = RECENT_PAGE;
   try { const u = new URL(location.href); if (viewMode === 'recent') u.searchParams.set('view', 'recent'); else u.searchParams.delete('view'); history.replaceState(null, '', u); } catch (x) {}
   if (viewMode === 'recent') loadRecentGames();
   render();
