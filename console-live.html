@@ -564,7 +564,7 @@ function cardTips(m, pl) {
   if (!p.civName || !q.civName || !pbOf(p.civName) || !pbOf(q.civName)) return '';
   const open = tipsOpen.has(m.matchId);
   return `<div class="g-tipsrow"><button type="button" class="g-tipsbtn" data-id="${m.matchId}">${open ? 'Hide tips' : 'How to play this matchup'}</button></div>` +
-    (open ? `<div class="g-tips">${tipPanel(p, q, m.mapName)}${tipPanel(q, p, m.mapName)}<div class="g-tipnote">Rules of thumb from each civ's strengths, not a build order. Tap a civ icon for its full card. <a href="https://discord.gg/2uRZG6qSyy" target="_blank" rel="noopener">Make a suggestion on how to play this matchup</a></div></div>` : '');
+    (open ? `<div class="g-tips">${tipPanel(p, q, m.mapName)}${tipPanel(q, p, m.mapName)}<div class="g-tipnote">Rules of thumb from each civ's strengths, not a build order. Tap a civ icon for its full card. <a class="g-sug" data-sug="${esc(`${pbName(p.civName)} vs ${pbName(q.civName)}${m.mapName ? ' on ' + m.mapName : ''}`)}" title="Copies this matchup, then opens our Discord: paste it with your idea" href="https://discord.gg/2uRZG6qSyy" target="_blank" rel="noopener">Make a suggestion on how to play this matchup</a></div></div>` : '');
 }
 const scoutOpen = new Set();   // matchIds whose full report is open
 function cardScout(m, pl) {
@@ -609,6 +609,8 @@ function lobbyCard(id) {
 
 // ---- rendering ----
 $('games').addEventListener('click', e => {
+  const sg = e.target.closest('.g-sug');   // suggestion link: copy the matchup so it can be pasted in Discord, then let the link open
+  if (sg) { const txt = `Matchup suggestion, ${sg.dataset.sug}: `; try { navigator.clipboard.writeText(txt).catch(() => {}); } catch (_) {} return; }
   const t = e.target.closest('.g-tipsbtn');
   if (t) { const id = Number(t.dataset.id); if (tipsOpen.has(id)) tipsOpen.delete(id); else tipsOpen.add(id); render(); return; }
   const b = e.target.closest('.g-scout'); if (!b) return;
