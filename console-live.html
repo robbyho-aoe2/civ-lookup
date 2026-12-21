@@ -120,8 +120,16 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 .g-tip b{color:var(--text);font-weight:600;}
 .g-tip div+div{margin-top:4px;}
 .g-tipnote{grid-column:1/-1;font-size:10.5px;color:var(--text3);}
-.g-tipnote a{color:var(--text2);text-decoration:underline;text-underline-offset:2px;margin-left:4px;white-space:nowrap;}
-.g-tipnote a:hover{color:var(--amberL);}
+.g-sugrow{grid-column:1/-1;font-size:10.5px;}
+.g-sugbtn{font:inherit;background:none;border:0;padding:0;color:var(--text2);text-decoration:underline;text-underline-offset:2px;cursor:pointer;}
+.g-sugbtn:hover{color:var(--amberL);}
+.g-sugform{grid-column:1/-1;display:flex;flex-direction:column;gap:6px;}
+.g-sug-text{width:100%;box-sizing:border-box;min-height:62px;resize:vertical;font:inherit;font-size:12px;line-height:1.5;padding:7px 9px;border-radius:8px;border:1px solid var(--border2);background:var(--surf);color:var(--text);}
+.g-sug-text:focus{outline:none;border-color:var(--amberL);}
+.g-sugfoot{display:flex;align-items:center;gap:10px;font-size:10.5px;color:var(--text3);}
+.g-sugfoot .g-sugcount{margin-right:auto;}
+.g-sugmsg{font-size:11px;color:var(--text2);}
+.g-sugmsg.ok{color:var(--green);} .g-sugmsg.bad{color:var(--red);}
 @media (max-width:640px){.g-tips{grid-template-columns:1fr;}}
 .g-scoutrow{grid-column:1/-1;}
 .g-scout{font:inherit;font-size:11px;font-weight:700;padding:3px 11px;border-radius:20px;border:1px solid var(--border2);background:var(--surf);color:var(--amberL);cursor:pointer;}
@@ -557,6 +565,34 @@ function tipPanel(p, q, map) {
   return `<div class="g-tip"><h4>Playing ${esc(an)}<span class="cf ${sure}" title="How sure the playbook is about these two civs">${chip}</span></h4>` +
     `<div><b>Open:</b> ${esc(a.o)}</div>` + (fc ? `<div><b>Safe map, a Fast Castle works:</b> skip Feudal units and go up.</div>` : '') + `<div><b>Defend:</b> ${defend}</div></div>`;
 }
+// ---- Suggest how to play a matchup: a small box on the tips panel, saved by the quiz worker (POST /suggest) ----
+const SUG_API = 'https://aoe2-quiz-scores.robbyho.workers.dev/suggest', SUG_MAX = 300, SUG_PID_KEY = 'autoscout-pid';
+const sug = new Map();   // matchId -> { open, draft, msg, bad, sending }; kept here because the cards redraw every few seconds
+let sugTyping = false, sugDeferred = false;   // do not redraw the cards while someone is typing in a suggestion box
+const sugPid = () => { try { let v = localStorage.getItem(SUG_PID_KEY); if (!v || !/^[A-Za-z0-9-]{8,64}$/.test(v)) { v = (crypto.randomUUID ? crypto.randomUUID() : 'p' + Math.random().toString(36).slice(2) + Date.now().toString(36)); localStorage.setItem(SUG_PID_KEY, v); } return v; } catch (e) { return 'anon-' + Math.random().toString(36).slice(2, 12); } };
+function sugBox(m, p, q) {
+  const st = sug.get(m.matchId) || {}, civ = pbName(p.civName), opp = pbName(q.civName), map = m.mapName || '';
+  if (!st.open) return `<div class="g-sugrow"><button type="button" class="g-sugbtn" data-id="${m.matchId}">Make a suggestion on how to play this matchup</button>${st.msg ? ` <span class="g-sugmsg ${st.bad ? 'bad' : 'ok'}">${esc(st.msg)}</span>` : ''}</div>`;
+  return `<div class="g-sugform"><textarea class="g-sug-text" data-id="${m.matchId}" data-civ="${esc(civ)}" data-opp="${esc(opp)}" data-map="${esc(map)}" maxlength="${SUG_MAX}" placeholder="${esc(`Your tip for ${civ} vs ${opp}${map ? ' on ' + map : ''}, in a sentence or two`)}">${esc(st.draft || '')}</textarea>` +
+    `<div class="g-sugfoot"><span class="g-sugcount">${(st.draft || '').length}/${SUG_MAX}</span><button type="button" class="g-sugcancel g-sugbtn" data-id="${m.matchId}">Cancel</button><button type="button" class="g-tipsbtn g-sugsend" data-id="${m.matchId}"${st.sending ? ' disabled' : ''}>${st.sending ? 'Sending...' : 'Send'}</button></div>` +
+    (st.msg ? `<div class="g-sugmsg ${st.bad ? 'bad' : 'ok'}">${esc(st.msg)}</div>` : '') + `</div>`;
+}
+async function sugSend(id) {
+  const ta = document.querySelector(`.g-sug-text[data-id="${id}"]`), st = sug.get(id);
+  if (!ta || !st || st.sending) return;
+  sugTyping = false; sugDeferred = false;
+  const text = ta.value.replace(/\s+/g, ' ').trim();
+  if (text.length < 5) { st.msg = 'Write a little more first (at least 5 characters).'; st.bad = true; render(); return; }
+  st.sending = true; st.msg = ''; render();
+  try {
+    const r = await fetch(SUG_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: sugPid(), civ: ta.dataset.civ, opp: ta.dataset.opp, map: ta.dataset.map, text }) });
+    const j = await r.json().catch(() => ({}));
+    st.sending = false;
+    if (r.ok && j.ok) { st.open = false; st.draft = ''; st.msg = 'Thanks, saved.'; st.bad = false; }
+    else { st.msg = r.status === 429 ? 'You have sent a lot today, try again tomorrow.' : (j.error === 'not allowed' ? 'Please keep it friendly.' : 'Could not save that, try again.'); st.bad = true; }
+  } catch (e) { st.sending = false; st.msg = 'Could not reach the server, try again.'; st.bad = true; }
+  render();
+}
 function cardTips(m, pl) {
   const teams = groupTeams(pl);
   if (teams.length !== 2 || teams[0].length !== 1 || teams[1].length !== 1) return '';
@@ -564,7 +600,7 @@ function cardTips(m, pl) {
   if (!p.civName || !q.civName || !pbOf(p.civName) || !pbOf(q.civName)) return '';
   const open = tipsOpen.has(m.matchId);
   return `<div class="g-tipsrow"><button type="button" class="g-tipsbtn" data-id="${m.matchId}">${open ? 'Hide tips' : 'How to play this matchup'}</button></div>` +
-    (open ? `<div class="g-tips">${tipPanel(p, q, m.mapName)}${tipPanel(q, p, m.mapName)}<div class="g-tipnote">Rules of thumb from each civ's strengths, not a build order. Tap a civ icon for its full card. <a class="g-sug" data-sug="${esc(`${pbName(p.civName)} vs ${pbName(q.civName)}${m.mapName ? ' on ' + m.mapName : ''}`)}" title="Copies this matchup, then opens our Discord: paste it with your idea" href="https://discord.gg/2uRZG6qSyy" target="_blank" rel="noopener">Make a suggestion on how to play this matchup</a></div></div>` : '');
+    (open ? `<div class="g-tips">${tipPanel(p, q, m.mapName)}${tipPanel(q, p, m.mapName)}<div class="g-tipnote">Rules of thumb from each civ's strengths, not a build order. Tap a civ icon for its full card.</div>${sugBox(m, p, q)}</div>` : '');
 }
 const scoutOpen = new Set();   // matchIds whose full report is open
 function cardScout(m, pl) {
@@ -609,8 +645,15 @@ function lobbyCard(id) {
 
 // ---- rendering ----
 $('games').addEventListener('click', e => {
-  const sg = e.target.closest('.g-sug');   // suggestion link: copy the matchup so it can be pasted in Discord, then let the link open
-  if (sg) { const txt = `Matchup suggestion, ${sg.dataset.sug}: `; try { navigator.clipboard.writeText(txt).catch(() => {}); } catch (_) {} return; }
+  const sb = e.target.closest('.g-sugbtn, .g-sugsend');   // suggestion box: open, cancel, send
+  if (sb) {
+    const id = Number(sb.dataset.id), st = sug.get(id) || {}; sug.set(id, st);
+    if (sb.classList.contains('g-sugsend')) { sugSend(id); return; }
+    if (sb.classList.contains('g-sugcancel')) { sugTyping = false; sugDeferred = false; st.open = false; st.msg = ''; render(); return; }
+    st.open = true; st.msg = ''; render();
+    const ta = document.querySelector(`.g-sug-text[data-id="${id}"]`); if (ta) ta.focus();
+    return;
+  }
   const t = e.target.closest('.g-tipsbtn');
   if (t) { const id = Number(t.dataset.id); if (tipsOpen.has(id)) tipsOpen.delete(id); else tipsOpen.add(id); render(); return; }
   const b = e.target.closest('.g-scout'); if (!b) return;
@@ -618,9 +661,22 @@ $('games').addEventListener('click', e => {
   if (scoutOpen.has(id)) scoutOpen.delete(id); else scoutOpen.add(id);
   render();
 });
+$('games').addEventListener('input', e => {
+  const ta = e.target.closest('.g-sug-text'); if (!ta) return;
+  const id = Number(ta.dataset.id), st = sug.get(id) || {}; sug.set(id, st);
+  st.draft = ta.value; const c = ta.parentElement.querySelector('.g-sugcount'); if (c) c.textContent = `${ta.value.length}/${SUG_MAX}`;
+});
+$('games').addEventListener('mousedown', e => { if (e.target.closest('.g-sugsend, .g-sugcancel')) e.preventDefault(); });   // keep the box focused during the click so a redraw cannot replace the button under the cursor
+$('games').addEventListener('focusin', e => { if (e.target.closest('.g-sug-text')) sugTyping = true; });
+$('games').addEventListener('focusout', e => { if (e.target.closest('.g-sug-text')) { sugTyping = false; if (sugDeferred) setTimeout(() => { if (!sugTyping && sugDeferred) { sugDeferred = false; render(); } }, 400); } });
 let renderQueued = false;
 function queueRender() { if (renderQueued) return; renderQueued = true; setTimeout(() => { renderQueued = false; render(); }, 250); }
 function render() {
+  if (sugTyping) {   // someone is typing a suggestion: redraw when they click away (if the box is gone or unfocused the hold is stale, so drop it)
+    const a = document.activeElement;
+    if (a && a.classList && a.classList.contains('g-sug-text')) { sugDeferred = true; return; }
+    sugTyping = false; sugDeferred = false;
+  }
   const games = [...matches.values()].filter(m => {
     if (m.finished || !m.started || Date.now() - Date.parse(m.started) > STALE_LIVE_MS) return false;
     if (kindsOf()[gameKind(m)] === false) return false;   // a setting saved before a pill existed counts as on
