@@ -481,14 +481,17 @@ function chartsHtml() {
   const ser = f => ps.map(p => ({ label: p.name, color: p.col, pts: f(p.an) })).filter(s => s.pts.length);
   addChart('ch-res', { series: ser(a => a.ts.map(r => [r.t, r.res])), xMax, marks, label: 'Total resources over time' });
   addChart('ch-obj', { series: ser(a => a.ts.map(r => [r.t, r.obj])), xMax, marks, label: 'Total objects over time' });
-  addChart('ch-apm', { series: ser(a => a.eapmSeries), xMax, label: 'Effective actions per minute', timeFmt: x => 'Minute ' + Math.floor(x / 60), tipFmt: v => Math.round(v) });
+  // the feed's per-minute eAPM can stop short of the game (it ends at minute 60 in a two-hour game), so this chart's axis ends where its data does
+  const apmEnd = Math.max(60, ...ps.map(p => p.an.eapmSeries.length ? p.an.eapmSeries[p.an.eapmSeries.length - 1][0] + 30 : 0));
+  const apmNote = apmEnd < xMax - 120 ? ` <b>This chart covers the first ${Math.round(apmEnd / 60)} minutes only: the game ran ${clk(xMax)}, but the data source has no actions-per-minute figures after that.</b>` : '';
+  addChart('ch-apm', { series: ser(a => a.eapmSeries), xMax: apmEnd, label: 'Effective actions per minute', timeFmt: x => 'Minute ' + Math.floor(x / 60), tipFmt: v => Math.round(v) });
   const leadOk = teams.length === 2 && teams.every(t => t.players.every(p => p.an && p.an.ts.length));
   const tmark = few ? '<p class="desc" style="margin:-6px 0 10px">Dotted lines mark each player\'s age-ups: F Feudal, C Castle, I Imperial.</p>' : '';
   return `<div class="card"><h2>Resources</h2><p class="desc">Everything a player has banked or is carrying, over the game clock.</p>${legendHtml(ps)}${tmark}<div class="chart" id="ch-res"></div></div>
     <div class="card"><h2>Objects</h2><p class="desc">How many things each player owns: villagers, army, buildings. A steadily rising line is a growing empire.</p>${legendHtml(ps)}<div class="chart" id="ch-obj"></div></div>
     ${leadOk ? `<div class="card"><div class="head-row"><div><h2>Who's ahead</h2><p class="desc">Above the line is <b style="color:${teams[0].players[0].col}">${esc(names(teams[0]))}</b>, below it is <b style="color:${teams[1].players[0].col}">${esc(names(teams[1]))}</b>.</p></div>
       <div class="seg" id="lead-seg"><button data-m="res" class="on">Resources</button><button data-m="obj">Objects</button></div></div><div class="chart" id="ch-lead"></div></div>` : ''}
-    <div class="card"><h2>Actions per minute</h2><p class="desc">Effective actions per minute (eAPM): commands that actually did something, counted each game minute.</p>${legendHtml(ps)}<div class="chart" id="ch-apm"></div></div>`;
+    <div class="card"><h2>Actions per minute</h2><p class="desc">Effective actions per minute (eAPM): commands that actually did something, counted each game minute.${apmNote}</p>${legendHtml(ps)}<div class="chart" id="ch-apm"></div></div>`;
 }
 function leadCfg() {
   const tm = teams.map(t => t.players.filter(p => p.an));
