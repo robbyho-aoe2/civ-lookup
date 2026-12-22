@@ -172,12 +172,12 @@ thead th.fl{padding-left:4px;padding-right:4px;}
 
 <script>
 const DATA_URL = 'https://raw.githubusercontent.com/robbyho-aoe2/player-data/main/data/aggregate-meta.json';
-const LADDERS = ['1v1 Console', 'Team Console', '1v1 PC', 'Team PC'];
+let LADDERS = ['1v1 Console', 'Team Console', '1v1 PC', 'Team PC'];   // the everyone view swaps in its own two
 const PAGE = 100;
 const LIVE_URL = 'https://aoe2-quiz-scores.robbyho.workers.dev/ratings';   // current ladder ratings, refreshed by our worker about every 45 minutes
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-let rows = [], sortKey = '1v1 Console|cur', sortDir = 'desc', shown = PAGE, hlId = null;   // hlId: the row to highlight when a player page links here (?sort=<ladder>&id=<profileId>)
+let rows = [], sortKey = '1v1 Console|cur', sortDir = 'desc', shown = PAGE, start = 0, hlId = null, WHO = 'console';   // hlId: the row to highlight when a player page links here (?sort=<ladder>&id=<profileId>)
 
 const cur = (p, l) => (p.ratings && p.ratings[l] != null) ? p.ratings[l] : ((p.peaks && p.peaks[l] && p.peaks[l].current != null) ? p.peaks[l].current : null);
 const pk = (p, l) => {
@@ -244,26 +244,32 @@ function computeOverall() {
   rows.forEach(r => { r.overall = r.score == null ? null : first.get(r.score); });
 }
 
-function visible() {
-  const q = document.getElementById('q').value.trim().toLowerCase();
-  const c = document.getElementById('country').value, pf = document.getElementById('plat').value;
-  const v = rows.filter(r => {
-    if (c && r.country !== c) return false;
-    if (pf && !r.platforms.includes(pf)) return false;
-    if (q && !(r.name.toLowerCase().includes(q) || r.others.some(o => o.name.toLowerCase().includes(q)))) return false;
-    return true;
-  });
-  const dir = sortDir === 'asc' ? 1 : -1;
-  v.sort((a, b) => {
-    if (sortKey === 'name') return dir * a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-    if (sortKey === 'country') return dir * (a.countryName || '').localeCompare(b.countryName || '') || (b['1v1 Console|cur'] ?? -1) - (a['1v1 Console|cur'] ?? -1);
+const byName = new Intl.Collator(undefined, { sensitivity: 'base' });
+let sorted = [], sortedBy = '';
+function ordered() {
+  const key = sortKey + ' ' + sortDir;
+  if (key === sortedBy) return sorted;
+  const dir = sortDir === 'asc' ? 1 : -1, first = LADDERS[0] + '|cur';
+  sortedBy = key;
+  return (sorted = rows.slice().sort((a, b) => {
+    if (sortKey === 'name') return dir * byName.compare(a.name, b.name);
+    if (sortKey === 'country') return dir * byName.compare(a.countryName || '', b.countryName || '') || (b[first] ?? -1) - (a[first] ?? -1);
     const x = sortKey === 'games' ? a.games : a[sortKey], y = sortKey === 'games' ? b.games : b[sortKey];
     if (x == null && y == null) return 0;
     if (x == null) return 1;     // players without that rating always sink to the bottom
     if (y == null) return -1;
     return dir * (x - y);
+  }));
+}
+function visible() {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  const c = document.getElementById('country').value, pf = document.getElementById('plat').value;
+  return ordered().filter(r => {
+    if (c && r.country !== c) return false;
+    if (pf && !r.platforms.includes(pf)) return false;
+    if (q && !(r.name.toLowerCase().includes(q) || r.others.some(o => o.name.toLowerCase().includes(q)))) return false;
+    return true;
   });
-  return v;
 }
 
 function head() {
@@ -274,27 +280,31 @@ function head() {
   return `<thead><tr class="grp"><th rowspan="2" class="rkh">#</th><th rowspan="2" class="nm s${on('name')}" data-k="name" style="text-align:left">Player</th><th rowspan="2" class="fl s${on('country')}" data-k="country" title="Country">🌐</th><th rowspan="2" class="s${on('overall')}" data-k="overall" title="Overall ranking: the average of the player's current rank on every ladder they are rated on, as a percentile of each ladder (needs 2 or more ladders)">Overall</th>${g1}<th rowspan="2" class="s l${on('games')}" data-k="games">Games</th></tr><tr>${g2}</tr></thead>`;
 }
 
-const cell = (v, cls, rk) => v == null ? `<td class="na ${cls}">–</td>` : `<td class="num ${cls}">${v.toLocaleString()}${rk ? `<span class="rk2" title="Overall rank among all listed console players">#${rk.toLocaleString()}</span>` : ''}</td>`;
+const cell = (v, cls, rk) => v == null ? `<td class="na ${cls}">–</td>` : `<td class="num ${cls}">${v.toLocaleString()}${rk ? `<span class="rk2" title="Overall rank among all listed ${WHO} players">#${rk.toLocaleString()}</span>` : ''}</td>`;
 
 function render() {
   const v = visible();
   const showRank = true;     // every rating shows its overall rank beside it, small
-  const body = v.slice(0, shown).map((r, i) => {
+  const body = v.slice(start, shown).map((r, i) => {
     const badge = r.others.length ? `<span class="merged" title="${esc((r.others.length + 1) + ' accounts in total. This row is the highest-rated: ' + [r.name].concat(r.others.map(o => o.name)).join(', '))}">+${r.others.length} alt${r.others.length > 1 ? 's' : ''}</span>` : '';
-    return `<tr data-id="${r.id}"${r.id === hlId ? ' class="hl"' : ''}><td class="rk">${i + 1}</td><td class="nm"><a href="player.html?id=${r.id}">${esc(r.name)}</a>${badge}</td><td class="fl" title="${esc(r.countryName || '')}">${r.countryIcon || esc((r.country || '').toUpperCase())}</td>` +
-      (r.overall == null ? `<td class="na">–</td>` : `<td class="num ov" title="Average of the current ranks on ${r.ladders} ladders: top ${r.score.toFixed(1)}% of each ladder's field">#${r.overall.toLocaleString()}<span class="rk2">top ${r.score < 10 ? r.score.toFixed(1) : Math.round(r.score)}%</span></td>`) +
+    return `<tr data-id="${r.id}"${r.id === hlId ? ' class="hl"' : ''}><td class="rk">${(start + i + 1).toLocaleString()}</td><td class="nm"><a href="player.html?id=${r.id}">${esc(r.name)}</a>${badge}</td><td class="fl" title="${esc(r.countryName || '')}">${r.countryIcon || esc((r.country || '').toUpperCase())}</td>` +
+      (r.overall == null ? `<td class="na">–</td>` : `<td class="num ov" title="Average of the current ranks on ${r.ladders} ladders: top ${Math.max(0.1, r.score).toFixed(1)}% of each ladder's field">#${r.overall.toLocaleString()}<span class="rk2">top ${r.score < 10 ? Math.max(0.1, r.score).toFixed(1) : Math.round(r.score)}%</span></td>`) +
       LADDERS.map(l => cell(r[l + '|cur'], 'cur l', showRank && RANKS[l + '|cur'].get(r.id)) + cell(r[l + '|peak'], 'pk', showRank && RANKS[l + '|peak'].get(r.id))).join('') +
       `<td class="num pk l">${r.games ? r.games.toLocaleString() : '–'}</td></tr>`;
   }).join('');
   document.getElementById('out').innerHTML = `<div class="lb-wrap"><table>${head()}<tbody>${body || '<tr><td colspan="13" class="na" style="padding:18px">No players match.</td></tr>'}</tbody></table></div>`;
   document.getElementById('count').textContent = `${v.length.toLocaleString()} ${v.length === 1 ? 'player' : 'players'}`;
-  document.getElementById('more').innerHTML = v.length > shown ? `<button id="more-btn">Show ${Math.min(PAGE, v.length - shown)} more (${shown.toLocaleString()} of ${v.length.toLocaleString()})</button>` : '';
+  // a linked player far down the list opens partway, so there can be rows above as well as below
+  document.getElementById('more').innerHTML = (start ? '<button id="top-btn">Back to the top</button> <button id="prev-btn">Show 100 above</button> ' : '')
+    + (v.length > shown ? `<button id="more-btn">Show ${Math.min(PAGE, v.length - shown)} more (${(shown - start).toLocaleString()} of ${v.length.toLocaleString()})</button>` : '');
   const mb = document.getElementById('more-btn'); if (mb) mb.onclick = () => { shown += PAGE; render(); };
+  const tb = document.getElementById('top-btn'); if (tb) tb.onclick = () => { start = 0; shown = PAGE; hlId = null; render(); };
+  const pb = document.getElementById('prev-btn'); if (pb) pb.onclick = () => { start = Math.max(0, start - PAGE); render(); };
   document.querySelectorAll('th.s').forEach(h => h.onclick = () => {
     const k = h.dataset.k;
     if (sortKey === k) sortDir = sortDir === 'desc' ? 'asc' : 'desc';
     else { sortKey = k; sortDir = (k === 'name' || k === 'country' || k === 'overall') ? 'asc' : 'desc'; }
-    shown = PAGE; render();
+    shown = PAGE; start = 0; render();
   });
   pinHeader();
   if (window.tagImposters) window.tagImposters(document.getElementById('out'));
@@ -329,70 +339,69 @@ async function liveRatings() {
 }
 const whenText = t => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-// ---------- the view for everyone: the whole PC ranked ladder, straight from AoE2 Companion ----------
-const ALL_API = 'https://data.aoe2companion.com/api/leaderboards/';
-const CODES = 'ad ae af ag al am ao ar at au az ba bb bd be bf bg bh bi bj bn bo br bs bt bw by bz ca cd cf cg ch ci cl cm cn co cr cu cv cy cz de dj dk dm do dz ec ee eg er es et fi fj fm fr ga gb gd ge gh gm gn gq gr gt gw gy hk hn hr ht hu id ie il in iq ir is it jm jo jp ke kg kh ki km kn kp kr kw kz la lb lc li lk lr ls lt lu lv ly ma mc md me mg mh mk ml mm mn mo mr mt mu mv mw mx my mz na ne ng ni nl no np nr nz om pa pe pg ph pk pl pr ps pt pw py qa ro rs ru rw sa sb sc sd se sg si sk sl sm sn so sr ss st sv sy sz td tg th tj tl tm tn to tr tt tv tw tz ua ug us uy uz va vc ve vn vu ws xk ye za zm zw'.split(' ');
-function ago(t) {
-  const d = Math.floor((Date.now() - Date.parse(t)) / 864e5);
-  return !(d >= 0) ? '–' : d === 0 ? 'today' : d === 1 ? 'yesterday' : d < 60 ? d + ' days ago' : Math.round(d / 30) + ' months ago';
+// ---------- the view for everyone: the same board over both PC ladders, from a file our data job rebuilds every 6 hours ----------
+const PC_URL = 'https://raw.githubusercontent.com/robbyho-aoe2/player-data/pc-board/pc-board.json';
+let countryNames = null; try { countryNames = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) {}
+const flagOf = cc => /^[a-z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 97)) : '';
+
+function buildPc(players) {
+  const bad = window.IMPOSTER_IDS || new Set(), names = new Map();
+  const nameOf = cc => { if (!names.has(cc)) { let n = cc.toUpperCase(); try { n = countryNames.of(n) || n; } catch (e) {} names.set(cc, cc ? n : ''); } return names.get(cc); };
+  const byId = new Map();
+  for (const [id, name, cc, one, onePeak, oneGames, team, teamPeak, teamGames] of players) {
+    if (bad.has(id)) continue;
+    byId.set(id, { id, name, country: cc, countryIcon: flagOf(cc), countryName: nameOf(cc), games: (oneGames || 0) + (teamGames || 0), others: [], platforms: [],
+      '1v1|cur': one, '1v1|peak': onePeak != null && onePeak > one ? onePeak : one, 'Team|cur': team, 'Team|peak': teamPeak != null && teamPeak > team ? teamPeak : team });
+  }
+  // known alts share a row: the highest-rated account, with the others named on it
+  const best = r => Math.max(r['1v1|cur'] ?? -1, r['Team|cur'] ?? -1);
+  (window.ALT_GROUPS || []).forEach(g => {
+    const reps = g.map(id => byId.get(id)).filter(Boolean).sort((a, b) => best(b) - best(a));
+    if (reps.length < 2) return;
+    reps[0].others = reps.slice(1).map(r => ({ profileId: r.id, name: r.name }));
+    reps.slice(1).forEach(r => byId.delete(r.id));
+  });
+  return [...byId.values()];
 }
-async function allLadder() {
-  const qs = new URLSearchParams(location.search), want = Number(qs.get('id')) || null;
-  let lb = /team/i.test(qs.get('sort') || '') ? 'rm_team' : 'rm_1v1', list = [], page = 1, first = 1, more = false, total = 0, seq = 0, hl = want;
-  let names = null; try { names = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) {}
-  const nameOf = c => (names && c && names.of(c.toUpperCase())) || (c || '').toUpperCase();
-  const card = document.querySelector('.card');
+
+async function pcBoard() {
+  const qs = new URLSearchParams(location.search), card = document.querySelector('.card'), out = document.getElementById('out');
   document.querySelector('header h1').textContent = '🏆 Leaderboard'; document.title = 'Leaderboard — AoE2 Auto Scout';
-  card.querySelector('h2').textContent = 'PC ranked ladder';
-  card.querySelector('.desc').innerHTML = 'Every ranked player on the PC ladder, in rank order. Search a name or pick a country. Ratings come from <a href="https://www.aoe2companion.com" target="_blank" rel="noopener" style="color:inherit">AoE2 Companion</a>.';
-  card.querySelector('.tools').innerHTML = `<select id="lb"><option value="rm_1v1">1v1</option><option value="rm_team">Team</option></select><input id="q" type="search" placeholder="Search players" autocomplete="off">
-    <select id="country"><option value="">All countries</option>${CODES.map(c => [c, nameOf(c)]).sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<option value="${c}">${esc(n)}</option>`).join('')}</select><span class="count" id="count"></span>`;
-  document.getElementById('lb').value = lb;
-  document.getElementById('asof').textContent = '';
-  const out = document.getElementById('out'), moreBox = document.getElementById('more');
-  const get = async params => { const r = await fetch(`${ALL_API}${lb}?language=en&${params}`, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
-  const filters = () => { const q = document.getElementById('q').value.trim(), c = document.getElementById('country').value; return (q ? '&search=' + encodeURIComponent(q) : '') + (c ? '&country=' + c : ''); };
-  function draw() {
-    const byCountry = !!document.getElementById('country').value;
-    const body = list.map(p => {
-      const won = p.wins + p.losses ? Math.round(p.wins / (p.wins + p.losses) * 100) + '%' : '–';
-      return `<tr data-id="${p.profileId}"${p.profileId === hl ? ' class="hl"' : ''}><td class="rk">${((byCountry ? p.rankCountry : p.rank) || p.rank).toLocaleString()}</td><td class="nm"><a href="player.html?id=${p.profileId}">${esc(p.name)}</a></td>`
-        + `<td class="fl" title="${esc(nameOf(p.country))}">${esc((p.country || '').toUpperCase())}</td><td class="num cur l">${p.rating.toLocaleString()}</td><td class="num pk">${p.maxRating ? p.maxRating.toLocaleString() : '–'}</td>`
-        + `<td class="num pk l">${(p.games || 0).toLocaleString()}</td><td class="num pk">${won}</td><td class="num pk l">${ago(p.lastMatchTime)}</td></tr>`;
-    }).join('');
-    out.innerHTML = `<div class="lb-wrap"><table><thead><tr><th class="rkh">#</th><th class="nm" style="text-align:left">Player</th><th class="fl" title="Country">🌐</th><th class="l">Rating</th><th>Peak</th><th class="l">Games</th><th>Won</th><th class="l">Last game</th></tr></thead><tbody>${body || '<tr><td colspan="8" class="na" style="padding:18px">No players match.</td></tr>'}</tbody></table></div>`;
-    const rk = out.querySelector('th.rkh'); if (rk) out.querySelector('table').style.setProperty('--rkw', rk.offsetWidth + 'px');
-    out.querySelector('table').style.setProperty('--h1', '0px');   // one header row here, not two
-    document.getElementById('count').textContent = filters() ? `${list.length.toLocaleString()}${more ? '+' : ''} shown` : `${total.toLocaleString()} players`;
-    moreBox.innerHTML = (first > 1 ? '<button id="top-btn">Back to the top</button> ' : '') + (more ? '<button id="more-btn">Show 100 more</button>' : '');
-    const mb = document.getElementById('more-btn'); if (mb) mb.onclick = () => { mb.disabled = true; load(true); };
-    const tb = document.getElementById('top-btn'); if (tb) tb.onclick = () => { first = 1; hl = null; load(false); };
-    if (window.tagImposters) window.tagImposters(out);
+  card.querySelector('h2').textContent = 'Every ranked PC player';
+  card.querySelector('.desc').innerHTML = 'Click any column to sort by it, again to flip the order. <b>Overall</b> averages a player\'s current 1v1 and team rank (as a percentile of each ladder) and needs both. The small green number beside each rating is its rank among everyone listed. Ratings come from <a href="https://www.aoe2companion.com" target="_blank" rel="noopener" style="color:inherit">AoE2 Companion</a> and are collected every 6 hours.';
+  document.getElementById('plat').style.display = 'none';
+  out.innerHTML = '<div class="loading">Loading every ranked PC player…</div>';
+  LADDERS = ['1v1', 'Team']; WHO = 'PC';
+  const want = Number(qs.get('id')) || null;
+  sortKey = (/team/i.test(qs.get('sort') || '') ? 'Team' : '1v1') + '|cur';
+  try {
+    const res = await fetch(PC_URL, { signal: AbortSignal.timeout(60000) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const file = await res.json();
+    document.getElementById('asof').textContent = 'Ratings as of ' + whenText(file.asOf);
+    rows = buildPc(file.players);
+    computeRanks();
+    computeOverall();
+    const cs = new Map();
+    rows.forEach(r => { if (r.country) cs.set(r.country, r.countryName); });
+    document.getElementById('country').insertAdjacentHTML('beforeend', [...cs.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join(''));
+    const again = () => { shown = PAGE; start = 0; render(); };
+    let timer;
+    document.getElementById('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(again, 250); });
+    document.getElementById('country').addEventListener('change', again);
+    if (want) {
+      const v = visible(), i = v.findIndex(r => r.id === want || r.others.some(o => o.profileId === want));
+      if (i >= 0) { hlId = v[i].id; start = Math.floor(i / PAGE) * PAGE; shown = start + PAGE; }
+    }
+    render();
+    if (hlId != null) { const tr = document.querySelector(`tr[data-id="${hlId}"]`); if (tr) tr.scrollIntoView({ block: 'center' }); }
+  } catch (e) {
+    out.innerHTML = '<div class="error">Could not load the ladder. Try again in a moment.</div>';
   }
-  async function load(append) {
-    const n = ++seq;
-    if (!append) { out.innerHTML = '<div class="loading">Loading the ladder…</div>'; moreBox.innerHTML = ''; page = first; }
-    else page++;
-    try {
-      const j = await get(`page=${page}&per_page=100${filters()}`);
-      if (n !== seq) return;
-      const got = (j.players || []).slice().sort((a, b) => a.rank - b.rank);
-      list = append ? list.concat(got) : got; more = got.length === 100; total = j.total || total; draw();
-    } catch (e) { if (n === seq) { if (append) { page--; draw(); } else out.innerHTML = '<div class="error">Could not load the ladder. Try again in a moment.</div>'; } }
-  }
-  const restart = () => { first = 1; hl = null; load(false); };
-  let timer;
-  document.getElementById('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(restart, 350); });
-  document.getElementById('country').addEventListener('change', restart);
-  document.getElementById('lb').addEventListener('change', e => { lb = e.target.value; restart(); });
-  // a player page links here with ?id= : open the stretch of the ladder they are in
-  if (want) { try { const me = (await get('profile_id=' + want)).players[0]; if (me && me.rank) first = Math.ceil(me.rank / 100); } catch (e) {} }
-  await load(false);
-  const tr = want && out.querySelector(`tr[data-id="${want}"]`); if (tr) tr.scrollIntoView({ block: 'center' });
 }
 
 (async function () {
-  if (window.SiteMode && !window.SiteMode.console && !/console/i.test(new URLSearchParams(location.search).get('sort') || '')) return allLadder();
+  if (window.SiteMode && !window.SiteMode.console && !/console/i.test(new URLSearchParams(location.search).get('sort') || '')) return pcBoard();
   try {
     const liveWait = liveRatings();
     const res = await fetch(DATA_URL);
