@@ -278,8 +278,9 @@ function drawTrees(c, buckets, per, x0, y0, x1, y1) {
 }
 
 // ---------- the live view ----------
-const S = { busy: false, full: false, hudAt: 0, t: 0, playing: false, speed: 60, layers: { terr: true, res: true, bld: true, cam: false }, filt: 'all', z: 1, ox: 0, oy: 0, fit: 1, dirty: true, ptr: 0, last: 0, raf: 0, hits: [], inited: null };
-let M = null, base = null, buckets = null, PX = 8, fields = null, owner = null, terrCv = null, terrCtx = null, terrImg = null, counts = null, shares = null;
+const savedView = () => { try { return localStorage.getItem('mm-view') === 'iso'; } catch (e) { return false; } };
+const S = { busy: false, full: false, hudAt: 0, t: 0, playing: false, speed: 60, layers: { terr: true, res: true, bld: true, cam: false, iso: savedView() }, filt: 'all', z: 1, ox: 0, oy: 0, fit: 1, dirty: true, ptr: 0, last: 0, raf: 0, hits: [], inited: null };
+let M = null, base = null, ground = null, buckets = null, PX = 8, fields = null, owner = null, terrCv = null, terrCtx = null, terrImg = null, counts = null, shares = null;
 let DOM = null, ENV = null;
 
 function kernel(f, N, e, sign) {
@@ -341,6 +342,76 @@ function paintTerritory() {
   }
   terrCtx.putImageData(terrImg, 0, 0);
   S.share = own.map(v => v / (N * N)); S.dirty = false;
+}
+
+// ---------- isometric: the in-game diamond, with tile (0,0) at the left corner ----------
+const K = Math.SQRT1_2;
+// where a point on the map lands on screen; m is the same thing as a canvas transform, for flat layers
+function projector(v) {
+  const tp = v.tp, iso = !!v.layers.iso;
+  const m = iso ? [K * tp, -K / 2 * tp, K * tp, K / 2 * tp, v.ox, v.oy + M.N * K / 2 * tp] : [tp, 0, 0, tp, v.ox, v.oy];
+  return { m, iso, X: (x, y) => m[0] * x + m[2] * y + m[4], Y: (x, y) => m[1] * x + m[3] * y + m[5] };
+}
+// how big the whole map is on screen at tp pixels per tile
+const span = (tp, iso) => iso ? [M.N * tp * Math.SQRT2, M.N * tp * K] : [M.N * tp, M.N * tp];
+// lay an image that covers the whole map flat on the ground
+function onGround(c, P, img) { c.save(); c.transform(...P.m); c.drawImage(img, 0, 0, M.N, M.N); c.restore(); }
+function diamond(c, P, x, y, half) {
+  c.beginPath(); c.moveTo(P.X(x - half, y - half), P.Y(x - half, y - half));
+  for (const [dx, dy] of [[1, -1], [1, 1], [-1, 1]]) c.lineTo(P.X(x + dx * half, y + dy * half), P.Y(x + dx * half, y + dy * half));
+  c.closePath();
+}
+// one standing tree, drawn once per colour and size and then stamped
+const SPRITES = new Map();
+function treeSprite(rgb, pine, r) {
+  const key = rgb.join(',') + (pine ? 'p' : 'o') + r;
+  let sp = SPRITES.get(key); if (sp) return sp;
+  const w = Math.ceil(r * 2.6), h = Math.ceil(r * 3), ax = w / 2, ay = h - r * .65, cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'), dark = mix(rgb, [6, 16, 8], .42), light = mix(rgb, [255, 255, 225], .24);
+  const dot = (x, y, rad, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill(); };
+  g.fillStyle = 'rgba(6,18,8,.34)'; g.beginPath(); g.ellipse(ax + r * .3, ay + r * .08, r * .95, r * .46, 0, 0, 7); g.fill();
+  g.fillStyle = '#4a3320'; g.fillRect(ax - r * .13, ay - r * .7, r * .26, r * .74);
+  if (pine) {
+    const tier = (top, base, half) => {
+      g.fillStyle = rgbStr(dark); g.beginPath(); g.moveTo(ax, top); g.lineTo(ax + half, base); g.lineTo(ax - half, base); g.closePath(); g.fill();
+      g.fillStyle = rgbStr(rgb); g.beginPath(); g.moveTo(ax, top); g.lineTo(ax + half * .12, base - r * .08); g.lineTo(ax - half, base); g.closePath(); g.fill();
+    };
+    tier(ay - r * 1.75, ay - r * .45, r * .9); tier(ay - r * 2.2, ay - r * 1.05, r * .7);
+  } else {
+    dot(ax, ay - r * 1.12, r * .98, rgbStr(dark)); dot(ax - r * .08, ay - r * 1.26, r * .86, rgbStr(rgb)); dot(ax - r * .3, ay - r * 1.5, r * .42, rgbStr(light));
+  }
+  sp = { cv, ax, ay }; SPRITES.set(key, sp); return sp;
+}
+function isoTreeList() {
+  return M.trees.map(t => {
+    const f = [.88, 1, 1.12][Math.floor(hash2(Math.floor(t.x * 4), Math.floor(t.y * 4)) * 3)];
+    return { x: t.x, y: t.y, rgb: treeRgb(t.n).map(v => Math.round(clamp(v * f, 0, 255))), pine: /pine|snow/i.test(String(t.n || '')) };
+  }).sort((a, b) => (a.y - a.x) - (b.y - b.x));     // back to front
+}
+let ISO = null;
+function drawIsoTrees(c, P, tp, W, H) {
+  const r = Math.max(2, Math.round(tp * .66 * 2) / 2);
+  for (const t of ISO.trees) {
+    const sx = P.X(t.x, t.y), sy = P.Y(t.x, t.y);
+    if (sx < -30 || sy < -30 || sx > W + 30 || sy > H + 60) continue;
+    const sp = treeSprite(t.rgb, t.pine, r); c.drawImage(sp.cv, sx - sp.ax, sy - sp.ay);
+  }
+}
+// the ground as a slab seen from the south, with its trees: painted once per game
+function isoScene() {
+  if (ISO && ISO.of === M) return ISO;
+  const pad = Math.ceil(3 * PX), depth = Math.ceil(1.6 * PX), cv = document.createElement('canvas');
+  const [w, h] = span(PX, true);
+  cv.width = Math.ceil(w); cv.height = Math.ceil(h) + pad + depth;
+  ISO = { of: M, cv, pad, trees: isoTreeList() };
+  const g = cv.getContext('2d'), P = projector({ ox: 0, oy: pad, tp: PX, layers: { iso: true } }), N = M.N;
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  const side = (a, b, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(P.X(...a), P.Y(...a)); g.lineTo(P.X(...b), P.Y(...b)); g.lineTo(P.X(...b), P.Y(...b) + depth); g.lineTo(P.X(...a), P.Y(...a) + depth); g.closePath(); g.fill(); };
+  side([0, 0], [0, N], '#4b3a28'); side([0, N], [N, N], '#33281c');
+  onGround(g, P, ground);
+  drawIsoTrees(g, P, PX, cv.width, cv.height);
+  return ISO;
 }
 
 // ---------- drawing ----------
@@ -438,12 +509,12 @@ function camHeat() {
   return cv;
 }
 // where the screen is now, with the last few seconds of movement behind it
-function drawCamNow(c, p, time, X, Y, tp) {
+function drawCamNow(c, p, time, P, tp) {
   const k = camSamples(p, time), t = p.cam; if (!k || (p.resign != null && time > p.resign) || time > t.n * CAM_STEP + 5) return;
   c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = 2;
-  for (let i = Math.max(1, k - 30); i < k; i++) { c.strokeStyle = 'rgba(255,255,255,' + (.55 * (1 - (k - i) / 30)).toFixed(2) + ')'; c.beginPath(); c.moveTo(X(t.x[i - 1]), Y(t.y[i - 1])); c.lineTo(X(t.x[i]), Y(t.y[i])); c.stroke(); }
-  const sx = X(t.x[k - 1]), sy = Y(t.y[k - 1]), r = Math.max(14, 11 * tp);
-  c.beginPath(); c.arc(sx, sy, r, 0, 7); c.lineWidth = 4.5; c.strokeStyle = 'rgba(0,0,0,.6)'; c.stroke(); c.lineWidth = 2.2; c.strokeStyle = '#fff'; c.stroke();
+  for (let i = Math.max(1, k - 30); i < k; i++) { c.strokeStyle = 'rgba(255,255,255,' + (.55 * (1 - (k - i) / 30)).toFixed(2) + ')'; c.beginPath(); c.moveTo(P.X(t.x[i - 1], t.y[i - 1]), P.Y(t.x[i - 1], t.y[i - 1])); c.lineTo(P.X(t.x[i], t.y[i]), P.Y(t.x[i], t.y[i])); c.stroke(); }
+  const sx = P.X(t.x[k - 1], t.y[k - 1]), sy = P.Y(t.x[k - 1], t.y[k - 1]), r = Math.max(14, 11 * tp), ry = P.iso ? r * .55 : r;
+  c.beginPath(); c.ellipse(sx, sy, r, ry, 0, 0, 7); c.lineWidth = 4.5; c.strokeStyle = 'rgba(0,0,0,.6)'; c.stroke(); c.lineWidth = 2.2; c.strokeStyle = '#fff'; c.stroke();
   c.beginPath(); c.arc(sx, sy, 3.5, 0, 7); c.fillStyle = rgbStr(p.col); c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#fff'; c.stroke();
 }
 function updateCam() {
@@ -458,8 +529,9 @@ function updateCam() {
   const html = `<b><i style="background:${rgbStr(p.col)}"></i><span>${who(p, DOM.esc(p.name))}'s camera</span></b>${items.map(q => `<span>${q[0]} <strong>${q[1]}</strong></span>`).join('')}<small>Each recording holds one player’s screen. Pick another name by the Camera button to see theirs.</small>`;
   if (html !== DOM.camHtml) { DOM.cam.innerHTML = html; DOM.camHtml = html; }
 }
-function drawGate(c, e, X, Y, tp, col) {
-  const d = e.dir || [1, 0], ax = X(e.x - d[0] * 1.5), ay = Y(e.y - d[1] * 1.5), bx = X(e.x + d[0] * 1.5), by = Y(e.y + d[1] * 1.5);
+function drawGate(c, e, P, tp, col, lift) {
+  const d = e.dir || [1, 0], x0 = e.x - d[0] * 1.5, y0 = e.y - d[1] * 1.5, x1 = e.x + d[0] * 1.5, y1 = e.y + d[1] * 1.5;
+  const ax = P.X(x0, y0), ay = P.Y(x0, y0) - lift, bx = P.X(x1, y1), by = P.Y(x1, y1) - lift;
   const post = Math.max(6, tp * 1.25), door = Math.max(4, tp * .85), stone = !/Palisade/i.test(e.name), line = (w, st) => { c.lineWidth = w; c.strokeStyle = st; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); };
   c.lineCap = 'butt'; line(door + 2, '#17130f'); line(door, '#8a5a2e'); line(Math.max(1.4, door * .34), rgbStr(col));
   const ang = Math.atan2(by - ay, bx - ax);
@@ -484,31 +556,42 @@ function renderScene(c, v) {
   const W = v.W, H = v.H;
   c.fillStyle = '#0c0a08'; c.fillRect(0, 0, W, H);
   const tp = v.tp, N = M.N;                    // screen px per tile
-  c.save(); c.translate(v.ox, v.oy); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-  c.drawImage(base, 0, 0, N * tp, N * tp);
+  const P = projector(v), iso = P.iso;
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
   // when zoomed in past the painted detail, redraw the trees crisply
-  const x0 = -v.ox / tp, y0 = -v.oy / tp, x1 = (W - v.ox) / tp, y1 = (H - v.oy) / tp;
-  if (tp > PX * 1.4) drawTrees(c, buckets, tp, x0, y0, x1, y1);
+  if (iso) {
+    const sc = isoScene(), f = tp / PX;
+    c.drawImage(sc.cv, v.ox, v.oy - sc.pad * f, sc.cv.width * f, sc.cv.height * f);
+    if (tp > PX * 1.4) drawIsoTrees(c, P, tp, W, H);
+  } else {
+    c.save(); c.translate(v.ox, v.oy);
+    c.drawImage(base, 0, 0, N * tp, N * tp);
+    if (tp > PX * 1.4) drawTrees(c, buckets, tp, -v.ox / tp, -v.oy / tp, (W - v.ox) / tp, (H - v.oy) / tp);
+    c.restore();
+  }
   const eye = v.layers.cam ? camOwner() : null;
-  if (v.layers.terr) { c.globalAlpha = eye ? .3 : 1; c.drawImage(terrCv, 0, 0, N * tp, N * tp); c.globalAlpha = 1; }
-  if (eye) { camUpTo(eye, camSamples(eye, v.time)); c.drawImage(camHeat(), 0, 0, N * tp, N * tp); }
-  c.restore();
-  const X = x => v.ox + x * tp, Y = y => v.oy + y * tp, inView = (x, y, m) => x > -m && y > -m && x < W + m && y < H + m;
-  if (v.layers.res) M.res.forEach(r => { const sx = X(r.x), sy = Y(r.y); if (inView(sx, sy, 30)) resIcon(c, r, sx, sy, tp * 1.3); });
+  if (v.layers.terr) { c.globalAlpha = eye ? .3 : 1; onGround(c, P, terrCv); c.globalAlpha = 1; }
+  if (eye) { camUpTo(eye, camSamples(eye, v.time)); onGround(c, P, camHeat()); }
+  const inView = (x, y, m) => x > -m && y > -m && x < W + m && y < H + m;
+  if (v.layers.res) M.res.forEach(r => { const sx = P.X(r.x, r.y), sy = P.Y(r.x, r.y); if (inView(sx, sy, 30)) resIcon(c, r, sx, sy, tp * 1.3); });
   const hits = v.hits;
   if (v.layers.bld) {
     // walls first
     c.lineCap = 'square'; c.lineJoin = 'round';
     const ws = []; for (let i = 0; i < S.ptr; i++) { const e = M.ev[i]; if (e.kind === 'wall') ws.push(e); }
-    const wpx = Math.max(1.5, tp * .8);
-    [['#17130f', wpx + 2], [null, wpx]].forEach(([col, lw]) => {
+    const wpx = Math.max(1.5, tp * .8), high = iso ? Math.max(1.5, tp * .65) : 0;
+    // [colour for stone and for palisade, width, height above the ground]; isometric walls get a face and a lit top
+    const passes = iso ? [[['#17130f', '#17130f'], wpx + 2, 0], [['#77716a', '#634a2c'], wpx, 0], [['#77716a', '#634a2c'], wpx, high / 2], [['#d3cdbf', '#b58b58'], wpx, high]]
+      : [[['#17130f', '#17130f'], wpx + 2, 0], [['#c6c0b3', '#a07a4c'], wpx, 0]];
+    passes.forEach(([cols, lw, up]) => {
       c.lineWidth = lw;
-      ws.forEach(e => { c.strokeStyle = col || (/Palisade/i.test(e.name) ? '#a07a4c' : '#c6c0b3'); c.beginPath(); c.moveTo(X(e.x), Y(e.y)); c.lineTo(X(e.x2), Y(e.y2)); c.stroke(); });
+      ws.forEach(e => { c.strokeStyle = cols[/Palisade/i.test(e.name) ? 1 : 0]; c.beginPath(); c.moveTo(P.X(e.x, e.y), P.Y(e.x, e.y) - up); c.lineTo(P.X(e.x2, e.y2), P.Y(e.x2, e.y2) - up); c.stroke(); });
     });
     // gates sit on top of the walls they belong to
     for (let i = 0; i < S.ptr; i++) {
-      const e = M.ev[i]; if (e.kind !== 'gate') continue; const sx = X(e.x), sy = Y(e.y); if (!inView(sx, sy, 60)) continue;
-      drawGate(c, e, X, Y, tp, M.P[e.p].col); hits.push({ x: sx, y: sy, r: Math.max(8, tp * 2), e });
+      const e = M.ev[i]; if (e.kind !== 'gate') continue; const sx = P.X(e.x, e.y), sy = P.Y(e.x, e.y); if (!inView(sx, sy, 60)) continue;
+      const lift = iso ? tp * .45 : 0;
+      drawGate(c, e, P, tp, M.P[e.p].col, lift); hits.push({ x: sx, y: sy - lift, r: Math.max(8, tp * 2), e });
     }
     // buildings, small and quiet ones underneath
     const order = { eco: 0, tech: 1, mil: 2, def: 3, core: 4 };
@@ -516,24 +599,38 @@ function renderScene(c, v) {
     for (let i = 0; i < S.ptr; i++) {
       const e = M.ev[i]; if (e.kind === 'wall' || e.kind === 'gate') continue; const sp = SPEC[e.kind] || SPEC.other;
       if (v.filt !== 'all' && sp.cat !== v.filt && sp.cat !== 'core') continue;
-      const sx = X(e.x), sy = Y(e.y); if (!inView(sx, sy, 40)) continue;
+      const sx = P.X(e.x, e.y), sy = P.Y(e.x, e.y); if (!inView(sx, sy, 60)) continue;
       vis.push({ e, sp, sx, sy });
     }
-    vis.sort((a, b) => order[a.sp.cat] - order[b.sp.cat] || a.sy - b.sy);
+    // isometric: fields lie flat underneath, then back to front, with Town Centers on top
+    const layer = it => it.e.kind === 'farm' || it.e.kind === 'pasture' ? 0 : it.sp.cat === 'core' ? 2 : 1;
+    vis.sort(iso ? (a, b) => layer(a) - layer(b) || a.sy - b.sy : (a, b) => order[a.sp.cat] - order[b.sp.cat] || a.sy - b.sy);
+    const field = (draw, x, y, size) => { if (!iso) { draw(c, x, y, size); return; } c.save(); c.translate(x, y); c.transform(K, -K / 2, K, K / 2, 0, 0); draw(c, 0, 0, size); c.restore(); };
     vis.forEach(it => {
       const e = it.e, sp = it.sp, col = M.P[e.p].col, dark = mix(col, [14, 12, 10], .62);
       let size = sp.fp * tp, minS = sp.cat === 'eco' ? 0 : (sp.cat === 'core' ? 20 : 15);
       if (size < minS) size = minS;
-      if (e.kind === 'farm') { size = Math.max(5, size * .94); drawFarm(c, it.sx, it.sy, size); }
-      else if (e.kind === 'pasture') { size = Math.max(6, size * .94); drawPasture(c, it.sx, it.sy, size); }
-      else if (ECO_QUIET.has(e.kind) && size < 14) { c.fillStyle = rgbStr(mix(col, [14, 12, 10], .3), .78); c.fillRect(it.sx - Math.max(2, size / 2), it.sy - Math.max(2, size / 2), Math.max(4, size), Math.max(4, size)); size = Math.max(4, size); }
-      else badge(c, e.kind, it.sx, it.sy, size, col, dark);
-      hits.push({ x: it.sx, y: it.sy, r: Math.max(7, size / 2), e });
+      let lift = 0;
+      if (e.kind === 'farm') { size = Math.max(5, size * .94); field(drawFarm, it.sx, it.sy, size); }
+      else if (e.kind === 'pasture') { size = Math.max(6, size * .94); field(drawPasture, it.sx, it.sy, size); }
+      else if (ECO_QUIET.has(e.kind) && size < 14) {
+        c.fillStyle = rgbStr(mix(col, [14, 12, 10], .3), .78);
+        if (iso) { diamond(c, P, e.x, e.y, Math.max(4, size) / tp / 2); c.fill(); }
+        else c.fillRect(it.sx - Math.max(2, size / 2), it.sy - Math.max(2, size / 2), Math.max(4, size), Math.max(4, size));
+        size = Math.max(4, size);
+      } else {
+        if (iso) {   // the building stands on its footprint
+          diamond(c, P, e.x, e.y, sp.fp / 2); c.fillStyle = rgbStr(dark, .8); c.fill(); c.lineWidth = 1; c.strokeStyle = rgbStr(col); c.stroke();
+          lift = size * .34;
+        }
+        badge(c, e.kind, it.sx, it.sy - lift, size, col, dark);
+      }
+      hits.push({ x: it.sx, y: it.sy - lift, r: Math.max(7, size / 2), e });
     });
     // who is who, at the starting Town Centers
     const k = v.label || 1; c.font = '700 ' + 11.5 * k + 'px system-ui,sans-serif'; c.textBaseline = 'middle';
     M.P.forEach(p => {
-      if (!p.start) return; const sx = X(p.start.x), sy = Y(p.start.y) - Math.max(24, 2.4 * tp) - 4; if (!inView(sx, sy, 80)) return;
+      if (!p.start) return; const sx = P.X(p.start.x, p.start.y), sy = P.Y(p.start.x, p.start.y) - Math.max(24, (iso ? 2.8 : 2.4) * tp) - 4; if (!inView(sx, sy, 80)) return;
       const label = p.name, tw = c.measureText(label).width + 24 * k;
       c.fillStyle = 'rgba(16,14,12,.86)'; rr(c, sx - tw / 2, sy - 10 * k, tw, 20 * k, 10 * k); c.fill(); c.strokeStyle = rgbStr(p.col); c.lineWidth = 1.5; c.stroke();
       c.fillStyle = rgbStr(p.col); c.beginPath(); c.arc(sx - tw / 2 + 11 * k, sy, 4.5 * k, 0, 7); c.fill();
@@ -541,7 +638,7 @@ function renderScene(c, v) {
       if (v.names && pageOf(p)) v.names.push({ x: sx - tw / 2, y: sy - 10 * k, w: tw, h: 20 * k, p });
     });
   }
-  if (eye) drawCamNow(c, eye, v.time, X, Y, tp);
+  if (eye) drawCamNow(c, eye, v.time, P, tp);
 }
 function draw() {
   if (!DOM || !M || S.busy) return;
@@ -922,7 +1019,7 @@ function html(env) {
   return `<div class="card" id="mm-card"><h2>Map${mapName ? ': ' + env.esc(mapName) : ''}</h2>
   <p class="desc">Press play to watch the game unfold, or drag the slider. The coloured wash is the ground each side had claimed with the buildings it had ordered by that moment; the bright line is where the two meet.</p>
   <div class="mm-bar"><div class="seg" id="mm-filt"><button data-f="all" class="on">All</button><button data-f="mil">Military</button><button data-f="def">Defence</button><button data-f="eco">Economy</button><button data-f="tech">Tech</button></div>
-  <div class="mm-togs"><button class="mm-tog on" data-l="terr">Territory</button><button class="mm-tog on" data-l="res">Resources</button><button class="mm-tog on" data-l="bld">Buildings</button><button class="mm-tog" data-l="cam" hidden title="Where one player was looking">👁 Camera</button><select class="mm-eye" id="mm-eye" hidden aria-label="Whose camera to follow"></select><span class="mm-eyemsg" id="mm-eyemsg" role="status"></span></div><div class="mm-right"><button class="mm-tog" id="mm-sharebtn">📤 Share this replay</button><button class="mm-tog" id="mm-full">⛶ Full screen</button></div></div>
+  <div class="mm-togs"><button class="mm-tog on" data-l="terr">Territory</button><button class="mm-tog on" data-l="res">Resources</button><button class="mm-tog on" data-l="bld">Buildings</button><button class="mm-tog" data-l="iso" title="Tilt the map the way it looks in game">◆ Isometric</button><button class="mm-tog" data-l="cam" hidden title="Where one player was looking">👁 Camera</button><select class="mm-eye" id="mm-eye" hidden aria-label="Whose camera to follow"></select><span class="mm-eyemsg" id="mm-eyemsg" role="status"></span></div><div class="mm-right"><button class="mm-tog" id="mm-sharebtn">📤 Share this replay</button><button class="mm-tog" id="mm-full">⛶ Full screen</button></div></div>
   <div class="mm-hud" id="mm-hud"></div>
   <div class="mm-roster" id="mm-roster"></div>
   <div class="mm-stage" id="mm-stage"><canvas id="mm-cv"></canvas>${mapName ? `<div class="mm-mapname">${env.esc(mapName)}</div>` : ''}<div class="mm-zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Reset view" style="font-size:12px">⤢</button></div><div class="mm-tip" id="mm-tip" hidden></div></div>
@@ -939,15 +1036,15 @@ function injectCss() { if (document.getElementById('mm-css')) return; const s = 
 
 function layout() {
   if (!DOM) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1), W = S.full ? DOM.stage.clientWidth : Math.max(280, DOM.stage.clientWidth), H = S.full ? Math.max(120, DOM.stage.clientHeight) : Math.round(clamp(Math.min(W, window.innerHeight * .78), 300, 720));
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = S.full ? DOM.stage.clientWidth : Math.max(280, DOM.stage.clientWidth), H = S.full ? Math.max(120, DOM.stage.clientHeight) : S.layers.iso ? Math.round(clamp(Math.min(W * .56, window.innerHeight * .78), 240, 720)) : Math.round(clamp(Math.min(W, window.innerHeight * .78), 300, 720));
   DOM.dpr = dpr; DOM.w = W; DOM.h = H; DOM.cv.width = W * dpr; DOM.cv.height = H * dpr; DOM.cv.style.height = H + 'px';
-  const fit = Math.min(W, H) / (M.N * PX); const atFit = S.z <= S.fit * 1.001;
+  const [mw, mh] = span(PX, S.layers.iso), fit = Math.min(W / mw, H / mh) * (S.layers.iso ? .97 : 1); const atFit = S.z <= S.fit * 1.001;
   S.fit = fit; if (atFit || S.z < fit) S.z = fit;
   clampView(); DOM.sw = Math.max(100, DOM.track.clientWidth - 14); paintStrip(); setCursor(); draw();
 }
 function clampView() {
-  const mp = M.N * PX * S.z, W = DOM.w, H = DOM.h;
-  S.ox = mp <= W ? (W - mp) / 2 : clamp(S.ox, W - mp, 0); S.oy = mp <= H ? (H - mp) / 2 : clamp(S.oy, H - mp, 0);
+  const [mw, mh] = span(PX * S.z, S.layers.iso), W = DOM.w, H = DOM.h;
+  S.ox = mw <= W ? (W - mw) / 2 : clamp(S.ox, W - mw, 0); S.oy = mh <= H ? (H - mh) / 2 : clamp(S.oy, H - mh, 0);
 }
 function zoomAt(sx, sy, f) {
   hideTip();
@@ -978,7 +1075,10 @@ function wire() {
   DOM.range.oninput = () => { setTime(+DOM.range.value, true); };
   DOM.speed.onchange = () => { S.speed = +DOM.speed.value; };
   DOM.filt.onclick = e => { const b = e.target.closest('button'); if (!b) return; S.filt = b.dataset.f; DOM.filt.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); draw(); };
-  DOM.togs.onclick = e => { const b = e.target.closest('button'); if (!b) return; const l = b.dataset.l; S.layers[l] = !S.layers[l]; b.classList.toggle('on', S.layers[l]); draw(); };
+  DOM.togs.onclick = e => { const b = e.target.closest('button'); if (!b) return; const l = b.dataset.l; S.layers[l] = !S.layers[l]; b.classList.toggle('on', S.layers[l]);
+    if (l !== 'iso') { draw(); return; }
+    try { localStorage.setItem('mm-view', S.layers.iso ? 'iso' : 'top'); } catch (err) {}
+    hideTip(); S.z = 0; S.fit = 1; layout(); };   // the other shape needs its own fit
   DOM.zoom.onclick = e => { const b = e.target.closest('button'); if (!b) return; const f = b.dataset.z; if (f === 'fit') { S.z = S.fit; clampView(); draw(); } else zoomAt(DOM.w / 2, DOM.h / 2, f === 'in' ? 1.6 : 1 / 1.6); };
   cv.addEventListener('wheel', e => {
     if (!S.full && !(e.ctrlKey || e.metaKey)) {
@@ -1029,14 +1129,14 @@ function mount(env) {
       let model = null; try { model = buildModel(env); } catch (err) { console.warn('map model failed', err); }
       if (!model) { card.remove(); return; }
       M = model; PX = Math.max(6, Math.min(12, Math.round(1900 / M.N)));
-      const t = paintTerrain(M); base = document.createElement('canvas'); base.width = base.height = M.N * PX;
+      const t = paintTerrain(M); ground = t; ISO = null; base = document.createElement('canvas'); base.width = base.height = M.N * PX;
       const g = base.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(t, 0, 0, M.N * PX, M.N * PX);
       buckets = treeBuckets(M); drawTrees(g, buckets, PX, -9, -9, M.N + 9, M.N + 9);
       terrCv = document.createElement('canvas'); terrCv.width = terrCv.height = M.N; terrCtx = terrCv.getContext('2d'); terrImg = terrCtx.createImageData(M.N, M.N); owner = new Int8Array(M.N * M.N);
-      resetField(); shares = computeShares(); CACHE = { A, M };
+      resetField(); shares = computeShares(); CACHE = { A, M, ground };
       S.t = M.dur; S.eye = null; S.playing = false; S.inited = null; S.fit = 1; S.z = 0; S.dirty = true;
       S.speed = SPEEDS.reduce((a, s) => Math.abs(s[0] - M.dur / 50) < Math.abs(a - M.dur / 50) ? s[0] : a, 60);
-    } else { M = CACHE.M; S.dirty = true; }
+    } else { M = CACHE.M; ground = CACHE.ground; S.dirty = true; }
     const q = s => card.querySelector(s);
     card.querySelectorAll('#mm-stage .loading').forEach(n => n.remove());
     DOM = { card, cv: q('#mm-cv'), stage: q('#mm-stage'), play: q('#mm-play'), time: q('#mm-time'), range: q('#mm-range'), strip: q('#mm-strip'), cursor: q('#mm-cursor'), track: q('.mm-track'), speed: q('#mm-speed'), stats: q('#mm-stats'), tip: q('#mm-tip'), filt: q('#mm-filt'), togs: q('.mm-togs'), zoom: q('.mm-zoom'), hud: q('#mm-hud'), fullBtn: q('#mm-full'), roster: q('#mm-roster'), cam: q('#mm-cam'), eyes: q('#mm-eye'), eyeMsg: q('#mm-eyemsg'), shareBtn: q('#mm-sharebtn'), esc: env.esc };
