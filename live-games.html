@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Live Games — AoE2 Auto Scout</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Source+Sans+3:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script src="pwa.js?v=312" defer></script>
+<script src="imposters.js?v=22"></script>
+<style>
+:root{
+  --bg:#100E0C;--surf:#17130F;--surf2:#1F1A15;--border:#241F1A;--border2:#362E24;
+  --amber:#3F9B72;--amberL:#5FB88C;--amberBg:rgba(63,155,114,.12);
+  --text:#EDE8DD;--text2:#8F8578;--text3:#5C544A;
+  --font-display:'Cinzel',Georgia,'Times New Roman',serif;
+  --font-body:'Source Sans 3',-apple-system,'Segoe UI',sans-serif;
+  --font-mono:'IBM Plex Mono','Courier New',monospace;
+}
+*{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-body);}
+.wrap{max-width:1280px;margin:0 auto;padding:28px 20px 60px;}   /* wide enough for the whole table, so it needs no sideways scroll on a desktop */
+header{display:flex;align-items:center;gap:14px;margin-bottom:22px;padding-bottom:18px;border-bottom:1px solid var(--border);}
+header h1{font-family:var(--font-display);font-weight:600;letter-spacing:.02em;font-size:22px;margin:0;}
+.footer{font-size:11px;color:var(--text3);text-align:center;margin-top:30px;padding-top:16px;border-top:1px solid var(--border);}
+.footer a{color:var(--text2);text-decoration:none;}
+.footer a:hover{color:var(--amberL);}
+.page-tabs{display:flex;gap:6px;margin:0 0 22px;border-bottom:1px solid var(--border);flex-wrap:wrap;}
+.page-tabs a{padding:10px 16px;font-size:13px;font-weight:600;color:var(--text2);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;}
+.page-tabs a:hover{color:var(--text);}
+.page-tabs a.on{color:var(--amberL);border-bottom-color:var(--amber);}
+.card{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:22px 22px 18px;margin-bottom:22px;}
+.card h2{font-family:var(--font-display);font-weight:600;letter-spacing:.01em;font-size:16px;margin:0 0 4px;color:var(--amberL);}
+.card .desc{font-size:12px;color:var(--text2);margin:0 0 14px;line-height:1.5;}
+.loading,.error{font-size:13px;color:var(--text2);padding:20px;text-align:center;}
+.error{color:#f87171;}
+.tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;}
+.tools input,.tools select{background:var(--bg);color:var(--text);border:1px solid var(--border2);border-radius:6px;padding:6px 10px;font:inherit;font-size:13px;min-width:0;}
+.tools input{flex:1 1 180px;max-width:280px;}
+.tools input:focus,.tools select:focus{outline:none;border-color:var(--amber);}
+.tools .count{font-size:12px;color:var(--text3);margin-left:auto;}
+.asof{font-size:11.5px;color:var(--text3);text-align:right;margin:-4px 0 8px;min-height:15px;}
+.lb-wrap{overflow:auto;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);border:1px solid var(--border);border-radius:8px;}   /* the table scrolls inside this box so the header can stay pinned while you scroll down it */
+table{width:100%;border-collapse:collapse;font-size:13px;}
+th,td{padding:6px 6px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;white-space:nowrap;}
+tbody tr:hover{background:var(--surf2);}
+tbody tr.hl td{background:var(--amberBg);}
+tbody tr.hl td.nm a{color:var(--amberL);}
+thead th{background:var(--surf2);color:var(--text3);font-weight:600;text-transform:uppercase;font-size:10px;letter-spacing:.04em;text-align:center;}
+thead tr.grp th{border-bottom:1px solid var(--border2);color:var(--text2);}
+th.s{cursor:pointer;user-select:none;}
+th.s:hover{color:var(--amberL);}
+th.s.on{color:var(--amberL);}
+th.s.on::after{content:' ▾';}
+th.s.on.asc::after{content:' ▴';}
+td.num{text-align:right;font-family:var(--font-mono);font-size:12px;}
+td.l,th.l{border-left:1px solid var(--border2);}
+td.cur{color:var(--text);}
+td.pk{color:var(--text2);}
+td.na{color:var(--text3);text-align:center;}
+td.rk{color:var(--text3);text-align:right;font-family:var(--font-mono);font-size:12px;}
+td.nm a{color:var(--text);text-decoration:none;font-weight:600;}
+td.nm a:hover{color:var(--amberL);}
+.merged{display:inline-block;margin-left:6px;font-size:10px;color:var(--text2);border:1px solid var(--border2);border-radius:10px;padding:0 6px;cursor:help;}
+td.nm{position:sticky;left:var(--rkw,40px);background:var(--surf);z-index:1;max-width:240px;overflow:hidden;text-overflow:ellipsis;}
+thead th.nm{position:sticky;left:var(--rkw,40px);z-index:2;}
+/* pinned header: both rows stay at the top of the table box; the second row sits under the first (--h1 is measured in render()) */
+thead tr.grp th{position:sticky;top:0;z-index:3;box-shadow:inset 0 -1px 0 var(--border2);}
+thead tr:not(.grp) th{position:sticky;top:var(--h1,30px);z-index:3;box-shadow:inset 0 -1px 0 var(--border2);}
+thead tr.grp th.nm{z-index:4;}
+tbody tr:hover td.nm,tbody tr:hover td.rk{background:var(--surf2);}
+/* the # column is pinned too, next to the Player column, so nothing slides under the name when the table scrolls sideways (--rkw is its measured width) */
+td.rk{position:sticky;left:0;background:var(--surf);z-index:1;}
+thead th.rkh{position:sticky;left:0;}
+thead tr.grp th.rkh{z-index:5;}
+tbody tr.hl td.nm,tbody tr.hl td.rk{background:linear-gradient(var(--amberBg),var(--amberBg)),var(--surf);}   /* the highlight tint is see-through, so the pinned cells keep a solid base under it */
+td.ov{border-left:1px solid var(--border2);}
+td.fl{text-align:center;font-size:13px;padding-left:4px;padding-right:4px;width:1%;}
+thead th.fl{padding-left:4px;padding-right:4px;}
+.rk2{display:inline-block;margin-left:3px;font-size:9.5px;color:var(--amberL);font-family:var(--font-body);font-weight:600;}
+.lb-wrap::-webkit-scrollbar{width:10px;height:0;}   /* where the table is still wider than the screen it still scrolls sideways (swipe / shift+wheel), but with no sideways bar on screen; the up-down bar stays, slim */
+.lb-wrap::-webkit-scrollbar-thumb{background:var(--border2);border-radius:6px;}
+.lb-wrap::-webkit-scrollbar-track{background:transparent;}
+@media (max-width:1150px){
+  .wrap{padding-left:10px;padding-right:10px;}
+  .card{padding:16px 10px 12px;}
+}
+.more{margin-top:12px;text-align:center;}
+.more button{background:var(--surf2);color:var(--text2);border:1px solid var(--border2);border-radius:6px;padding:6px 16px;font:inherit;font-size:12px;cursor:pointer;}
+.more button:hover{color:var(--amberL);border-color:var(--amber);}
+@media (max-width:700px){
+  .wrap{padding:14px 10px 40px;}
+  .card{padding:14px 12px 12px;border-radius:10px;margin-bottom:14px;}
+  .page-tabs{flex-wrap:nowrap;overflow-x:auto;gap:0;margin-bottom:12px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+  .page-tabs::-webkit-scrollbar{display:none;}
+  .page-tabs a{flex:none;padding:8px 10px;font-size:12px;white-space:nowrap;}
+  th,td{padding:5px 6px;}
+  td.nm{max-width:130px;}
+  td.fl{font-size:11px;padding-left:2px;padding-right:2px;}
+  thead th.fl{font-size:9px;padding-left:2px;padding-right:2px;}
+  .rk2{font-size:9px;margin-left:3px;}
+  .tools .count{margin-left:0;width:100%;}
+}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px;}
+.seg{display:flex;background:var(--surf);border:1px solid var(--border2);border-radius:8px;overflow:hidden;}
+.seg button{background:none;border:0;color:var(--text2);font:600 13px var(--font-body);padding:8px 12px;cursor:pointer;}
+.seg button.on{background:var(--amberBg);color:var(--amberL);}
+.upd{margin-left:auto;font-size:12px;color:var(--text3);}
+.note{font-size:12.5px;color:var(--text2);margin:8px 0 12px;}.note a{color:inherit;}
+</style>
+<script data-goatcounter="https://robbyho.goatcounter.com/count"
+        async src="//gc.zgo.at/count.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header><div><h1>🔴 Live Games</h1></div></header>
+
+  <nav class="page-tabs">
+    <a href="index.html">🏠 Auto Scout</a>
+    <a href="console-live.html">🎮 Console Live</a>
+    <a href="player.html">🔎 Player Spotlight</a>
+    <a href="clash.html">⚔️ Clash of Continents</a>
+    <a href="quiz.html">🧠 Quiz</a>
+    <a href="insights.html">📊 Console Insights</a>
+    <a href="leaderboard.html">🏆 Leaderboard</a>
+    <a href="civ-insights.html">🧮 Civ Insights</a>
+    <a href="ccl.html">CCL</a>
+    <a href="podcast.html">🎙️ Podcast</a>
+    <a href="build-order.html">🛠️ Build Order</a>
+    <a href="investigations.html">🕵️ Investigations</a>
+    <a href="archive.html">🗄️ Archive</a>
+  </nav>
+  <script src="site-mode.js?v=1"></script>
+
+  <div id="mine"></div>
+  <div class="bar">
+    <div class="seg" id="modes"><button data-m="near">Around your level</button><button data-m="top">Top players</button><button data-m="following">Following</button></div>
+    <div class="seg" id="kinds"><button data-k="one">1v1</button><button data-k="team">Team</button></div>
+    <span class="upd" id="upd"></span>
+  </div>
+  <p class="note" id="note"></p>
+  <div id="games"><div class="loading">Looking for games…</div></div>
+  <p class="note">Updates every minute while this tab is open. Live games from <a href="https://www.aoe2companion.com" target="_blank" rel="noopener">AoE2 Companion</a>.</p>
+
+  <div class="footer">
+    <a href="https://www.twitch.tv/fastcastleandchill" target="_blank">📺 Twitch</a> &nbsp;·&nbsp;
+    <a href="https://www.youtube.com/@Fastcastleandchill" target="_blank">▶ YouTube</a> &nbsp;·&nbsp;
+    <a href="https://streamelements.com/notatheist/tip" target="_blank">💛 Support the channel</a> &nbsp;·&nbsp;
+    <a href="https://www.dubby.gg/discount/fastcastleandchill?ref=qibaqhsi" target="_blank" rel="sponsored noopener" title="Dubby focus drink, 10% off with my link. Affiliate link: I earn a commission."><img src="img/dubby/dubby-icon.png" alt="" width="14" height="14" style="width:14px;height:14px;vertical-align:-2px;margin-right:4px">Dubby 10% off</a> <span style="opacity:.7">(affiliate link)</span> &nbsp;·&nbsp;
+    Data: <a href="https://aoe2techtree.net" target="_blank">aoe2techtree.net</a>,
+    <a href="https://data.aoe2companion.com" target="_blank">data.aoe2companion.com</a>
+  </div>
+</div>
+
+<script src="my-player.js?v=1"></script>
+<script src="live-games.js?v=1"></script>
+<script>
+(function () {
+  const M = window.MyPlayer, L = window.LiveGames, $ = id => document.getElementById(id);
+  let mode = location.hash === '#following' ? 'following' : location.hash === '#top' ? 'top' : 'near', kind = null, run = 0, last = 0;
+  async function refresh(quiet) {
+    const n = ++run, box = $('games'), following = M.follows().length;
+    document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
+    document.querySelectorAll('#kinds button').forEach(b => b.classList.toggle('on', b.dataset.k === kind));
+    $('kinds').style.display = mode === 'following' ? 'none' : '';
+    document.querySelector('[data-m="following"]').textContent = following ? `Following (${following})` : 'Following';
+    if (!quiet) { box.innerHTML = '<div class="loading">Looking for games…</div>'; $('note').textContent = ''; }
+    try {
+      const { games, at, kind: shown } = await L.load(mode, kind);
+      if (n !== run) return;
+      document.querySelectorAll('#kinds button').forEach(b => b.classList.toggle('on', b.dataset.k === shown));
+      last = Date.now();
+      $('note').textContent = mode === 'following' ? (following ? '' : 'You are not following anyone yet. Set your player above to get suggestions, or use Follow on any player page.')
+        : mode === 'top' ? 'Ranked games from the top of the ladder.'
+        : at ? `Ranked games around your ${at.rating} (${at.kind === 'one' ? '1v1' : 'team'}).${following ? ' Players you follow come first.' : ''}`
+        : M.me() ? `You have no ${shown === 'team' ? 'team' : '1v1'} rank, so these are from the top of that ladder.` : 'Set your player above to see games at your rating. Showing the top of the ladder for now.';
+      L.draw(box, games, mode === 'following' ? 'Nobody you follow is in a game right now.' : 'No ranked games on right now in this range.');
+      $('upd').textContent = `${games.length} live · ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    } catch (e) { if (n === run && !quiet) box.innerHTML = '<div class="error">Could not load live games. It will try again in a minute.</div>'; }
+  }
+  $('modes').onclick = e => { const m = e.target.dataset.m; if (m && m !== mode) { mode = m; history.replaceState(null, '', m === 'near' ? location.pathname : '#' + m); refresh(); } };
+  $('kinds').onclick = e => { const k = e.target.dataset.k; if (k && k !== kind) { kind = k; refresh(); } };
+  M.mount($('mine'), { onChange: () => refresh() });
+  refresh();
+  setInterval(() => { if (!document.hidden) refresh(true); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 60000) refresh(true); });
+})();
+</script>
+</body>
+</html>
