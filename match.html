@@ -208,7 +208,7 @@ let matchRedraw = () => {};
 function queueRender() { matchRedraw(); }
 </script>
 <script src="scout.js?v=18"></script>
-<script src="match-map.js?v=3"></script>
+<script src="match-map.js?v=4"></script>
 <script>
 (function () {
 'use strict';
@@ -288,7 +288,8 @@ function enrich(ap) {
   const ts = (ap.timeseries || []).map(r => ({ t: secs(r.timestamp), res: r.totalResources, obj: r.totalObjects })).filter(r => r.t != null);
   const units = (ap.queuedUnits || []).map(u => ({ t: secs(u.timestamp), name: u.unit, n: u.amount || 1 })).filter(u => u.t != null);
   const techs = (ap.queuedTechs || []).map(u => ({ t: secs(u.timestamp), name: u.unit })).filter(u => u.t != null);
-  const blds = (ap.queuedBuildings || []).map(u => ({ t: secs(u.timestamp), name: u.unit })).filter(u => u.t != null);
+  // pastures and settlements arrive with a number and no name
+  const blds = (ap.queuedBuildings || []).map(u => ({ t: secs(u.timestamp), name: u.unit || ({ 1889: 'Pasture', 2556: 'Settlement' })[u.unitId] })).filter(u => u.t != null && u.name);
   const mkt = (ap.market || []).map(u => ({ t: secs(u.timestamp), res: u.unit, amount: u.amount, type: u.type }));
   const bounds = [up.feudal_age, up.castle_age, up.imperial_age].map(v => v == null ? Infinity : v);
   const ageOf = t => bounds.filter(b => b <= t).length;     // 0 dark, 1 feudal, 2 castle, 3 imperial
@@ -606,7 +607,8 @@ function analysisNote() {
   if (analysisState === 'none') return '<div class="card"><div class="empty">There is no replay analysis for this game. It usually appears a few minutes after a game ends, and a few recordings can\'t be read.</div></div>';
   return '';
 }
-const mapEnv = () => ({ A, players, teams, secs, clk, esc, vivid });
+const mapEnv = () => ({ A, players, teams, secs, clk, esc, vivid, share: () => ({ id: matchId, map: M.mapName, ladder: LADDER_NAME[M.leaderboardId] || M.leaderboardName || '',
+  teams: teams.map(t => ({ won: t.players.some(p => p.won === true), players: t.players.map(p => ({ name: p.name, civ: p.civName, icon: civImg(p.civName), rating: p.rating })) })) }) });
 function mapHtml() { return window.MatchMap ? window.MatchMap.html(mapEnv()) : ''; }
 function render() {
   document.title = (teams.length ? teams.map(names).join(' vs ') + ' · ' : '') + (M.mapName || 'Match') + ' — AoE2 Auto Scout';
