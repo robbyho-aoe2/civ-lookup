@@ -353,7 +353,7 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 </div>
 
 <script src="scout.js?v=18"></script>
-<script src="queue-list.js?v=1"></script>
+<script src="queue-list.js?v=2"></script>
 <script>
 // Self-contained per this site's convention. A tracked list of console players (data/console-roster.json) decides
 // who to watch from the rating filter; aoe2companion's live socket is then asked only for those players' games and
@@ -856,17 +856,18 @@ const onRoster = id => { const r = byId.get(id); return r && (cfg.plat === 'all'
 const queueList = window.QueueList && QueueList.create($('queue-box'), {
   ids: () => (cfg.preset === 'followed' ? watched.map(p => p.id) : null),
   keep: p => (cfg.preset === 'followed' ? watchedSet.has(p.profileId) : !!onRoster(p.profileId) || p.profileId === queueMe()),
-  player: p => {
+  player: (p, party, lookUp) => {
     const r = byId.get(p.profileId), ranged = cfg.preset !== 'all' && cfg.preset !== 'followed';
+    const v = r ? (party ? r.rt : r.r1) : 0;   // the console rating for what they are searching: team in a group, otherwise 1v1
     return {
       icon: platIcon(p.profileId), mine: p.profileId === queueMe(),
-      near: !!(ranged && r && ((r.r1 > 0 && r.r1 >= cfg.min1 && r.r1 <= cfg.max1) || (r.rt > 0 && r.rt >= cfg.minT && r.rt <= cfg.maxT))),
-      text: r ? [r.r1 > 0 ? '1v1 ' + r.r1 : '', r.rt > 0 ? 'Team ' + r.rt : ''].filter(Boolean).join(' · ') : '',
+      near: !!(ranged && v > 0 && v >= (party ? cfg.minT : cfg.min1) && v <= (party ? cfg.maxT : cfg.max1)),
+      text: r ? QueueList.ratingText(v, party) : lookUp(),
     };
   },
   note: () => (cfg.preset === 'followed' ? 'Players you follow who are searching for a ranked match.'
     : 'Console players searching for a ranked match' + (cfg.preset === 'all' ? '.' : ', those in your rating range first.'))
-    + ' The queue does not say whether it is 1v1 or team, or a console or PC match.',
+    + ' A group is after a team game and shows team ratings; someone alone shows 1v1, though they could be after either.',
   empty: () => (cfg.preset === 'followed' ? 'Nobody you follow is searching right now.' : 'No console players are searching right now.'),
 });
 function connect() {
