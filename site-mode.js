@@ -1,6 +1,11 @@
 // The view for everyone, with console as an opt-in. Still a preview: nothing changes for a visitor until they open
 // a page with ?new=1 (?new=0 goes back). Include right after the page tabs.
 (function () {
+  // Every page's foot carries the fan content notice Microsoft asks for, and the privacy link
+  document.addEventListener('DOMContentLoaded', () => {
+    const foot = document.querySelector('.footer') || document.querySelector('.wrap') || document.body;
+    foot.insertAdjacentHTML('beforeend', '<div class="legal" style="margin:12px auto 0;max-width:70ch;font-size:11px;line-height:1.6;text-align:center;opacity:.7">Age of Empires II © Microsoft Corporation. AoE2 Auto Scout was created under Microsoft\'s <a href="https://www.xbox.com/en-US/developers/rules" target="_blank" rel="noopener" style="color:inherit">Game Content Usage Rules</a> using assets from Age of Empires II, and it is not endorsed by or affiliated with Microsoft.<br><a href="privacy.html" style="color:inherit">Privacy</a></div>');
+  });
   const qs = new URLSearchParams(location.search);
   const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const set = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
