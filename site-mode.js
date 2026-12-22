@@ -11,15 +11,22 @@
   const page = (location.pathname.split('/').pop() || 'index.html').replace(/\.html$/, '') + '.html';
   if (qs.get('console') === '1' || qs.get('console') === '0') set('as-console', qs.get('console'));
   let on = get('as-console');
-  // no choice made yet: console mode for people already using Console Live, and for anyone who opens it
+  // No choice made yet: console mode for people already using Console Live, and for anyone who opens it. That is judged
+  // once, on the first visit: following someone later writes to the same list Console Live uses.
   if (on == null) {
-    on = page === 'console-live.html' || ['autoscout-cl-1', 'autoscout-cl-me', 'autoscout-follow-1'].some(k => get(k) != null) ? '1' : '0';
-    if (on === '1') set('as-console', '1');
+    const newcomer = get('as-console-auto') === '0';
+    on = page === 'console-live.html' || (!newcomer && ['autoscout-cl-1', 'autoscout-cl-me', 'autoscout-follow-1'].some(k => get(k) != null)) ? '1' : '0';
+    set(on === '1' ? 'as-console' : 'as-console-auto', on);
   }
   const consoleOn = on === '1';
   window.SiteMode = { preview: true, console: consoleOn };
 
   const nav = document.querySelector('.page-tabs'); if (!nav) return;
+  // Live Games is the everyone view's live page; console mode keeps Console Live (both show while you are on Live Games)
+  if (!consoleOn || page === 'live-games.html') {
+    const home = nav.querySelector('a[href="index.html"]');
+    if (home && !nav.querySelector('a[href="live-games.html"]')) home.insertAdjacentHTML('afterend', `<a href="live-games.html"${page === 'live-games.html' ? ' class="on"' : ''}>🔴 Live Games</a>`);
+  }
   if (!consoleOn) {
     const consoleOnly = ['console-live.html', 'clash.html', 'insights.html', 'ccl.html', 'podcast.html', 'investigations.html', 'archive.html'];
     nav.querySelectorAll('a').forEach(a => { const to = a.getAttribute('href'); if (consoleOnly.includes(to) && to !== page) a.remove(); });
