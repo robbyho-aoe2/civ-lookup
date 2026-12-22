@@ -105,6 +105,14 @@ const GL = {
 
 // ---------- the model: everything we draw, worked out once per match ----------
 let CACHE = { A: null, M: null };
+// the recording keeps where ONE player's screen was pointed (whoever's recording it is); sample it every half second
+const CAM_STEP = .5, HOME_R = 28;
+function camTrack(v, secs) {
+  if (!v || v.length < 20) return null;
+  const at = v.map(q => secs(q.timestamp)), n = Math.floor(at[at.length - 1] / CAM_STEP) + 1, x = new Float32Array(n), y = new Float32Array(n);
+  for (let k = 0, j = 0; k < n; k++) { while (j + 1 < v.length && at[j + 1] <= k * CAM_STEP) j++; x[k] = v[j].position.x; y[k] = v[j].position.y; }
+  return { x, y, n };
+}
 function buildModel(env) {
   const A = env.A, m = A.map, N = m && m.dimension;
   if (!m || !m.tiles || !m.tiles.length || !N) return null;
@@ -134,8 +142,9 @@ function buildModel(env) {
   const P = (A.players || []).map((ap, i) => {
     const q = mp.find(x => x.an && x.an.num === ap.number);
     const col = hexRgb(q ? q.col : env.vivid(ap.colorHex));
-    return { i, num: ap.number, name: q ? q.name : (ap.name || 'Player ' + ap.number), col, team: q && q.teamIdx != null ? q.teamIdx : teamOf(ap.teamId), civ: ap.civilization, start: ap.position, up: q && q.an ? q.an.up : {},
+    return { i, num: ap.number, pid: (q && q.profileId != null ? q.profileId : ap.profileId), name: q ? q.name : (ap.name || 'Player ' + ap.number), col, team: q && q.teamIdx != null ? q.teamIdx : teamOf(ap.teamId), civ: ap.civilization, start: ap.position, up: q && q.an ? q.an.up : {},
       units: (ap.queuedUnits || []).map(u => ({ t: secs(u.timestamp), name: u.unit, n: u.amount || 1 })).filter(u => u.t != null && u.name).sort((a, b) => a.t - b.t),
+      cam: camTrack(ap.viewLocks, env.secs),
       bank: (ap.timeseries || []).map(r => ({ t: secs(r.timestamp), res: r.totalResources })).filter(r => r.t != null),
       eapm: ap.eapmPerMinute || {}, resign: ap.resignation ? secs(ap.resignation.timestamp) : null };
   });
@@ -268,7 +277,7 @@ function drawTrees(c, buckets, per, x0, y0, x1, y1) {
 }
 
 // ---------- the live view ----------
-const S = { busy: false, full: false, hudAt: 0, t: 0, playing: false, speed: 60, layers: { terr: true, res: true, bld: true }, filt: 'all', z: 1, ox: 0, oy: 0, fit: 1, dirty: true, ptr: 0, last: 0, raf: 0, hits: [], inited: null };
+const S = { busy: false, full: false, hudAt: 0, t: 0, playing: false, speed: 60, layers: { terr: true, res: true, bld: true, cam: false }, filt: 'all', z: 1, ox: 0, oy: 0, fit: 1, dirty: true, ptr: 0, last: 0, raf: 0, hits: [], inited: null };
 let M = null, base = null, buckets = null, PX = 8, fields = null, owner = null, terrCv = null, terrCtx = null, terrImg = null, counts = null, shares = null;
 let DOM = null, ENV = null;
 
@@ -347,6 +356,64 @@ function drawPasture(c, cx, cy, size) {
   c.lineWidth = Math.max(1, size * .08); c.strokeStyle = '#4f4b3c'; c.strokeRect(x + .5, y + .5, size - 1, size - 1);
   if (size >= 9) { c.fillStyle = '#6f6a55'; [0, .5, 1].forEach(f => [[x + f * (size - 1), y], [x + f * (size - 1), y + size - 1], [x, y + f * (size - 1)], [x + size - 1, y + f * (size - 1)]].forEach(q => c.fillRect(q[0] - 1.2, q[1] - 1.2, 2.6, 2.6))); c.fillStyle = '#f1ece0'; [[.3, .34], [.68, .48], [.42, .72]].forEach(q => { c.beginPath(); c.ellipse(x + q[0] * size, y + q[1] * size, size * .11, size * .075, 0, 0, 7); c.fill(); }); }
 }
+let CAM = {};
+const camOwner = () => M.P.find(p => p.cam);
+// add up where the screen has been, from the start to sample k
+function camUpTo(p, k) {
+  const N = M.N;
+  if (CAM.M !== M || k < CAM.upto) {
+    const homes = M.P.map(q => { const tc = M.ev.find(e => e.p === q.i && e.name === 'Town Center'); const h = tc || q.start; return h ? { x: h.x, y: h.y, p: q } : null; }).filter(Boolean);
+    CAM = { M, upto: 0, grid: new Float32Array(N * N), homes, own: 0, ally: 0, foe: 0, other: 0, away: 0, best: 0, bestAt: 0, drawnAt: 0, painted: -1, cv: null };
+  }
+  const t = p.cam;
+  for (; CAM.upto < k; CAM.upto++) {
+    const i = CAM.upto, x = t.x[i], y = t.y[i], gx = x | 0, gy = y | 0;
+    if (gx >= 0 && gy >= 0 && gx < N && gy < N) CAM.grid[gy * N + gx] += CAM_STEP;
+    let near = null, nd = HOME_R; for (const h of CAM.homes) { const d = Math.hypot(x - h.x, y - h.y); if (d < nd) { nd = d; near = h.p; } }
+    const where = !near ? 'other' : near === p ? 'own' : near.team === p.team ? 'ally' : 'foe';
+    CAM[where] += CAM_STEP;
+    if (where === 'own') CAM.away = 0; else { CAM.away += CAM_STEP; if (CAM.away > CAM.best) { CAM.best = CAM.away; CAM.bestAt = (i + 1) * CAM_STEP - CAM.away; } }
+  }
+}
+const camSamples = (p, time) => { let n = Math.min(p.cam.n, Math.floor(time / CAM_STEP)); if (p.resign != null) n = Math.min(n, Math.floor(p.resign / CAM_STEP)); return Math.max(0, n); };
+// the heat picture: one pixel per tile, smoothed, repainted a few times a second at most
+function camHeat() {
+  const N = M.N, now = performance.now();
+  if (CAM.cv && (CAM.painted === CAM.upto || (S.playing && now - CAM.drawnAt < 250))) return CAM.cv;
+  let a = Float32Array.from(CAM.grid), b = new Float32Array(N * N);
+  const R = 3;
+  for (let pass = 0; pass < 2; pass++) for (const [step, line] of [[1, N], [N, 1]]) {
+    for (let l = 0; l < N; l++) { let sum = 0; const o = l * line; for (let i = -R; i < N; i++) { if (i + R < N) sum += a[o + (i + R) * step]; if (i - R - 1 >= 0) sum -= a[o + (i - R - 1) * step]; if (i >= 0) b[o + i * step] = sum; } }
+    [a, b] = [b, a];
+  }
+  const seen = a.filter(v => v > .01).sort(), max = seen.length ? seen[Math.floor(seen.length * .97)] : 0;
+  const cv = CAM.cv || document.createElement('canvas'); cv.width = cv.height = N;
+  const g = cv.getContext('2d'), img = g.createImageData(N, N);
+  if (max > 0) for (let i = 0; i < a.length; i++) { const v = Math.min(1, a[i] / max); if (v < .06) continue; const f = v, o = i * 4; img.data[o] = 255; img.data[o + 1] = 30 + 215 * Math.pow(f, 1.7); img.data[o + 2] = 40 * f + 150 * Math.pow(f, 5); img.data[o + 3] = Math.min(225, 30 + 230 * Math.pow(f, .9)); }
+  g.putImageData(img, 0, 0); CAM.cv = cv; CAM.painted = CAM.upto; CAM.drawnAt = now;
+  return cv;
+}
+// where the screen is now, with the last few seconds of movement behind it
+function drawCamNow(c, p, time, X, Y, tp) {
+  const k = camSamples(p, time), t = p.cam; if (!k || (p.resign != null && time > p.resign)) return;
+  c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = 2;
+  for (let i = Math.max(1, k - 30); i < k; i++) { c.strokeStyle = 'rgba(255,255,255,' + (.55 * (1 - (k - i) / 30)).toFixed(2) + ')'; c.beginPath(); c.moveTo(X(t.x[i - 1]), Y(t.y[i - 1])); c.lineTo(X(t.x[i]), Y(t.y[i])); c.stroke(); }
+  const sx = X(t.x[k - 1]), sy = Y(t.y[k - 1]), r = Math.max(14, 11 * tp);
+  c.beginPath(); c.arc(sx, sy, r, 0, 7); c.lineWidth = 4.5; c.strokeStyle = 'rgba(0,0,0,.6)'; c.stroke(); c.lineWidth = 2.2; c.strokeStyle = '#fff'; c.stroke();
+  c.beginPath(); c.arc(sx, sy, 3.5, 0, 7); c.fillStyle = rgbStr(p.col); c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#fff'; c.stroke();
+}
+function updateCam() {
+  if (!DOM || !DOM.cam) return;
+  const p = camOwner(), on = !!(p && S.layers.cam);
+  if (DOM.cam.hidden === on) DOM.cam.hidden = !on;
+  if (!on || S.held) return;
+  camUpTo(p, camSamples(p, S.t));
+  const total = CAM.upto * CAM_STEP, pct = v => total ? Math.round(v / total * 100) + '%' : '—';
+  const items = [['Own base', pct(CAM.own)]].concat(M.teams[p.team] && M.teams[p.team].ps.length > 1 ? [['Allies', pct(CAM.ally)]] : [], [['Enemy base', pct(CAM.foe)], ['Elsewhere', pct(CAM.other)],
+    ['Longest away from home', CAM.best ? ENV.clk(CAM.best) + ' (from ' + ENV.clk(CAM.bestAt) + ')' : '—']]);
+  const html = `<b><i style="background:${rgbStr(p.col)}"></i><span>${who(p, DOM.esc(p.name))}'s camera</span></b>${items.map(q => `<span>${q[0]} <strong>${q[1]}</strong></span>`).join('')}<small>Only one player's screen is saved in a recording.</small>`;
+  if (html !== DOM.camHtml) { DOM.cam.innerHTML = html; DOM.camHtml = html; }
+}
 function drawGate(c, e, X, Y, tp, col) {
   const d = e.dir || [1, 0], ax = X(e.x - d[0] * 1.5), ay = Y(e.y - d[1] * 1.5), bx = X(e.x + d[0] * 1.5), by = Y(e.y + d[1] * 1.5);
   const post = Math.max(6, tp * 1.25), door = Math.max(4, tp * .85), stone = !/Palisade/i.test(e.name), line = (w, st) => { c.lineWidth = w; c.strokeStyle = st; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); };
@@ -378,7 +445,9 @@ function renderScene(c, v) {
   // when zoomed in past the painted detail, redraw the trees crisply
   const x0 = -v.ox / tp, y0 = -v.oy / tp, x1 = (W - v.ox) / tp, y1 = (H - v.oy) / tp;
   if (tp > PX * 1.4) drawTrees(c, buckets, tp, x0, y0, x1, y1);
-  if (v.layers.terr) c.drawImage(terrCv, 0, 0, N * tp, N * tp);
+  const eye = v.layers.cam ? camOwner() : null;
+  if (v.layers.terr) { c.globalAlpha = eye ? .3 : 1; c.drawImage(terrCv, 0, 0, N * tp, N * tp); c.globalAlpha = 1; }
+  if (eye) { camUpTo(eye, camSamples(eye, v.time)); c.drawImage(camHeat(), 0, 0, N * tp, N * tp); }
   c.restore();
   const X = x => v.ox + x * tp, Y = y => v.oy + y * tp, inView = (x, y, m) => x > -m && y > -m && x < W + m && y < H + m;
   if (v.layers.res) M.res.forEach(r => { const sx = X(r.x), sy = Y(r.y); if (inView(sx, sy, 30)) resIcon(c, r, sx, sy, tp * 1.3); });
@@ -425,8 +494,10 @@ function renderScene(c, v) {
       c.fillStyle = 'rgba(16,14,12,.86)'; rr(c, sx - tw / 2, sy - 10 * k, tw, 20 * k, 10 * k); c.fill(); c.strokeStyle = rgbStr(p.col); c.lineWidth = 1.5; c.stroke();
       c.fillStyle = rgbStr(p.col); c.beginPath(); c.arc(sx - tw / 2 + 11 * k, sy, 4.5 * k, 0, 7); c.fill();
       c.fillStyle = '#EDE8DD'; c.textAlign = 'left'; c.fillText(label, sx - tw / 2 + 20 * k, sy + .5);
+      if (v.names && pageOf(p)) v.names.push({ x: sx - tw / 2, y: sy - 10 * k, w: tw, h: 20 * k, p });
     });
   }
+  if (eye) drawCamNow(c, eye, v.time, X, Y, tp);
 }
 function draw() {
   if (!DOM || !M || S.busy) return;
@@ -435,9 +506,10 @@ function draw() {
   if (S.dirty) { paintTerritory(); updateStats(); }
   updateHud();
   updateRoster();
+  updateCam();
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  S.hits = [];
-  renderScene(c, { W: DOM.w, H: DOM.h, ox: S.ox, oy: S.oy, tp: S.z * PX, layers: S.layers, filt: S.filt, hits: S.hits });
+  S.hits = []; S.names = [];
+  renderScene(c, { names: S.names, time: S.t, W: DOM.w, H: DOM.h, ox: S.ox, oy: S.oy, tp: S.z * PX, layers: S.layers, filt: S.filt, hits: S.hits });
   // scale of the picture itself
   cv.style.touchAction = S.full || S.z > S.fit * 1.02 ? 'none' : 'pan-y';
 }
@@ -446,7 +518,7 @@ function updateStats() {
   if (!DOM) return;
   const sh = S.share || [], html = M.teams.map((t, i) => {
     const cn = counts[i], pct = sh[i] != null ? Math.round(sh[i] * 100) : 0;
-    return `<span class="mm-st"><i style="background:${rgbStr(t.col)}"></i><b>${DOM.esc(M.teams.length > 1 ? t.name : t.ps[0] ? t.ps[0].name : 'Player')}</b> holds ${pct}% of the map · ${cn.b} buildings${cn.castles ? ` · ${cn.castles} castle${cn.castles > 1 ? 's' : ''}` : ''}${cn.towers ? ` · ${cn.towers} tower${cn.towers > 1 ? 's' : ''}` : ''}</span>`;
+    return `<span class="mm-st"><i style="background:${rgbStr(t.col)}"></i><b>${t.ps.map(q => who(q, DOM.esc(q.name))).join(' &amp; ') || 'Player'}</b> holds ${pct}% of the map · ${cn.b} buildings${cn.castles ? ` · ${cn.castles} castle${cn.castles > 1 ? 's' : ''}` : ''}${cn.towers ? ` · ${cn.towers} tower${cn.towers > 1 ? 's' : ''}` : ''}</span>`;
   }).join('');
   DOM.stats.innerHTML = html;
 }
@@ -456,10 +528,13 @@ const AGES = ['Dark', 'Feudal', 'Castle', 'Imperial'];
 // short names, the way players say them
 const UNIT_WORDS = { 'Scout Cavalry': 'scouts', 'Spearman': 'spears', 'Militia': 'militia', 'Skirmisher': 'skirms', 'Battering Ram': 'rams', 'Trebuchet': 'trebs', 'Scorpion': 'scorps', 'Hand Cannoneer': 'hand cannons', 'Elephant Archer': 'ele archers', 'Flemish Militia': 'flemish militia', 'Organ Gun': 'organ guns' };
 const unitWord = n => UNIT_WORDS[n] || n.toLowerCase().replace(/man$/, 'men').replace(/([^s])$/, '$1s');
+// every name on the map view leads to that player's page, in a new tab so the replay stays where it is
+const pageOf = p => p.pid != null && p.pid > 0 ? 'player.html?id=' + p.pid : null;
+const who = (p, inner) => pageOf(p) ? `<a class="mm-link" href="${pageOf(p)}" target="_blank" rel="noopener">${inner}</a>` : inner;
 const countsLine = (p, t) => { const x = playerNow(p, t); return 'vills ' + x.vils + (x.top.length ? ' · ' + unitWord(x.top[0][0]) + ' ' + x.top[0][1] : ''); };
 function updateRoster() {
-  if (!DOM || !DOM.roster || S.full) return;
-  const html = M.teams.map(tm => `<div>${tm.ps.map(p => `<p><i style="background:${rgbStr(p.col)}"></i><b>${DOM.esc(p.name)}</b><span>${DOM.esc(countsLine(p, S.t))}</span></p>`).join('')}</div>`).join('');
+  if (!DOM || !DOM.roster || S.full || S.held) return;
+  const html = M.teams.map(tm => `<div>${tm.ps.map(p => `<p><i style="background:${rgbStr(p.col)}"></i><b>${who(p, DOM.esc(p.name))}</b><span>${DOM.esc(countsLine(p, S.t))}</span></p>`).join('')}</div>`).join('');
   if (html !== DOM.rosterHtml) { DOM.roster.innerHTML = html; DOM.rosterHtml = html; }
 }
 function playerNow(p, t) {
@@ -479,14 +554,14 @@ function splitBar(label, values, show) {
   return `<div class="mm-split"><span class="mm-sl">${label}</span><div class="mm-sbar">${values.map((v, i) => `<i style="flex:${tot ? v / tot : 1} 1 0;background:${rgbStr(M.teams[i].col, tot ? .9 : .25)}"><b>${show(v)}</b></i>`).join('')}</div></div>`;
 }
 function updateHud(force) {
-  if (!DOM || !S.full) return;
+  if (!DOM || !S.full || (S.held && !force)) return;
   const now = performance.now(); if (!force && S.playing && now - S.hudAt < 150) return; S.hudAt = now;
   const t = S.t, st = M.P.map(p => playerNow(p, t));
   for (let i = 0; i < S.ptr; i++) { const e = M.ev[i], sp = SPEC[e.kind]; if (sp && sp.cat === 'mil') st[e.p].prod++; }
   const teamSum = k => M.teams.map(tm => tm.ps.reduce((a, p) => a + st[p.i][k], 0));
   const rows = M.teams.map(tm => tm.ps.map(p => {
     const x = st[p.i];
-    return `<tr${x.out ? ' class="out"' : ''}><td class="mm-who"><i style="background:${rgbStr(p.col)}"></i><b>${DOM.esc(p.name)}</b> <span>${DOM.esc(p.civ || '')}${x.out ? ' · resigned' : ''}</span></td>
+    return `<tr${x.out ? ' class="out"' : ''}><td class="mm-who"><i style="background:${rgbStr(p.col)}"></i><b>${who(p, DOM.esc(p.name))}</b> <span>${DOM.esc(p.civ || '')}${x.out ? ' · resigned' : ''}</span></td>
       <td data-l="Age"><em class="mm-age a${x.age}">${AGES[x.age]}</em></td><td class="n" data-l="Villagers">${x.vils}</td>
       <td class="n" data-l="Army"><strong>${x.army}</strong><small>${x.recent ? '+' + x.recent : ''}</small></td><td class="n" data-l="Army buildings">${x.prod}</td>
       <td class="n" data-l="Bank">${x.bank == null ? '—' : x.bank.toLocaleString()}</td><td class="n" data-l="eAPM">${x.eapm == null ? '—' : x.eapm}</td>
@@ -735,6 +810,15 @@ input.mm-range::-moz-range-thumb{width:10px;height:10px;border-radius:50%;backgr
 .mm-roster span{margin-left:auto;white-space:nowrap;color:var(--text2);font-variant-numeric:tabular-nums;}
 @media (max-width:560px){.mm-roster{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;}.mm-roster p{flex-wrap:wrap;row-gap:0;font-size:12px;}.mm-roster b{max-width:calc(100% - 18px);}.mm-roster span{margin-left:16px;width:100%;font-size:11.5px;}}
 .mm-full>.mm-roster{display:none;}
+.mm-togs .mm-tog[hidden],.mm-cam[hidden]{display:none;}
+.mm-cam{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-top:8px;font-size:12.5px;color:var(--text2);}
+.mm-cam b{display:inline-flex;align-items:center;gap:7px;color:var(--text);}
+.mm-cam i{width:9px;height:9px;border-radius:50%;}
+.mm-cam strong{color:var(--text);font-variant-numeric:tabular-nums;}
+.mm-cam small{width:100%;font-size:11px;opacity:.75;}
+.mm-full>.mm-cam{flex:none;margin:0;}
+.mm-link{color:inherit;text-decoration:none;}
+.mm-link:hover{text-decoration:underline;}
 .mm-hud{display:none;}
 .card.mm-full{position:fixed;inset:0;z-index:1000;margin:0;border:0;border-radius:0;background:var(--bg);display:flex;flex-direction:column;gap:8px;overflow:hidden;padding:10px max(14px,env(safe-area-inset-right,0px)) 10px max(14px,env(safe-area-inset-left,0px));}
 .mm-full>h2,.mm-full>.desc,.mm-full>.mm-legend,.mm-full>.note,.mm-full>.mm-stats{display:none;}
@@ -789,10 +873,11 @@ function html(env) {
   return `<div class="card" id="mm-card"><h2>Map${mapName ? ': ' + env.esc(mapName) : ''}</h2>
   <p class="desc">Press play to watch the game unfold, or drag the slider. The coloured wash is the ground each side had claimed with the buildings it had ordered by that moment; the bright line is where the two meet.</p>
   <div class="mm-bar"><div class="seg" id="mm-filt"><button data-f="all" class="on">All</button><button data-f="mil">Military</button><button data-f="def">Defence</button><button data-f="eco">Economy</button><button data-f="tech">Tech</button></div>
-  <div class="mm-togs"><button class="mm-tog on" data-l="terr">Territory</button><button class="mm-tog on" data-l="res">Resources</button><button class="mm-tog on" data-l="bld">Buildings</button></div><div class="mm-right"><button class="mm-tog" id="mm-sharebtn">📤 Share this replay</button><button class="mm-tog" id="mm-full">⛶ Full screen</button></div></div>
+  <div class="mm-togs"><button class="mm-tog on" data-l="terr">Territory</button><button class="mm-tog on" data-l="res">Resources</button><button class="mm-tog on" data-l="bld">Buildings</button><button class="mm-tog" data-l="cam" hidden title="Where one player was looking">👁 Camera</button></div><div class="mm-right"><button class="mm-tog" id="mm-sharebtn">📤 Share this replay</button><button class="mm-tog" id="mm-full">⛶ Full screen</button></div></div>
   <div class="mm-hud" id="mm-hud"></div>
   <div class="mm-roster" id="mm-roster"></div>
   <div class="mm-stage" id="mm-stage"><canvas id="mm-cv"></canvas>${mapName ? `<div class="mm-mapname">${env.esc(mapName)}</div>` : ''}<div class="mm-zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Reset view" style="font-size:12px">⤢</button></div><div class="mm-tip" id="mm-tip" hidden></div></div>
+  <div class="mm-cam" id="mm-cam" hidden></div>
   <div class="mm-ctl"><button class="mm-play" id="mm-play" aria-label="Play">▶</button><div class="mm-time" id="mm-time">0:00 <span>/ 0:00</span></div>
     <div class="mm-track"><div class="mm-wrapstrip"><canvas class="mm-strip" id="mm-strip"></canvas><div class="mm-cursor" id="mm-cursor"></div></div><input type="range" class="mm-range" id="mm-range" min="0" max="1" step="1" value="0" aria-label="Game time"></div>
     <select class="mm-sel" id="mm-speed" aria-label="Playback speed">${SPEEDS.map(s => `<option value="${s[0]}">${s[1]}</option>`).join('')}</select></div>
@@ -836,6 +921,8 @@ function stop() { S.playing = false; cancelAnimationFrame(S.raf); if (DOM) { DOM
 function wire() {
   const cv = DOM.cv, ptrs = new Map(); let pinch = 0, press = null;
   DOM.fullBtn.onclick = () => setFull(!S.full);
+  const release = () => setTimeout(() => { if (S.held) { S.held = false; draw(); } }, 0);
+  DOM.card.addEventListener('pointerdown', e => { if (e.target.closest('.mm-link')) { S.held = true; window.addEventListener('pointerup', release, { once: true }); window.addEventListener('pointercancel', release, { once: true }); } });
   DOM.shareBtn.onclick = openShare;
   DOM.play.onclick = () => S.playing ? stop() : play();
   DOM.range.oninput = () => { setTime(+DOM.range.value, true); };
@@ -859,16 +946,20 @@ function wire() {
       else if (ptrs.size === 2) { p.x = x; p.y = y; const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch); pinch = d; }
       p.x = x; p.y = y;
       if (press && Math.hypot(x - press.x, y - press.y) > 8) press = null;
-    } else if (e.pointerType === 'mouse') tip(x, y);
+    } else if (e.pointerType === 'mouse') { const tag = nameAt(x, y); cv.style.cursor = tag ? 'pointer' : ''; if (tag) hideTip(); else tip(x, y); }
   });
   const up = e => {
-    if (e.type === 'pointerup' && press && ptrs.size === 1 && performance.now() - press.t < 600) tip(press.x, press.y, e.pointerType !== 'mouse');
+    if (e.type === 'pointerup' && press && ptrs.size === 1 && performance.now() - press.t < 600) {
+      const touch = e.pointerType !== 'mouse', tag = nameAt(press.x, press.y, touch);
+      if (tag) window.open(pageOf(tag.p), '_blank', 'noopener'); else tip(press.x, press.y, touch);
+    }
     press = null; ptrs.delete(e.pointerId); pinch = 0;
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   // a finger "leaves" as soon as it lifts, so only the mouse closes the tooltip this way
   cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTip(); });
 }
+const nameAt = (x, y, touch) => { const m = touch ? 8 : 0; return (S.names || []).find(n => x >= n.x - m && x <= n.x + n.w + m && y >= n.y - m && y <= n.y + n.h + m); };
 function hideTip() { DOM.tip.hidden = true; }
 function tip(x, y, touch) {
   let best = null, bd = 1e9;
@@ -898,10 +989,11 @@ function mount(env) {
     } else { M = CACHE.M; S.dirty = true; }
     const q = s => card.querySelector(s);
     card.querySelectorAll('#mm-stage .loading').forEach(n => n.remove());
-    DOM = { card, cv: q('#mm-cv'), stage: q('#mm-stage'), play: q('#mm-play'), time: q('#mm-time'), range: q('#mm-range'), strip: q('#mm-strip'), cursor: q('#mm-cursor'), track: q('.mm-track'), speed: q('#mm-speed'), stats: q('#mm-stats'), tip: q('#mm-tip'), filt: q('#mm-filt'), togs: q('.mm-togs'), zoom: q('.mm-zoom'), hud: q('#mm-hud'), fullBtn: q('#mm-full'), roster: q('#mm-roster'), shareBtn: q('#mm-sharebtn'), esc: env.esc };
+    DOM = { card, cv: q('#mm-cv'), stage: q('#mm-stage'), play: q('#mm-play'), time: q('#mm-time'), range: q('#mm-range'), strip: q('#mm-strip'), cursor: q('#mm-cursor'), track: q('.mm-track'), speed: q('#mm-speed'), stats: q('#mm-stats'), tip: q('#mm-tip'), filt: q('#mm-filt'), togs: q('.mm-togs'), zoom: q('.mm-zoom'), hud: q('#mm-hud'), fullBtn: q('#mm-full'), roster: q('#mm-roster'), cam: q('#mm-cam'), shareBtn: q('#mm-sharebtn'), esc: env.esc };
     DOM.c = DOM.cv.getContext('2d'); DOM.range.max = M.dur; DOM.range.value = Math.round(S.t); DOM.speed.value = S.speed;
     DOM.filt.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === S.filt));
     DOM.togs.querySelectorAll('button').forEach(b => b.classList.toggle('on', !!S.layers[b.dataset.l]));
+    DOM.togs.querySelector('[data-l="cam"]').hidden = !camOwner();
     const lg = q('#mm-legend'); lg.innerHTML = LEGEND.map(([k, n]) => `<span><canvas data-k="${k}" width="44" height="44"></canvas>${n}</span>`).join('') + '<span>◆ Relic</span><span style="color:#f3c32f">◆ Gold</span><span style="color:#aeb4bb">◆ Stone</span><span style="color:#e0456b">● Berries</span>';
     lg.querySelectorAll('canvas').forEach(cvs => { const c = cvs.getContext('2d'); if (cvs.dataset.k === 'farm') { drawFarm(c, 22, 22, 36); return; } if (cvs.dataset.k === 'pasture') { drawPasture(c, 22, 22, 36); return; } badge(c, cvs.dataset.k, 22, 22, 40, [150, 144, 132], [58, 52, 44]); });
     wire(); setTime(S.t); S.inited = true;
