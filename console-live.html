@@ -292,6 +292,7 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
       <label id="lab-plat">Platform <select id="plat"><option value="all">Xbox and PlayStation</option><option value="X">Xbox only</option><option value="P">PlayStation only</option></select></label>
       <label>Map <select id="map-sel"></select></label>
       <label><input type="checkbox" id="opt-lobbies"> Show lobbies</label>
+      <label title="Console players searching for a ranked match right now. Uses more data while the page is open."><input type="checkbox" id="opt-queue"> Show who's in queue</label>
       <label title="Games and lobbies where the two sides' average ratings are nearest each other come first"><input type="checkbox" id="opt-closest"> Sort by closest</label>
     </div>
   </div>
@@ -325,10 +326,11 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
   <div class="card">
     <div class="statusbar"><span id="status"><span class="dot"></span>Loading…</span></div>
     <div id="notice"></div>
+    <div id="queue-box" hidden></div>
     <div id="active-wrap">
       <div class="active-head"><div class="sec-title" id="active-title">Active players now</div>
         <label style="font-size:11px;color:var(--text3)">finished a game in the last <select id="active-min"><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label></div>
-      <div class="active-note">Players who just finished a game and are not in one now, so they may be searching for the next. It is a guess from recent games, not the matchmaking queue.</div>
+      <div class="active-note">Players who just finished a game and are not in one now, so they may be searching for the next. It is a guess from recent games; the queue list shows who is actually searching.</div>
       <div class="chips" id="active"></div>
     </div>
     <div id="scout" hidden></div>
@@ -351,6 +353,7 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 </div>
 
 <script src="scout.js?v=18"></script>
+<script src="queue-list.js?v=1"></script>
 <script>
 // Self-contained per this site's convention. A tracked list of console players (data/console-roster.json) decides
 // who to watch from the rating filter; aoe2companion's live socket is then asked only for those players' games and
@@ -847,7 +850,27 @@ const lobbiesFeed = new Feed('lobbies', events => {
   queueRender();
 }, 'lobbies');
 
+// ---- who is searching right now (the ranked queue) ----
+const queueMe = () => (getMe() || {}).id;
+const onRoster = id => { const r = byId.get(id); return r && (cfg.plat === 'all' || r.plat === cfg.plat) ? r : null; };
+const queueList = window.QueueList && QueueList.create($('queue-box'), {
+  ids: () => (cfg.preset === 'followed' ? watched.map(p => p.id) : null),
+  keep: p => (cfg.preset === 'followed' ? watchedSet.has(p.profileId) : !!onRoster(p.profileId) || p.profileId === queueMe()),
+  player: p => {
+    const r = byId.get(p.profileId), ranged = cfg.preset !== 'all' && cfg.preset !== 'followed';
+    return {
+      icon: platIcon(p.profileId), mine: p.profileId === queueMe(),
+      near: !!(ranged && r && ((r.r1 > 0 && r.r1 >= cfg.min1 && r.r1 <= cfg.max1) || (r.rt > 0 && r.rt >= cfg.minT && r.rt <= cfg.maxT))),
+      text: r ? [r.r1 > 0 ? '1v1 ' + r.r1 : '', r.rt > 0 ? 'Team ' + r.rt : ''].filter(Boolean).join(' · ') : '',
+    };
+  },
+  note: () => (cfg.preset === 'followed' ? 'Players you follow who are searching for a ranked match.'
+    : 'Console players searching for a ranked match' + (cfg.preset === 'all' ? '.' : ', those in your rating range first.'))
+    + ' The queue does not say whether it is 1v1 or team, or a console or PC match.',
+  empty: () => (cfg.preset === 'followed' ? 'Nobody you follow is searching right now.' : 'No console players are searching right now.'),
+});
 function connect() {
+  if (queueList) queueList.set(cfg.queue !== false);
   const ids = watched.map(p => p.id).join(',');
   matches.clear(); lobbySlots.clear(); lobbyInfo.clear();
   if (document.hidden) { gamesFeed.close(); lobbiesFeed.close(); return; }
@@ -862,7 +885,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { gam
 // ---- controls ----
 function syncInputs() {
   ['min1', 'max1', 'minT', 'maxT'].forEach(k => { $(k).value = cfg[k]; });
-  $('plat').value = cfg.plat; $('opt-lobbies').checked = cfg.lobbies; $('opt-closest').checked = !!cfg.closest; $('map-sel').value = cfg.map || 'all';
+  $('plat').value = cfg.plat; $('opt-lobbies').checked = cfg.lobbies; $('opt-queue').checked = cfg.queue !== false; $('opt-closest').checked = !!cfg.closest; $('map-sel').value = cfg.map || 'all';
   document.querySelectorAll('#presets .btn').forEach(b => b.classList.toggle('on', b.dataset.preset === cfg.preset));
   document.querySelectorAll('#kinds .btn').forEach(b => b.classList.toggle('on', kindsOf()[b.dataset.kind] !== false));
   const f = cfg.preset === 'followed';
@@ -886,6 +909,7 @@ $('map-sel').value = cfg.map || 'all';
 $('map-sel').addEventListener('change', () => { cfg.map = $('map-sel').value; save(); render(); });
 $('opt-closest').addEventListener('change', () => { cfg.closest = $('opt-closest').checked; save(); render(); });
 $('opt-lobbies').addEventListener('change', () => { cfg.lobbies = $('opt-lobbies').checked; save(); connect(); });
+$('opt-queue').addEventListener('change', () => { cfg.queue = $('opt-queue').checked; save(); if (queueList) queueList.set(cfg.queue); });
 // ---- "My level": search for your player like Player Spotlight does, then use your live console ratings ----
 const loadMe = () => { try { const v = JSON.parse(localStorage.getItem(ME_KEY) || 'null'); return v && v.id ? v : null; } catch (e) { return null; } };
 const saveMe = me => { try { localStorage.setItem(ME_KEY, JSON.stringify(me)); } catch (e) {} };
