@@ -533,7 +533,15 @@ function chatHlHtml(mid) {
 }
 const chatSlot = mid => `<div class="mc-chat" data-mid="${mid}">${chatHlHtml(mid)}</div>`;
 function paintChat() { document.querySelectorAll('.mc-chat').forEach(el => { el.innerHTML = chatHlHtml(el.dataset.mid); }); }
-fetch('chat-highlights.json?v=' + Math.floor(Date.now() / 600000)).then(r => (r.ok ? r.json() : null)).then(j => { if (j) { CHAT_HL = j; paintChat(); } }).catch(() => {});
+// The nightly chat log (player-data) covers every console game from the last 21 days; the small file on this site keeps RoutineTom's older games.
+Promise.all([
+  fetch('chat-highlights.json?v=' + Math.floor(Date.now() / 600000)).then(r => (r.ok ? r.json() : null)).catch(() => null),
+  fetch(`${PLAYER_DATA_BASE}/chat-highlights.json?v=${Math.floor(Date.now() / 600000)}`).then(r => (r.ok ? r.json() : null)).catch(() => null)
+]).then(([local, nightly]) => {
+  if (!local && !nightly) return;
+  CHAT_HL = { games: Object.assign({}, local && local.games, nightly && nightly.games) };
+  paintChat();
+});
 const CIV_NORM = { Mayans: 'Maya', Inca: 'Incas' };
 const MAX_DUR = 5 * 3600;
 
