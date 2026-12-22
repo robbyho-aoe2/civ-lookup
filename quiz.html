@@ -40,6 +40,9 @@ header .support-line a{color:var(--amberL);text-decoration:none;font-weight:600;
 .btn.gold{background:var(--gold);color:#1a1204;}
 .modes{display:flex;flex-direction:column;align-items:center;gap:16px;margin:18px 0 8px;}
 .btn.big{font-size:19px;padding:17px 46px;border-radius:12px;max-width:100%;box-shadow:0 6px 22px rgba(212,162,76,.28);}
+.fromzero{display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:-8px;font-size:12px;color:var(--text3);text-align:center;}
+.fromzero label{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13.5px;font-weight:700;color:var(--text);padding:4px 8px;}
+.fromzero input{width:16px;height:16px;accent-color:var(--gold);}
 .modes-sub{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;}
 .btn.quiet{background:transparent;color:var(--text2);border:1px solid var(--border2);font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:8px;}
 .btn.quiet:hover{color:var(--text);border-color:var(--text2);}
@@ -141,6 +144,7 @@ body.playing .tab-row{margin-bottom:12px;}
 .grid{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0;}
 .sq{width:14px;height:14px;border-radius:3px;background:var(--green);}
 .sq.x{background:var(--red);}
+.sq.b{background:var(--gold);opacity:.5;}
 .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--surf2);border:1px solid var(--amber);color:var(--text);padding:10px 18px;border-radius:10px;font-size:13px;z-index:50;box-shadow:0 8px 30px rgba(0,0,0,.5);}
 
 /* records */
@@ -289,7 +293,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
       <div id="challenge-banner" class="banner hidden"></div>
       <div class="hero">
         <h2>How far can you get?</h2>
-        <p class="muted">Multiple-choice questions on civs, units, techs and the tech tree. They start in the Dark Age and get harder as you go. <b style="color:var(--text)">Three strikes and your run is over.</b></p>
+        <p class="muted">Multiple-choice questions on civs, units, techs and the tech tree. They get harder as you go, and the daily challenge starts you in the Castle Age. <b style="color:var(--text)">Three strikes and your run is over.</b></p>
       </div>
       <div class="rules">
         <div class="rule"><b>🛡️ Three strikes</b>Every wrong answer is a strike. You need two right answers in a row to clear them.</div>
@@ -303,6 +307,10 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;}
       </div>
       <div class="modes">
         <button class="btn gold big" id="btn-daily">Play today's daily challenge</button>
+        <div class="fromzero">
+          <label><input type="checkbox" id="from-zero"> Start from 0</label>
+          <span id="from-zero-note"></span>
+        </div>
         <div class="modes-sub">
           <button class="btn quiet" id="btn-start">Extra practice</button>
           <button class="btn quiet" id="btn-code">Enter a code</button>
@@ -754,9 +762,19 @@ function maxScore(seed, n) {            // the points a perfect run of this dail
   for (let i = 0; i < n; i++) { const q = makeQuestion(seed, i, used); if (!q) break; used.add(q.key); sum += TIER_POINTS[q.tier]; }
   return sum;
 }
+// The daily starts at question 20, the Castle Age emblem round, with the 19 before it counted as answered correctly ("Start from 0" plays them).
+const SKIP_TO = ROUND_START + ROUND_GAP;
+function bankEarlier() {
+  for (; G.i < SKIP_TO; G.i++) {
+    const q = makeQuestion(G.seed, G.i, G.used); if (!q) break;
+    G.used.add(q.key); G.score += TIER_POINTS[q.tier]; G.correct++; G.asked++; G.skip++; G.maxTier = Math.max(G.maxTier, q.tier); G.log.push(2);
+  }
+}
+function fromZeroNote() { $('from-zero-note').textContent = REC.fromZero ? 'You play every question from the Dark Age.' : `Off: you start in the Castle Age with the first ${SKIP_TO} questions' points already yours.`; }
 function startRun(seed, mode, vs) {
   G = { seed, mode, vs: vs || null, i: 0, used: new Set(), score: 0, correct: 0, asked: 0, streak: 0, best: 0, wrongRow: 0, maxTier: 1, log: [], ans: [], rid: newRid(), cats: {}, q: null, answered: false, over: false, t0: Date.now() };
-  G.cap = capFor(seed); G.max = G.cap ? maxScore(seed, G.cap) : 0; G.finished = false;
+  G.cap = capFor(seed); G.max = G.cap ? maxScore(seed, G.cap) : 0; G.finished = false; G.skip = 0;
+  if (G.cap && !REC.fromZero) bankEarlier();
   show('screen-start', false); show('screen-over', false); show('screen-play', true);
   nextQuestion();
 }
@@ -825,7 +843,7 @@ function advance() {
    ===================================================================== */
 function rankFor(score) { let r = RANKS[0][1]; for (const [n, name] of RANKS) if (score >= n) r = name; return r; }
 function runSummary() {
-  return { t: Date.now(), date: quizDay(), seed: G.seed, mode: G.mode, score: G.score, correct: G.correct, asked: G.asked, tier: G.maxTier, best: G.best, log: G.log.join(''), cats: G.cats, max: G.max || 0 };
+  return { t: Date.now(), date: quizDay(), seed: G.seed, mode: G.mode, score: G.score, correct: G.correct, asked: G.asked, tier: G.maxTier, best: G.best, log: G.log.join(''), cats: G.cats, max: G.max || 0, skip: G.skip || 0 };
 }
 let LAST = null;
 function endRun(cleared, finished) {
@@ -861,11 +879,12 @@ function renderOver() {
   $('o-rank').textContent = rankFor(run.score);
   $('o-score').textContent = run.score;
   $('o-kpis').innerHTML = [[`${run.correct}/${run.asked}`, 'Correct'], [acc(run) + '%', 'Accuracy'], [run.best, 'Best streak'], [AGES[run.tier - 1], 'Age reached']].map(([b, s]) => `<div class="kpi"><b>${esc(b)}</b><span>${s}</span></div>`).join('');
-  $('o-grid').innerHTML = run.log.split('').map(c => `<div class="sq ${c === '1' ? '' : 'x'}"></div>`).join('');
+  $('o-grid').innerHTML = run.log.split('').map(c => `<div class="sq ${c === '1' ? '' : c === '2' ? 'b' : 'x'}"></div>`).join('');
   const ban = $('o-banner'); const msgs = [];
   if (cleared) msgs.push('You answered every question in the pool. Legend.');
   if (finished) msgs.push(run.correct === run.asked ? `💎 Flawless! All ${run.asked} right: ${run.score} of ${run.max} points, the top score today.` : `🏁 You finished all ${run.asked} questions: ${run.score} of ${run.max} possible points today.`);
   else if (run.max) msgs.push(`${run.score} of ${run.max} possible points today.`);
+  if (run.skip) msgs.push(`The ${run.skip} gold squares were given for starting in the Castle Age.`);
   if (wasPB && REC.runs.length > 1) msgs.push('🎉 New personal best!');
   if (vs) msgs.push(run.score > vs.score ? `⚔️ You beat ${esc(vs.name)}'s ${vs.score}!` : run.score === vs.score ? `⚔️ You tied ${esc(vs.name)}'s ${vs.score}.` : `⚔️ ${esc(vs.name)} still leads with ${vs.score}. Try again?`);
   ban.innerHTML = msgs.join(' &nbsp;·&nbsp; '); ban.classList.toggle('hidden', !msgs.length);
@@ -927,7 +946,7 @@ async function drawCard(run) {
   const log = run.log.slice(0, max);
   for (let i = 0; i < log.length; i++) {
     const x = gx + (i % cols) * (cell + gap), y = gy + Math.floor(i / cols) * (cell + gap);
-    ctx.fillStyle = log[i] === '1' ? '#3FBF77' : '#E5584F'; rr(ctx, x, y, cell, cell, 6); ctx.fill();
+    ctx.fillStyle = log[i] === '1' ? '#3FBF77' : log[i] === '2' ? '#8A7440' : '#E5584F'; rr(ctx, x, y, cell, cell, 6); ctx.fill();
   }
   if (run.log.length > max) { ctx.fillStyle = '#8F8578'; ctx.font = '600 14px "Segoe UI",sans-serif'; ctx.fillText('+' + (run.log.length - max) + ' more', gx, gy + 11 * (cell + gap) + 14); }
   // footer
@@ -941,7 +960,7 @@ function canvasBlob() { return new Promise(res => $('share-canvas').toBlob(res, 
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 2600); }
 function challengeLink(run) { const name = encodeURIComponent((run.name || 'A friend').slice(0, 24)); return `${SITE}?seed=${encodeURIComponent(run.seed)}&vs=${name}:${run.score}`; }
 function resultText(run) {
-  const em = run.log.split('').slice(0, 60).map(c => c === '1' ? '🟩' : '🟥'); const rows = []; for (let i = 0; i < em.length; i += 15) rows.push(em.slice(i, i + 15).join(''));
+  const em = run.log.split('').slice(0, 60).map(c => c === '1' ? '🟩' : c === '2' ? '🟨' : '🟥'); const rows = []; for (let i = 0; i < em.length; i += 15) rows.push(em.slice(i, i + 15).join(''));
   return `AoE2 Auto Scout Quiz 🏰\n${rankFor(run.score)} · ${run.score} pts · ${AGES[run.tier - 1]}\n${run.correct}/${run.asked} correct (${acc(run)}%) · best streak ${run.best}\n${rows.join('\n')}\nBeat me: ${challengeLink(run)}`;
 }
 async function copyText(t, msg) { try { await navigator.clipboard.writeText(t); toast(msg); } catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast(msg); } catch (e2) { toast('Could not copy'); } ta.remove(); } }
@@ -965,6 +984,8 @@ function myPlayerName() {
 }
 function readName() { REC.name = $('name').value.trim().slice(0, 24); saveRec(); }
 function parseVs(v) { if (!v) return null; const i = v.lastIndexOf(':'); if (i < 0) return null; const score = parseInt(v.slice(i + 1), 10); if (!(score >= 0)) return null; return { name: v.slice(0, i).slice(0, 24) || 'A friend', score }; }
+$('from-zero').checked = !!REC.fromZero; fromZeroNote();
+$('from-zero').onchange = () => { REC.fromZero = $('from-zero').checked; saveRec(); fromZeroNote(); };
 $('btn-start').onclick = () => { readName(); startRun(newSeed(), 'run'); };
 $('btn-daily').onclick = () => { readName(); startRun(dailySeed(), 'daily'); };
 $('btn-code').onclick = () => { $('code-row').classList.toggle('hidden'); $('code-in').focus(); };
@@ -1022,12 +1043,12 @@ const BADGES = [
   ['Score 100', 'Score 100 points in a run', R => R.runs.some(r => r.score >= 100)],
   ['Daily regular', 'Play the daily challenge on 3 different days', R => new Set(R.runs.filter(r => r.mode === 'daily').map(r => r.date)).size >= 3],
   ['Veteran', 'Play 25 runs', R => R.runs.length >= 25],
-  ['Sharp eye', 'Finish a run with 80%+ accuracy over 20+ questions', R => R.runs.some(r => r.asked >= 20 && r.correct / r.asked >= .8)],
+  ['Sharp eye', 'Finish a run with 80%+ accuracy over 20+ questions', R => R.runs.some(r => r.asked - (r.skip || 0) >= 20 && (r.correct - (r.skip || 0)) / (r.asked - (r.skip || 0)) >= .8)],
 ];
 function renderRecords() {
   const runs = REC.runs, best = bestRun(runs);
   $('rec-note').textContent = runs.length ? 'Saved in this browser. Use Backup below to take them with you.' : 'Play a run and your records will show up here.';
-  const tot = runs.reduce((a, r) => { a.c += r.correct; a.n += r.asked; a.s += r.score; return a; }, { c: 0, n: 0, s: 0 });
+  const tot = runs.reduce((a, r) => { a.c += r.correct - (r.skip || 0); a.n += r.asked - (r.skip || 0); a.s += r.score; return a; }, { c: 0, n: 0, s: 0 });
   const bs = runs.reduce((m, r) => Math.max(m, r.best), 0);
   $('rec-kpis').innerHTML = [[runs.length, 'Runs'], [best ? best.score : 0, 'Best score'], [runs.length ? Math.round(tot.s / runs.length) : 0, 'Average score'], [tot.n ? Math.round(100 * tot.c / tot.n) + '%' : '0%', 'Accuracy'], [bs, 'Best streak'], [best ? AGES[best.tier - 1] : '—', 'Highest Age'], [tot.n, 'Questions answered'], [dailyStreak(), 'Daily streak']]
     .map(([b, s]) => `<div class="kpi"><b>${esc(b)}</b><span>${s}</span></div>`).join('');
