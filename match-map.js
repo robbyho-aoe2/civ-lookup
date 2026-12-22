@@ -619,7 +619,7 @@ function openShare() {
   const box = document.createElement('div'); box.id = 'mm-share'; box.className = 'mm-modal';
   box.innerHTML = `<div class="mm-dlg" role="dialog" aria-label="Share this replay"><button class="mm-x" aria-label="Close">✕</button><h3>Share this replay</h3>
     <p>A square clip or picture made for Discord. It is made here on your device; nothing is uploaded. The copied link shows this match’s own preview when pasted.</p>
-    <div class="mm-acts">${canVideo() ? '<button class="mm-tog on" data-s="video">🎬 Make video (about 23 s)</button>' : ''}<button class="mm-tog on" data-s="picture">🖼 Make picture</button><button class="mm-tog" data-s="link">🔗 Copy link</button></div>
+    <div class="mm-acts">${canVideo() ? '<button class="mm-tog on" data-s="video">🎬 Download video (takes 23 s)</button>' : ''}<button class="mm-tog on" data-s="picture">🖼 Download picture</button><button class="mm-tog" data-s="link">🔗 Copy link</button></div>
     <div class="mm-prog" hidden><i></i></div><div class="mm-status"></div><div class="mm-out"></div></div>`;
   DOM.card.appendChild(box);
   const q = x => box.querySelector(x); let gone = false, url = null;
@@ -630,9 +630,10 @@ function openShare() {
     if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(blob);
     const ext = video ? (blob.type.includes('mp4') ? 'mp4' : 'webm') : 'png', file = new File([blob], base + '.' + ext, { type: blob.type });
     const mb = blob.size / 1048576, canSend = !!(navigator.canShare && navigator.canShare({ files: [file] }));
-    q('.mm-status').textContent = mb.toFixed(1) + ' MB · within Discord\'s 20 MB upload limit' + (ext === 'webm' ? ' · this browser makes WebM, which some phones will not play' : '');
+    q('.mm-status').textContent = 'Downloading · ' + mb.toFixed(1) + ' MB, within Discord\'s 20 MB upload limit' + (ext === 'webm' ? ' · this browser makes WebM, which some phones will not play' : '');
     q('.mm-out').innerHTML = (video ? `<video src="${url}" controls autoplay muted loop playsinline></video>` : `<img src="${url}" alt="Replay summary picture">`) +
-      `<div class="mm-acts"><a class="mm-tog on" href="${url}" download="${ENV.esc(file.name)}">⬇ Download</a>${canSend ? '<button class="mm-tog on" data-s="send">📤 Share…</button>' : ''}</div>`;
+      `<div class="mm-acts"><a class="mm-tog on" href="${url}" download="${ENV.esc(file.name)}">⬇ Download again</a>${canSend ? '<button class="mm-tog on" data-s="send">📤 Share…</button>' : ''}</div>`;
+    q('.mm-out a[download]').click();   // the button asked for a download, so start it
     const send = q('[data-s="send"]'); if (send) send.onclick = () => navigator.share({ files: [file], title: base, text: link }).catch(() => {});
   };
   q('.mm-acts').onclick = e => {
