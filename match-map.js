@@ -811,6 +811,8 @@ input.mm-range::-moz-range-thumb{width:10px;height:10px;border-radius:50%;backgr
 @media (max-width:560px){.mm-roster{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;}.mm-roster p{flex-wrap:wrap;row-gap:0;font-size:12px;}.mm-roster b{max-width:calc(100% - 18px);}.mm-roster span{margin-left:16px;width:100%;font-size:11.5px;}}
 .mm-full>.mm-roster{display:none;}
 .mm-togs .mm-tog[hidden],.mm-cam[hidden]{display:none;}
+.mm-togs [data-l="cam"] i{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 5px 0 2px;}
+.mm-togs [data-l="cam"] span{display:inline-block;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;}
 .mm-cam{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-top:8px;font-size:12.5px;color:var(--text2);}
 .mm-cam b{display:inline-flex;align-items:center;gap:7px;color:var(--text);}
 .mm-cam i{width:9px;height:9px;border-radius:50%;}
@@ -993,7 +995,9 @@ function mount(env) {
     DOM.c = DOM.cv.getContext('2d'); DOM.range.max = M.dur; DOM.range.value = Math.round(S.t); DOM.speed.value = S.speed;
     DOM.filt.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === S.filt));
     DOM.togs.querySelectorAll('button').forEach(b => b.classList.toggle('on', !!S.layers[b.dataset.l]));
-    DOM.togs.querySelector('[data-l="cam"]').hidden = !camOwner();
+    const eyeBtn = DOM.togs.querySelector('[data-l="cam"]'), eye = camOwner(); eyeBtn.hidden = !eye;
+    // say whose view it is before anyone switches it on
+    if (eye) { eyeBtn.innerHTML = `👁 Camera: <i style="background:${rgbStr(eye.col)}"></i><span>${DOM.esc(eye.name)}</span>`; eyeBtn.title = 'Follow where ' + eye.name + ' was looking'; }
     const lg = q('#mm-legend'); lg.innerHTML = LEGEND.map(([k, n]) => `<span><canvas data-k="${k}" width="44" height="44"></canvas>${n}</span>`).join('') + '<span>◆ Relic</span><span style="color:#f3c32f">◆ Gold</span><span style="color:#aeb4bb">◆ Stone</span><span style="color:#e0456b">● Berries</span>';
     lg.querySelectorAll('canvas').forEach(cvs => { const c = cvs.getContext('2d'); if (cvs.dataset.k === 'farm') { drawFarm(c, 22, 22, 36); return; } if (cvs.dataset.k === 'pasture') { drawPasture(c, 22, 22, 36); return; } badge(c, cvs.dataset.k, 22, 22, 40, [150, 144, 132], [58, 52, 44]); });
     wire(); setTime(S.t); S.inited = true;
