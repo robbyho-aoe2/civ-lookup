@@ -160,8 +160,8 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
     <div class="tourney-head"><h2>⚔️ Clash of Continents</h2></div>
     <p class="desc">
       A thematic clash of cultures for players rated 850&ndash;1100. The 16 players are split into two factions of eight, the New World
-      and the Old World, and each side can only pick civilizations from its own continent in the first stage. After that the faction
-      lock is lifted and the field is re-seeded into Gold and Silver leagues, then playoffs.
+      and the Old World, and each side can only pick civilizations from its own continent in the first stage. Then the top four of each faction
+      advance to the Gold League and the faction lock is lifted, followed by semifinals and a final. The Silver League is just for fun.
     </p>
     <div class="pill-row">
       <span class="pill elo">850 &ndash; 1100 ELO</span>
@@ -186,7 +186,7 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
 
     <div class="card">
       <h2>Stage 1: Cross-Cultural Group Stage</h2>
-      <p class="desc">Best of 3. Every New World player plays every Old World player once (8 matches each). Players are ranked within their own faction by match wins. The top 4 of each faction go to the Gold League, the bottom 4 drop to Silver.</p>
+      <p class="desc">Best of 3. Every New World player plays every Old World player once (8 matches each). Players are ranked within their own faction by match wins. The top 4 of each faction advance to the Gold League. The other 4 play in the Silver League, just for fun.</p>
       <div class="two" id="s1-tables"></div>
       <h3>Match grid</h3>
       <p class="desc" style="margin-bottom:6px">Read across: each cell is the New World player's game score against that Old World player. <span style="color:var(--green)">Green</span> is a New World match win, <span style="color:var(--red)">red</span> an Old World win, <span style="color:var(--yellow)">yellow</span> still in progress.</p>
@@ -199,8 +199,8 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
     </div>
 
     <div class="card">
-      <h2>Stage 2: Gold &amp; Silver Leagues</h2>
-      <p class="desc">Best of 5. The faction lock is lifted, so players can draft any civilization from either continent. Each league is two mixed groups of four, round robin, and the top 2 of every group advance to the playoffs.</p>
+      <h2>Stage 2: Gold League (and Silver, for fun)</h2>
+      <p class="desc">Best of 5. The faction lock is lifted, so players can draft any civilization from either continent. In the Gold League, the four New World players play a round robin among themselves, and so do the four Old World players. The top 2 of each go to the semifinals.</p>
       <div id="s2"></div>
       <h3>Drafts</h3>
       <div class="draft-list">
@@ -211,7 +211,7 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
 
     <div class="card">
       <h2>Stage 3: Playoffs</h2>
-      <p class="desc">Semifinals are best of 5. The two semifinal winners play a best of 7 Grand Final for the title.</p>
+      <p class="desc">Four players: the top two from each Gold League group. Semifinals are best of 5, and the two winners play a best of 7 Grand Final. The winner is the champion.</p>
       <div id="s3"></div>
       <h3>Drafts</h3>
       <div class="draft-list">
@@ -248,21 +248,21 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
         <ul>
           <li>Every player on Team Mesoamerica plays one match against every player on Team Europe (cross-group round robin). You play exactly 8 matches.</li>
           <li><b>The cut:</b> once all matches are done, players are ranked within their own team by total wins.</li>
-          <li>The top 4 from each faction advance to the Gold League. The bottom 4 from each faction drop to the Silver League.</li>
+          <li>The top 4 from each faction advance to the Gold League. The bottom 4 from each faction play in the Silver League, which is just for fun.</li>
         </ul>
       </div>
-      <div class="stage"><b>Stage 2: The Gold &amp; Silver leagues, lifting the lock</b> (Bo5)
+      <div class="stage"><b>Stage 2: The Gold League, lifting the lock</b> (Bo5)
         <ul>
           <li>Faction restrictions are lifted. For the rest of the tournament players can draft any civilization from either the Mesoamerican or European pools.</li>
-          <li>Gold and Silver are each split into two mixed groups of 4 players.</li>
-          <li>Round robin within your group of 4 (you play everyone in your group once).</li>
-          <li>The top 2 players from each group of 4 advance to the playoffs.</li>
+          <li>The top four from each faction play a round robin among themselves (you play the other three once).</li>
+          <li>The top 2 of each of those two groups go to the semifinals, four players in total.</li>
+          <li>The Silver League is just for fun, for the players who did not make the Gold League. No one advances from it.</li>
         </ul>
       </div>
       <div class="stage"><b>Stage 3: The playoffs</b>
         <ul>
-          <li><b>Semifinals</b> (Bo5): the top two players from the Gold and Silver groups cross over for a direct-elimination semifinal.</li>
-          <li><b>Grand Final</b> (Bo7): the two semifinal winners face off to crown the champion.</li>
+          <li><b>Semifinals</b> (Bo5): the four players who came through the Gold League, in direct elimination.</li>
+          <li><b>Grand Final</b> (Bo7): the two semifinal winners face off, and the winner is the champion.</li>
         </ul>
       </div>
     </div>
@@ -362,7 +362,7 @@ const STAGE1 = [
   ['Seth41737', 'Ryanp1001', 2, 0],              // Seth41737 2-0 Ryanp1001
 ];
 
-// Stage 2 (best of 5). Groups are filled in after Stage 1: { players: [...], matches: [[playerA, playerB, gamesA, gamesB], ...] }
+// Stage 2 (best of 5). Gold A = the New World top four, Gold B = the Old World top four; Silver is just for fun. Filled in after Stage 1: { players: [...], matches: [[playerA, playerB, gamesA, gamesB], ...] }
 const STAGE2 = {
   gold:   { A: { players: [], matches: [] }, B: { players: [], matches: [] } },
   silver: { A: { players: [], matches: [] }, B: { players: [], matches: [] } },
@@ -480,8 +480,8 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
 // ============================ Stage 2 ============================
 (function () {
   const BO = 5;
-  function group(name, g) {
-    if (!g.players.length) return `<div class="team-card"><h3>${name}</h3><div class="empty">Drawn after Stage 1.</div></div>`;
+  function group(name, g, cut) {
+    if (!g.players.length) return `<div class="team-card"><h3>${name}</h3><div class="empty">Set after Stage 1.</div></div>`;
     const s = {}; g.players.forEach(p => s[p] = { name: p, w: 0, l: 0, gw: 0, gl: 0 });
     g.matches.forEach(m => {
       if (!s[m[0]] || !s[m[1]]) return;
@@ -490,11 +490,14 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
     });
     const rows = Object.values(s).sort((x, y) => y.w - x.w || (y.w + y.l) - (x.w + x.l) || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
     return `<div class="team-card"><h3>${name}</h3><div class="overflow-x"><table><thead><tr><th class="rank">#</th><th>Player</th><th class="num">Matches</th><th class="num">Games</th></tr></thead><tbody>${
-      rows.map((r, i) => `<tr class="${i === 1 ? 'cut' : ''}"><td class="rank">${i + 1}</td><td>${nameLink(r.name)}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td></tr>`).join('')}</tbody></table></div></div>`;
+      rows.map((r, i) => `<tr class="${cut && i === 1 ? 'cut' : ''}"><td class="rank">${i + 1}</td><td>${nameLink(r.name)}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
-  const block = (label, lg) => `<h3>${label}</h3><div class="two">${group(label + ' · Group A', lg.A)}${group(label + ' · Group B', lg.B)}</div>`;
-  document.getElementById('s2').innerHTML = block('Gold League', STAGE2.gold) + block('Silver League', STAGE2.silver) +
-    '<p class="note">The dashed line marks the top 2 of each group, who advance to the playoffs.</p>';
+  const silver = STAGE2.silver, anySilver = silver.A.players.length || silver.B.players.length;
+  document.getElementById('s2').innerHTML =
+    `<h3>Gold League</h3><div class="two">${group('Gold · New World top four', STAGE2.gold.A, true)}${group('Gold · Old World top four', STAGE2.gold.B, true)}</div>` +
+    '<p class="note">The dashed line marks the top 2 of each group, who go to the semifinals.</p>' +
+    '<h3>Silver League</h3><p class="note">Just for fun, for the players who did not make the Gold League. No one advances from it.</p>' +
+    (anySilver ? `<div class="two">${group('Silver · Group A', silver.A)}${group('Silver · Group B', silver.B)}</div>` : '');
 })();
 
 // ============================ Stage 3 ============================
@@ -503,7 +506,7 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
     const w = winnerOf(m, bo);
     return `<div class="match"><span>${label ? `<span style="color:var(--text3);font-size:11px;margin-right:8px">${label}</span>` : ''}<span class="${w === m[0] ? 'win' : 'lose'}">${nameLink(m[0])}</span></span><span class="sc">${m[2]}&ndash;${m[3]}</span><span class="${w === m[1] ? 'win' : 'lose'}">${nameLink(m[1])}</span></div>`;
   };
-  let html = '<h3>Semifinals (Bo5)</h3>' + (SEMIS.length ? SEMIS.map((m, i) => row(m, 5, 'SF' + (i + 1))).join('') : '<div class="empty">Set once the leagues finish.</div>');
+  let html = '<h3>Semifinals (Bo5)</h3>' + (SEMIS.length ? SEMIS.map((m, i) => row(m, 5, 'SF' + (i + 1))).join('') : '<div class="empty">Set once the Gold League finishes.</div>');
   html += '<h3>Grand Final (Bo7)</h3>' + (FINAL ? row(FINAL, 7) : '<div class="empty">Set once the semifinals finish.</div>');
   document.getElementById('s3').innerHTML = html;
 })();
