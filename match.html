@@ -630,9 +630,28 @@ function redrawBo() { const c = document.getElementById('bo-seg'); if (!c) retur
 
 async function main() {
   if (!/^\d{5,12}$/.test(matchId)) { app.innerHTML = '<div class="card"><div class="empty">Add a match number to the link, like <code>match.html?id=529211636</code>.</div></div>'; return; }
-  try { M = await getJson(`${API}/matches/${matchId}?language=en&use_enums=true`); }
-  catch (e) { app.innerHTML = '<div class="card"><div class="empty">Could not find match ' + esc(matchId) + '. Check the number, or try again in a moment.</div></div>'; return; }
-  if (!M || !M.matchId) { app.innerHTML = '<div class="card"><div class="empty">Could not find match ' + esc(matchId) + '.</div></div>'; return; }
+  // A game that has only just started (or ended) can take a minute or so to reach AoE2 Companion's match data, and the data
+  // service sometimes answers "too many requests" for a moment, so one failed request is not the end: keep asking for about a minute.
+  const WAITS = [2, 2, 2, 10, 15, 15, 20];
+  let status = 0;
+  for (let i = 0; i <= WAITS.length && !(M && M.matchId); i++) {
+    try {
+      const r = await fetch(`${API}/matches/${matchId}?language=en&use_enums=true`);
+      status = r.status;
+      if (r.ok) { M = await r.json(); break; }
+    } catch (e) { status = 0; }
+    if (i === WAITS.length) break;
+    if (i >= 1) app.innerHTML = '<div class="card"><div class="empty">' + (status === 404
+      ? 'Match ' + esc(matchId) + ' is not in AoE2 Companion\'s data yet. A game can take a minute or so to show up after it starts, so this page keeps checking…'
+      : 'The match data service did not answer (' + (status || 'no connection') + '). Trying again…') + '</div></div>';
+    await new Promise(r => setTimeout(r, WAITS[i] * 1000));
+  }
+  if (!M || !M.matchId) {
+    app.innerHTML = '<div class="card"><div class="empty">' + (status === 404
+      ? 'AoE2 Companion has no record of match ' + esc(matchId) + '. If the game only just started, give it a minute and <a href="" onclick="location.reload();return false">try again</a>; otherwise check the number.'
+      : 'Could not reach the match data service' + (status ? ' (it answered ' + status + ')' : '') + '. <a href="" onclick="location.reload();return false">Try again</a> in a moment.') + '</div></div>';
+    return;
+  }
   buildModel();
   analysisState = M.finished ? 'loading' : 'live';
   matchRedraw = () => { if (M) { const o = document.querySelector('.odds'); if (o) { const t = document.createElement('div'); t.innerHTML = oddsHtml(); if (t.firstElementChild) o.replaceWith(t.firstElementChild); } } };
