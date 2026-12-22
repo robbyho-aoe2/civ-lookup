@@ -155,29 +155,21 @@ thead th.fl{padding-left:4px;padding-right:4px;}
 
 <script src="my-player.js?v=1"></script>
 <script src="live-games.js?v=1"></script>
-<script src="queue-list.js?v=1"></script>
+<script src="queue-list.js?v=2"></script>
 <script>
 (function () {
   const M = window.MyPlayer, L = window.LiveGames, $ = id => document.getElementById(id);
   let mode = location.hash === '#following' ? 'following' : location.hash === '#top' ? 'top' : 'near', kind = null, run = 0, last = 0;
   // who is searching for a ranked match right now: you and the players you follow
   const myIds = () => [...new Set((M.me() ? [M.me().id] : []).concat(M.follows().map(f => f.id)))];
-  const ratings = new Map();   // id -> line shown beside a name in the queue
   const queue = window.QueueList && QueueList.create($('queue'), {
     ids: myIds,
     keep: p => myIds().includes(p.profileId),
-    player: p => {
-      if (!ratings.has(p.profileId)) {
-        ratings.set(p.profileId, '');
-        M.profile(p.profileId).then(r => {
-          ratings.set(p.profileId, [r.one && r.one.rating ? '1v1 ' + r.one.rating : '', r.team && r.team.rating ? 'Team ' + r.team.rating : ''].filter(Boolean).join(' · '));
-          queue.refresh();
-        }).catch(() => ratings.delete(p.profileId));
-      }
+    player: (p, party, lookUp) => {
       const mine = !!M.me() && p.profileId === M.me().id;
-      return { mine, text: (mine ? 'you · ' : '') + ratings.get(p.profileId) };
+      return { mine, text: (mine ? 'you · ' : '') + lookUp() };
     },
-    note: () => 'You and the players you follow who are searching for a ranked match. The queue does not say whether it is 1v1 or team.',
+    note: () => 'You and the players you follow who are searching for a ranked match. A group is after a team game and shows team ratings; someone alone shows 1v1, though they could be after either.',
     empty: () => 'Nobody you follow is searching right now.',
   });
   async function refresh(quiet) {
