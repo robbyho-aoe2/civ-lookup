@@ -280,6 +280,32 @@ header{
     <a href="archive.html">🗄️ Archive</a>
   </nav>
   <script src="site-mode.js?v=1"></script>
+  <!-- Preview (site-mode.js): your player and a few live games above the unit search -->
+  <div id="home-mine"></div>
+  <div id="home-live"></div>
+  <script src="my-player.js?v=1"></script>
+  <script src="live-games.js?v=1"></script>
+  <script>
+  (function () {
+    if (!(window.SiteMode && window.SiteMode.preview)) return;
+    const M = window.MyPlayer, L = window.LiveGames, box = document.getElementById('home-live');
+    const all = window.SiteMode.console ? 'console-live.html' : 'live-games.html';
+    box.innerHTML = `<div class="mp-card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap"><h2 id="hl-title">Live games</h2><a class="mp-btn" href="${all}">All live games →</a></div><p class="mp-sub" id="hl-sub"></p><div id="hl-games" class="lg-note">Looking for games…</div></div>`;
+    let run = 0;
+    async function live() {
+      const n = ++run, grid = document.getElementById('hl-games');
+      try {
+        const { games, at } = await L.load('near', null);
+        if (n !== run) return;
+        document.getElementById('hl-title').textContent = at ? 'Live games around your level' : 'Live games at the top of the ladder';
+        document.getElementById('hl-sub').textContent = at ? `Ranked games near your ${at.rating}.` : M.me() ? 'No ladder rank found for your player, so these are from the top.' : 'Set your player to see games at your rating.';
+        grid.className = ''; L.draw(grid, games.slice(0, 3), 'No ranked games on right now in this range.');
+      } catch (e) { if (n === run) { grid.className = 'lg-note'; grid.textContent = 'Could not load live games.'; } }
+    }
+    M.mount(document.getElementById('home-mine'), { onChange: live });
+    live();
+  })();
+  </script>
   <div id="error-msg"></div>
   <div id="player-load-progress"></div>
   <div class="search-row">
