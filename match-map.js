@@ -29,7 +29,7 @@ const SPEC = {
   mill: { fp: 2, R: 4, W: .3, cat: 'eco', lab: 'Mill' }, lumber: { fp: 2, R: 4, W: .3, cat: 'eco', lab: 'Lumber Camp' },
   mining: { fp: 2, R: 4, W: .3, cat: 'eco', lab: 'Mining Camp' }, fishtrap: { fp: 2.4, R: 3, W: .2, cat: 'eco', lab: 'Fish Trap' },
   mule: { fp: 1.5, R: 3, W: .2, cat: 'eco', lab: 'Mule Cart' }, house: { fp: 1.6, R: 4, W: .28, cat: 'eco', lab: 'House' },
-  farm: { fp: 2.4, R: 3.5, W: .28, cat: 'eco', lab: 'Farm' }, other: { fp: 2, R: 4, W: .3, cat: 'eco', lab: 'Building' }
+  farm: { fp: 3, R: 3.5, W: .28, cat: 'eco', lab: 'Farm' }, other: { fp: 2, R: 4, W: .3, cat: 'eco', lab: 'Building' }
 };
 const ECO_UNITS = new Set(['Villager', 'Fishing Ship', 'Trade Cart', 'Trade Cog', 'Transport Ship']);
 const ECO_QUIET = new Set(['house', 'farm', 'mill', 'lumber', 'mining', 'fishtrap', 'mule', 'other']);
@@ -139,18 +139,49 @@ function buildModel(env) {
   const nTeams = Math.max(1, ...P.map(p => p.team + 1));
   const teams = []; for (let t = 0; t < nTeams; t++) { const ps = P.filter(p => p.team === t); teams.push({ idx: t, ps, col: ps.length ? ps[0].col : [150, 150, 150], name: ps.map(p => p.name).join(' & ') || 'Team ' + (t + 1) }); }
   // events: every building and wall, deduplicated (the replay re-queues farms again and again)
+  // Building positions are already tile centres; wall orders are tile numbers, so they need the half tile added.
   const ev = [], seen = new Set();
-  const push = (p, name, x, y, x2, y2, t) => {
+  const clean = n => String(n).replace(/\s*\(.*\)\s*$/, '');
+  const push = (p, name, x, y, t, extra) => {
     const kind = kindOf(name); if (!kind) return;
-    const key = p.i + '|' + kind + '|' + x + '|' + y + '|' + (x2 == null ? '' : x2 + ',' + y2); if (seen.has(key)) return; seen.add(key);
-    if (kind === 'wall' && x2 == null) { x2 = x; y2 = y; }
-    ev.push({ t, kind, name: String(name).replace(/\s*\(.*\)\s*$/, ''), x: x + .5, y: y + .5, x2: x2 == null ? null : x2 + .5, y2: y2 == null ? null : y2 + .5, p: p.i, team: p.team });
+    const key = p.i + '|' + kind + '|' + x + '|' + y + '|' + (extra && extra.x2 != null ? extra.x2 + ',' + extra.y2 : ''); if (seen.has(key)) return; seen.add(key);
+    ev.push(Object.assign({ t, kind, name: clean(name), x, y, x2: null, y2: null, p: p.i, team: p.team }, extra));
   };
+  // which way a gate runs: straight ones sit half a tile off on one axis; anything else is a diagonal
+  const gateDir = (x, y) => { const fx = x % 1 !== 0, fy = y % 1 !== 0; return fx && !fy ? [0, 1] : !fx && fy ? [1, 0] : null; };
+  const wall = (p, name, x, y, x2, y2, t, link) => { if (x2 === x && y2 === y) x2 = x + .01; push(p, name, x, y, t, { x2, y2, link: !!link }); };
   (A.players || []).forEach((ap, i) => {
     const p = P[i];
-    (ap.objects || []).forEach(o => { if (o.name && BASE_KIND[String(o.name).replace(/\s*\(.*\)\s*$/, '')]) push(p, o.name, o.position.x, o.position.y, null, null, 0); });
-    (ap.queuedBuildings || []).forEach(b => { const t = secs(b.timestamp); if (t != null && b.unit) push(p, b.unit, b.position.x, b.position.y, null, null, t); });
-    (ap.queuedWalls || []).forEach(b => { const t = secs(b.timestamp); if (t != null && b.unit && b.position) push(p, b.unit, b.position.x, b.position.y, b.positionEnd ? b.positionEnd.x : b.position.x, b.positionEnd ? b.positionEnd.y : b.position.y, t); });
+    const obs = (ap.objects || []).filter(o => o.name && BASE_KIND[clean(o.name)] && ![618, 619, 620].includes(o.objectId)).map(o => ({ name: o.name, kind: kindOf(o.name), x: o.position.x, y: o.position.y }));
+    // starting walls come one tile at a time: draw each tile and join it to its neighbours
+    const walls = obs.filter(o => o.kind === 'wall'), has = new Set(walls.map(o => o.x + ',' + o.y));
+    walls.forEach(o => {
+      wall(p, o.name, o.x, o.y, o.x, o.y, 0);
+      const at = (dx, dy) => has.has((o.x + dx) + ',' + (o.y + dy)), join = (dx, dy) => wall(p, o.name, o.x, o.y, o.x + dx, o.y + dy, 0, true);
+      if (at(1, 0)) join(1, 0); if (at(0, 1)) join(0, 1);
+      if (at(1, 1) && !at(1, 0) && !at(0, 1)) join(1, 1);
+      if (at(-1, 1) && !at(-1, 0) && !at(0, 1)) join(-1, 1);
+    });
+    // a starting gate is recorded as three pieces (post, middle, post): make it one gate, centred on the middle piece
+    const pieces = obs.filter(o => o.kind === 'gate'), used = new Set(), made = [];
+    pieces.filter(o => /\(/.test(o.name)).forEach(m => {
+      const ends = pieces.filter(o => !/\(/.test(o.name) && Math.abs(o.x - m.x) <= 2.2 && Math.abs(o.y - m.y) <= 2.2 && clean(o.name) === clean(m.name));
+      ends.forEach(o => used.add(o));
+      const d = ends.length ? [Math.sign(ends[0].x - m.x), Math.sign(ends[0].y - m.y)] : gateDir(m.x, m.y);
+      made.push(m); push(p, m.name, m.x, m.y, 0, { dir: d });
+    });
+    pieces.filter(o => !/\(/.test(o.name) && !used.has(o)).forEach(o => { if (!made.some(m => Math.hypot(m.x - o.x, m.y - o.y) < 2.5)) { made.push(o); push(p, o.name, o.x, o.y, 0, { dir: gateDir(o.x, o.y) }); } });
+    obs.filter(o => o.kind !== 'wall' && o.kind !== 'gate').forEach(o => push(p, o.name, o.x, o.y, 0));
+    (ap.queuedBuildings || []).forEach(b => { const t = secs(b.timestamp); if (t != null && b.unit) push(p, b.unit, b.position.x, b.position.y, t, kindOf(b.unit) === 'gate' ? { dir: gateDir(b.position.x, b.position.y) } : null); });
+    (ap.queuedWalls || []).forEach(b => { const t = secs(b.timestamp); if (t != null && b.unit && b.position) { const e = b.positionEnd || b.position; wall(p, b.unit, b.position.x + .5, b.position.y + .5, e.x + .5, e.y + .5, t); } });
+  });
+  // diagonal gates: follow whichever diagonal has more wall beside it
+  const wallTiles = new Set();
+  ev.forEach(e => { if (e.kind !== 'wall') return; const n = Math.max(1, Math.round(Math.max(Math.abs(e.x2 - e.x), Math.abs(e.y2 - e.y)))); for (let i = 0; i <= n; i++) wallTiles.add(Math.floor(e.x + (e.x2 - e.x) * i / n) + ',' + Math.floor(e.y + (e.y2 - e.y) * i / n)); });
+  ev.forEach(e => {
+    if (e.kind !== 'gate' || e.dir) return;
+    const score = sy => [-3, -2, 2, 3].reduce((n, k) => n + (wallTiles.has(Math.floor(e.x + k - .5) + ',' + Math.floor(e.y + k * sy - .5)) ? 1 : 0), 0);
+    e.dir = score(1) > score(-1) ? [1, 1] : [1, -1];
   });
   ev.sort((a, b) => a.t - b.t);
   let dur = secs(A.duration) || 0; if (ev.length) dur = Math.max(dur, ev[ev.length - 1].t);
@@ -239,6 +270,7 @@ let M = null, base = null, buckets = null, PX = 8, fields = null, owner = null, 
 let DOM = null, ENV = null;
 
 function kernel(f, N, e, sign) {
+  if (e.link) return;
   const s = SPEC[e.kind] || SPEC.other, R = s.R, W = s.W * sign;
   const pts = e.kind === 'wall' ? wallPts(e) : [[e.x, e.y]];
   const Rr = e.kind === 'wall' ? 3 : R, Wt = e.kind === 'wall' ? .2 * sign : W, r2 = Rr * Rr;
@@ -299,6 +331,20 @@ function paintTerritory() {
 }
 
 // ---------- drawing ----------
+// a gate: two posts, a wooden door between them, a stripe in the owner's colour
+function drawFarm(c, cx, cy, size) {
+  const x = cx - size / 2, y = cy - size / 2;
+  c.fillStyle = '#8fae37'; c.fillRect(x, y, size, size);
+  if (size >= 7) { c.fillStyle = '#c3d65c'; const n = size >= 18 ? 4 : 3, h = size / (n * 2 + 1); for (let i = 0; i < n; i++) c.fillRect(x + size * .08, y + h * (i * 2 + 1), size * .84, h); }
+  c.lineWidth = Math.max(1, size * .07); c.strokeStyle = '#4d5a1e'; c.strokeRect(x + .5, y + .5, size - 1, size - 1);
+}
+function drawGate(c, e, X, Y, tp, col) {
+  const d = e.dir || [1, 0], ax = X(e.x - d[0] * 1.5), ay = Y(e.y - d[1] * 1.5), bx = X(e.x + d[0] * 1.5), by = Y(e.y + d[1] * 1.5);
+  const post = Math.max(6, tp * 1.25), door = Math.max(4, tp * .85), stone = !/Palisade/i.test(e.name), line = (w, st) => { c.lineWidth = w; c.strokeStyle = st; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); };
+  c.lineCap = 'butt'; line(door + 2, '#17130f'); line(door, '#8a5a2e'); line(Math.max(1.4, door * .34), rgbStr(col));
+  const ang = Math.atan2(by - ay, bx - ax);
+  [[ax, ay], [bx, by]].forEach(([x, y]) => { c.save(); c.translate(x, y); c.rotate(ang); c.fillStyle = stone ? '#d6cfc0' : '#b08a55'; c.fillRect(-post / 2, -post / 2, post, post); c.lineWidth = Math.max(1, post * .12); c.strokeStyle = '#17130f'; c.strokeRect(-post / 2, -post / 2, post, post); c.fillStyle = rgbStr(col); c.fillRect(-post * .18, -post * .18, post * .36, post * .36); c.restore(); });
+}
 function badge(c, kind, cx, cy, size, col, bgDark) {
   const r = Math.max(2, size * .14), x = cx - size / 2, y = cy - size / 2;
   c.fillStyle = rgbStr(bgDark); rr(c, x, y, size, size, r); c.fill();
@@ -340,13 +386,18 @@ function draw() {
     const wpx = Math.max(1.5, tp * .8);
     [['#17130f', wpx + 2], [null, wpx]].forEach(([col, lw]) => {
       c.lineWidth = lw;
-      ws.forEach(e => { c.strokeStyle = col || (/Palisade/i.test(e.name) ? '#a07a4c' : '#bdb7ab'); c.beginPath(); c.moveTo(X(e.x), Y(e.y)); c.lineTo(X(e.x2), Y(e.y2)); c.stroke(); });
+      ws.forEach(e => { c.strokeStyle = col || (/Palisade/i.test(e.name) ? '#a07a4c' : '#c6c0b3'); c.beginPath(); c.moveTo(X(e.x), Y(e.y)); c.lineTo(X(e.x2), Y(e.y2)); c.stroke(); });
     });
+    // gates sit on top of the walls they belong to
+    for (let i = 0; i < S.ptr; i++) {
+      const e = M.ev[i]; if (e.kind !== 'gate') continue; const sx = X(e.x), sy = Y(e.y); if (!inView(sx, sy, 60)) continue;
+      drawGate(c, e, X, Y, tp, M.P[e.p].col); S.hits.push({ x: sx, y: sy, r: Math.max(8, tp * 2), e });
+    }
     // buildings, small and quiet ones underneath
     const order = { eco: 0, tech: 1, mil: 2, def: 3, core: 4 };
     const vis = [];
     for (let i = 0; i < S.ptr; i++) {
-      const e = M.ev[i]; if (e.kind === 'wall') continue; const sp = SPEC[e.kind] || SPEC.other;
+      const e = M.ev[i]; if (e.kind === 'wall' || e.kind === 'gate') continue; const sp = SPEC[e.kind] || SPEC.other;
       if (S.filt !== 'all' && sp.cat !== S.filt && sp.cat !== 'core') continue;
       const sx = X(e.x), sy = Y(e.y); if (!inView(sx, sy, 40)) continue;
       vis.push({ e, sp, sx, sy });
@@ -356,14 +407,15 @@ function draw() {
       const e = v.e, sp = v.sp, col = M.P[e.p].col, dark = mix(col, [14, 12, 10], .62);
       let size = sp.fp * tp, minS = sp.cat === 'eco' ? 0 : (sp.cat === 'core' ? 20 : 15);
       if (size < minS) size = minS;
-      if (ECO_QUIET.has(e.kind) && size < 14) { c.fillStyle = rgbStr(mix(col, [14, 12, 10], .3), .78); c.fillRect(v.sx - Math.max(2, size / 2), v.sy - Math.max(2, size / 2), Math.max(4, size), Math.max(4, size)); size = Math.max(4, size); }
+      if (e.kind === 'farm') { size = Math.max(5, size * .94); drawFarm(c, v.sx, v.sy, size); }
+      else if (ECO_QUIET.has(e.kind) && size < 14) { c.fillStyle = rgbStr(mix(col, [14, 12, 10], .3), .78); c.fillRect(v.sx - Math.max(2, size / 2), v.sy - Math.max(2, size / 2), Math.max(4, size), Math.max(4, size)); size = Math.max(4, size); }
       else badge(c, e.kind, v.sx, v.sy, size, col, dark);
       S.hits.push({ x: v.sx, y: v.sy, r: Math.max(7, size / 2), e });
     });
     // who is who, at the starting Town Centers
     c.font = '700 11.5px system-ui,sans-serif'; c.textBaseline = 'middle';
     M.P.forEach(p => {
-      if (!p.start) return; const sx = X(p.start.x + .5), sy = Y(p.start.y + .5) - Math.max(24, 2.4 * tp) - 4; if (!inView(sx, sy, 80)) return;
+      if (!p.start) return; const sx = X(p.start.x), sy = Y(p.start.y) - Math.max(24, 2.4 * tp) - 4; if (!inView(sx, sy, 80)) return;
       const label = p.name, tw = c.measureText(label).width + 24;
       c.fillStyle = 'rgba(16,14,12,.86)'; rr(c, sx - tw / 2, sy - 10, tw, 20, 10); c.fill(); c.strokeStyle = rgbStr(p.col); c.lineWidth = 1.5; c.stroke();
       c.fillStyle = rgbStr(p.col); c.beginPath(); c.arc(sx - tw / 2 + 11, sy, 4.5, 0, 7); c.fill();
@@ -647,7 +699,7 @@ function mount(env) {
     DOM.filt.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === S.filt));
     DOM.togs.querySelectorAll('button').forEach(b => b.classList.toggle('on', !!S.layers[b.dataset.l]));
     const lg = q('#mm-legend'); lg.innerHTML = LEGEND.map(([k, n]) => `<span><canvas data-k="${k}" width="44" height="44"></canvas>${n}</span>`).join('') + '<span>◆ Relic</span><span style="color:#f3c32f">◆ Gold</span><span style="color:#aeb4bb">◆ Stone</span><span style="color:#e0456b">● Berries</span>';
-    lg.querySelectorAll('canvas').forEach(cvs => { const c = cvs.getContext('2d'); badge(c, cvs.dataset.k, 22, 22, 40, [150, 144, 132], [58, 52, 44]); });
+    lg.querySelectorAll('canvas').forEach(cvs => { const c = cvs.getContext('2d'); if (cvs.dataset.k === 'farm') { drawFarm(c, 22, 22, 36); return; } badge(c, cvs.dataset.k, 22, 22, 40, [150, 144, 132], [58, 52, 44]); });
     wire(); setTime(S.t); S.inited = true;
     if (S.full) { card.classList.add('mm-full'); DOM.fullBtn.textContent = '✕ Exit full screen'; updateHud(true); }
     layout();
