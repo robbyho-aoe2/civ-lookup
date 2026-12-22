@@ -37,6 +37,7 @@ header h1{font-family:var(--font-display);font-weight:600;letter-spacing:.02em;f
 .tools input{flex:1 1 180px;max-width:280px;}
 .tools input:focus,.tools select:focus{outline:none;border-color:var(--amber);}
 .tools .count{font-size:12px;color:var(--text3);margin-left:auto;}
+.asof{font-size:11.5px;color:var(--text3);text-align:right;margin:-4px 0 8px;min-height:15px;}
 .lb-wrap{overflow:auto;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);border:1px solid var(--border);border-radius:8px;}   /* the table scrolls inside this box so the header can stay pinned while you scroll down it */
 table{width:100%;border-collapse:collapse;font-size:13px;}
 th,td{padding:6px 6px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;white-space:nowrap;}
@@ -153,6 +154,7 @@ thead th.fl{padding-left:4px;padding-right:4px;}
       <select id="plat"><option value="">All platforms</option><option value="Xbox">Xbox</option><option value="PSN">PSN</option></select>
       <span class="count" id="count"></span>
     </div>
+    <div class="asof" id="asof"></div>
     <div id="out"><div class="loading">Loading player data…</div></div>
     <div class="more" id="more"></div>
   </section>
@@ -171,6 +173,7 @@ thead th.fl{padding-left:4px;padding-right:4px;}
 const DATA_URL = 'https://raw.githubusercontent.com/robbyho-aoe2/player-data/main/data/aggregate-meta.json';
 const LADDERS = ['1v1 Console', 'Team Console', '1v1 PC', 'Team PC'];
 const PAGE = 100;
+const LIVE_URL = 'https://aoe2-quiz-scores.robbyho.workers.dev/ratings';   // current ladder ratings, refreshed by our worker about every 45 minutes
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let rows = [], sortKey = '1v1 Console|cur', sortDir = 'desc', shown = PAGE, hlId = null;   // hlId: the row to highlight when a player page links here (?sort=<ladder>&id=<profileId>)
@@ -303,11 +306,37 @@ function pinHeader() {
 }
 window.addEventListener('resize', pinHeader);
 
+// lay the current ladder ratings over the data file, which is up to two days older. A player no longer on a ladder keeps the file's numbers.
+function overlay(players, live) {
+  const by = new Map();
+  for (const [id, l, r, peak] of live.players) { if (!by.has(id)) by.set(id, []); by.get(id).push([LADDERS[l], r, peak]); }
+  for (const p of players) {
+    const list = by.get(p.profileId); if (!list) continue;
+    p.ratings = Object.assign({}, p.ratings); p.peaks = Object.assign({}, p.peaks);
+    for (const [l, r, peak] of list) {
+      const old = p.peaks[l] && p.peaks[l].peak;
+      p.ratings[l] = r; p.peaks[l] = { peak: Math.max(old || 0, peak || 0, r), current: r };
+    }
+  }
+}
+async function liveRatings() {
+  try {
+    const res = await fetch(LIVE_URL, { signal: AbortSignal.timeout(6000) });
+    const j = res.ok ? await res.json() : null;
+    return j && j.asOf && j.players.length ? j : null;
+  } catch (e) { return null; }     // the page still works from the data file
+}
+const whenText = t => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
 (async function () {
   try {
+    const liveWait = liveRatings();
     const res = await fetch(DATA_URL);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const meta = await res.json();
+    const live = await liveWait;
+    if (live) overlay(meta.players || [], live);
+    document.getElementById('asof').textContent = live ? 'Ratings as of ' + whenText(live.asOf) : meta.lastUpdated ? 'Ratings file built ' + whenText(meta.lastUpdated) : '';
     rows = build(meta.players || []);
     computeRanks();
     computeOverall();
