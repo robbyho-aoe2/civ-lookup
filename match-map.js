@@ -516,7 +516,7 @@ function setCursor() {
 }
 
 // ---------- share: a picture or a short video of the replay ----------
-const SITE = 'https://aoe2autoscout.com/match.html?id=';
+const SHARE_LINK = 'https://aoe2-quiz-scores.robbyho.workers.dev/m/';
 const FRAME = 1080, MAPW = 840, INTRO = 1.2, PLAYS = 18, ENDS = 3.3, TOTAL = INTRO + PLAYS + ENDS;
 const canVideo = () => !!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream);
 const videoType = () => ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
@@ -557,7 +557,7 @@ function shareFrame(c, info, icons, t, ended) {
   if (info.teams.length === 2) { shareSide(c, info, icons, 0, false, t, ended); shareSide(c, info, icons, 1, true, t, ended); }
   else { c.textAlign = 'left'; c.textBaseline = 'alphabetic'; info.teams.flatMap((tm, ti) => tm.players.map(pl => ({ pl, ti }))).slice(0, 8).forEach((q, i) => { c.fillStyle = rgbStr(M.teams[q.ti].col); c.font = '700 22px system-ui,sans-serif'; c.fillText(fitText(c, q.pl.name, 170), 30 + (i % 4) * (i % 4 > 1 ? 200 : 180) + (i % 4 > 1 ? 280 : 0), 40 + Math.floor(i / 4) * 34); }); }
   c.textAlign = 'center'; c.textBaseline = 'alphabetic';
-  c.fillStyle = '#5FB88C'; c.font = '800 26px system-ui,sans-serif'; c.fillText(fitText(c, String(info.map || '').toUpperCase(), 260), FRAME / 2, 42);
+  c.fillStyle = '#5FB88C'; c.font = '800 32px system-ui,sans-serif'; c.fillText(fitText(c, String(info.map || '').toUpperCase(), 270), FRAME / 2, 42);
   c.fillStyle = '#8F8578'; c.font = '600 18px system-ui,sans-serif'; c.fillText(info.ladder || '', FRAME / 2, 68);
   c.fillStyle = '#EDE8DD'; c.font = '800 46px system-ui,sans-serif'; c.fillText(ENV.clk(t), FRAME / 2, 122);
   // the map
@@ -614,11 +614,11 @@ function copyText(text, btn) {
 }
 function openShare() {
   if (!M || !ENV.share || document.getElementById('mm-share')) return;
-  const info = ENV.share(), link = SITE + info.id;
+  const info = ENV.share(), link = SHARE_LINK + info.id;
   const base = (info.teams.map(t => t.players.map(p => p.name).join(' & ')).join(' vs ') + ' - ' + (info.map || 'match') + ' - AoE2 replay').replace(/[\\/:*?"<>|]+/g, '').slice(0, 120);
   const box = document.createElement('div'); box.id = 'mm-share'; box.className = 'mm-modal';
   box.innerHTML = `<div class="mm-dlg" role="dialog" aria-label="Share this replay"><button class="mm-x" aria-label="Close">✕</button><h3>Share this replay</h3>
-    <p>A square clip or picture made for Discord. It is made here on your device; nothing is uploaded.</p>
+    <p>A square clip or picture made for Discord. It is made here on your device; nothing is uploaded. The copied link shows this match’s own preview when pasted.</p>
     <div class="mm-acts">${canVideo() ? '<button class="mm-tog on" data-s="video">🎬 Make video (about 23 s)</button>' : ''}<button class="mm-tog on" data-s="picture">🖼 Make picture</button><button class="mm-tog" data-s="link">🔗 Copy link</button></div>
     <div class="mm-prog" hidden><i></i></div><div class="mm-status"></div><div class="mm-out"></div></div>`;
   DOM.card.appendChild(box);
@@ -656,6 +656,7 @@ const CSS = `
 .mm-tog.on{background:var(--amberBg);border-color:rgba(63,155,114,.5);color:var(--amberL);}
 .mm-stage{position:relative;border:1px solid var(--border2);border-radius:10px;overflow:hidden;background:#0c0a08;}
 .mm-stage canvas{display:block;width:100%;}
+.mm-mapname{position:absolute;left:8px;top:8px;z-index:2;pointer-events:none;background:rgba(16,14,12,.86);border:1px solid var(--border2);border-radius:7px;padding:4px 10px;font-size:13px;font-weight:700;color:var(--amberL);letter-spacing:.02em;}
 .mm-zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:4px;}
 .mm-zoom button{width:30px;height:30px;border-radius:7px;border:1px solid var(--border2);background:rgba(23,19,15,.9);color:var(--text);font-size:16px;line-height:1;cursor:pointer;}
 .mm-tip{position:absolute;pointer-events:none;background:rgba(16,14,12,.96);border:1px solid var(--border2);border-radius:7px;padding:5px 9px;font-size:12px;white-space:nowrap;z-index:3;}
@@ -744,12 +745,13 @@ const SPEEDS = [[30, '0.5 min/s'], [60, '1 min/s'], [120, '2 min/s'], [300, '5 m
 
 function html(env) {
   const A = env.A; if (!A || !A.map || !A.map.tiles || !A.map.tiles.length) return '';
-  return `<div class="card" id="mm-card"><h2>Map</h2>
+  const mapName = env.share ? env.share().map : '';
+  return `<div class="card" id="mm-card"><h2>Map${mapName ? ': ' + env.esc(mapName) : ''}</h2>
   <p class="desc">Press play to watch the game unfold, or drag the slider. The coloured wash is the ground each side had claimed with the buildings it had ordered by that moment; the bright line is where the two meet.</p>
   <div class="mm-bar"><div class="seg" id="mm-filt"><button data-f="all" class="on">All</button><button data-f="mil">Military</button><button data-f="def">Defence</button><button data-f="eco">Economy</button><button data-f="tech">Tech</button></div>
   <div class="mm-togs"><button class="mm-tog on" data-l="terr">Territory</button><button class="mm-tog on" data-l="res">Resources</button><button class="mm-tog on" data-l="bld">Buildings</button></div><div class="mm-right"><button class="mm-tog" id="mm-sharebtn">📤 Share this replay</button><button class="mm-tog" id="mm-full">⛶ Full screen</button></div></div>
   <div class="mm-hud" id="mm-hud"></div>
-  <div class="mm-stage" id="mm-stage"><canvas id="mm-cv"></canvas><div class="mm-zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Reset view" style="font-size:12px">⤢</button></div><div class="mm-tip" id="mm-tip" hidden></div></div>
+  <div class="mm-stage" id="mm-stage"><canvas id="mm-cv"></canvas>${mapName ? `<div class="mm-mapname">${env.esc(mapName)}</div>` : ''}<div class="mm-zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Reset view" style="font-size:12px">⤢</button></div><div class="mm-tip" id="mm-tip" hidden></div></div>
   <div class="mm-ctl"><button class="mm-play" id="mm-play" aria-label="Play">▶</button><div class="mm-time" id="mm-time">0:00 <span>/ 0:00</span></div>
     <div class="mm-track"><div class="mm-wrapstrip"><canvas class="mm-strip" id="mm-strip"></canvas><div class="mm-cursor" id="mm-cursor"></div></div><input type="range" class="mm-range" id="mm-range" min="0" max="1" step="1" value="0" aria-label="Game time"></div>
     <select class="mm-sel" id="mm-speed" aria-label="Playback speed">${SPEEDS.map(s => `<option value="${s[0]}">${s[1]}</option>`).join('')}</select></div>
