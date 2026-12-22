@@ -208,6 +208,7 @@ let matchRedraw = () => {};
 function queueRender() { matchRedraw(); }
 </script>
 <script src="scout.js?v=18"></script>
+<script src="match-map.js?v=1"></script>
 <script>
 (function () {
 'use strict';
@@ -605,11 +606,14 @@ function analysisNote() {
   if (analysisState === 'none') return '<div class="card"><div class="empty">There is no replay analysis for this game. It usually appears a few minutes after a game ends, and a few recordings can\'t be read.</div></div>';
   return '';
 }
+const mapEnv = () => ({ A, players, teams, secs, clk, esc, vivid });
+function mapHtml() { return window.MatchMap ? window.MatchMap.html(mapEnv()) : ''; }
 function render() {
   document.title = (teams.length ? teams.map(names).join(' vs ') + ' · ' : '') + (M.mapName || 'Match') + ' — AoE2 Auto Scout';
-  app.innerHTML = heroHtml() + (analysisState === 'ok' ? momentsHtml() + numbersHtml() + chartsHtml() + unitsHtml() + boHtml() + chatHtml() : analysisNote()) + settingsHtml() +
+  app.innerHTML = heroHtml() + (analysisState === 'ok' ? momentsHtml() + numbersHtml() + mapHtml() + chartsHtml() + unitsHtml() + boHtml() + chatHtml() : analysisNote()) + settingsHtml() +
     `<p class="credit">Match details and replay analysis come from <a href="https://www.aoe2companion.com" target="_blank" rel="noopener">AoE2 Companion</a>, which reads each recording's list of commands. That is a good guide but not exact: the recording does not say when buildings are destroyed, and some numbers are estimates.</p>`;
   wire(); paintCharts(); fitScrollers();
+  if (analysisState === 'ok' && window.MatchMap) window.MatchMap.mount(mapEnv());
   if (location.hash === '#chat' && !render.jumped && analysisState === 'ok') { render.jumped = true; const c = document.getElementById('chat'); if (c) c.scrollIntoView(); }
 }
 function fitScrollers() {
