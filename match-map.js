@@ -107,12 +107,13 @@ const GL = {
 let CACHE = { A: null, M: null };
 // the recording keeps where ONE player's screen was pointed (whoever's recording it is); sample it every half second
 const CAM_STEP = .5, HOME_R = 28;
-function camTrack(v, secs) {
-  if (!v || v.length < 20) return null;
-  const at = v.map(q => secs(q.timestamp)), n = Math.floor(at[at.length - 1] / CAM_STEP) + 1, x = new Float32Array(n), y = new Float32Array(n);
-  for (let k = 0, j = 0; k < n; k++) { while (j + 1 < v.length && at[j + 1] <= k * CAM_STEP) j++; x[k] = v[j].position.x; y[k] = v[j].position.y; }
+function camSteps(at, xs, ys) {
+  if (at.length < 20) return null;
+  const n = Math.floor(at[at.length - 1] / CAM_STEP) + 1, x = new Float32Array(n), y = new Float32Array(n);
+  for (let k = 0, j = 0; k < n; k++) { while (j + 1 < at.length && at[j + 1] <= k * CAM_STEP) j++; x[k] = xs[j]; y[k] = ys[j]; }
   return { x, y, n };
 }
+const camTrack = (v, secs) => v ? camSteps(v.map(q => secs(q.timestamp)), v.map(q => q.position.x), v.map(q => q.position.y)) : null;
 function buildModel(env) {
   const A = env.A, m = A.map, N = m && m.dimension;
   if (!m || !m.tiles || !m.tiles.length || !N) return null;
@@ -357,13 +358,56 @@ function drawPasture(c, cx, cy, size) {
   if (size >= 9) { c.fillStyle = '#6f6a55'; [0, .5, 1].forEach(f => [[x + f * (size - 1), y], [x + f * (size - 1), y + size - 1], [x, y + f * (size - 1)], [x + size - 1, y + f * (size - 1)]].forEach(q => c.fillRect(q[0] - 1.2, q[1] - 1.2, 2.6, 2.6))); c.fillStyle = '#f1ece0'; [[.3, .34], [.68, .48], [.42, .72]].forEach(q => { c.beginPath(); c.ellipse(x + q[0] * size, y + q[1] * size, size * .11, size * .075, 0, 0, 7); c.fill(); }); }
 }
 let CAM = {};
-const camOwner = () => M.P.find(p => p.cam);
+const camOwner = () => (M.P[S.eye] && M.P[S.eye].cam ? M.P[S.eye] : M.P.find(p => p.cam));
+// other players' screens are in their own recordings, fetched from the game's server only when someone picks them
+const RECORDING = 'https://api.ageofempires.com/api/GameStats/AgeII/GetMatchReplay/';
+let readerScript = null;
+function replayReader() {
+  if (window.ReplayOrder && window.ReplayOrder.screens) return Promise.resolve(window.ReplayOrder);
+  return readerScript || (readerScript = new Promise((ok, no) => {
+    const sc = document.createElement('script'); sc.src = 'replay-order.js?v=16'; sc.onload = () => ok(window.ReplayOrder); sc.onerror = () => { readerScript = null; no(new Error('could not load the reader')); }; document.head.appendChild(sc);
+  }));
+}
+async function loadCam(p, model) {
+  const id = ENV.share().id, reader = await replayReader();
+  const r = await fetch(`${RECORDING}?gameId=${id}&profileId=${p.pid}&matchId=${id}`);
+  if (!r.ok) { const e = new Error('HTTP ' + r.status); e.none = r.status === 404; throw e; }
+  const views = await reader.screens(await r.arrayBuffer());
+  // the recording says whose screen it is: trust that over which profile we asked for
+  if (!views || !views.length || (views[0][3] !== p.num && model.P.some(q => q.num === views[0][3]))) { const e = new Error('not this player'); e.none = true; throw e; }
+  p.cam = camSteps(views.map(v => v[0] / 1000), views.map(v => v[1]), views.map(v => v[2]));
+  if (!p.cam) { const e = new Error('empty'); e.none = true; throw e; }
+}
+function fillEyes() {
+  if (!DOM || !DOM.eyes) return;
+  const cur = camOwner();
+  DOM.eyes.innerHTML = M.P.map(p => `<option value="${p.i}"${cur === p ? ' selected' : ''}${p.noCam || (!p.cam && !pageOf(p)) ? ' disabled' : ''}>${DOM.esc(p.name)}${p.noCam ? ' (no recording)' : ''}</option>`).join('');
+  const btn = DOM.togs.querySelector('[data-l="cam"]');
+  btn.hidden = DOM.eyes.hidden = !cur;
+  if (cur) btn.innerHTML = `👁 Camera <i style="background:${rgbStr(cur.col)}"></i>`;
+}
+async function pickEye(i) {
+  const model = M, p = model.P[i];
+  DOM.eyeMsg.textContent = '';
+  if (!p.cam) {
+    DOM.eyes.disabled = true; DOM.eyeMsg.textContent = 'Getting ' + p.name + '’s recording…';
+    try { await loadCam(p, model); DOM.eyeMsg.textContent = ''; }
+    catch (err) {
+      console.warn('camera recording', err); if (err.none) p.noCam = true;
+      DOM.eyeMsg.textContent = err.none ? 'The game has no recording from ' + p.name + '.' : 'Could not get ' + p.name + '’s recording. Try again in a moment.';
+      DOM.eyes.disabled = false; fillEyes(); return;
+    }
+    DOM.eyes.disabled = false;
+  }
+  if (M !== model) return;
+  S.eye = i; S.layers.cam = true; DOM.togs.querySelector('[data-l="cam"]').classList.add('on'); fillEyes(); draw();
+}
 // add up where the screen has been, from the start to sample k
 function camUpTo(p, k) {
   const N = M.N;
-  if (CAM.M !== M || k < CAM.upto) {
+  if (CAM.M !== M || CAM.who !== p || k < CAM.upto) {
     const homes = M.P.map(q => { const tc = M.ev.find(e => e.p === q.i && e.name === 'Town Center'); const h = tc || q.start; return h ? { x: h.x, y: h.y, p: q } : null; }).filter(Boolean);
-    CAM = { M, upto: 0, grid: new Float32Array(N * N), homes, own: 0, ally: 0, foe: 0, other: 0, away: 0, best: 0, bestAt: 0, drawnAt: 0, painted: -1, cv: null };
+    CAM = { M, who: p, upto: 0, grid: new Float32Array(N * N), homes, own: 0, ally: 0, foe: 0, other: 0, away: 0, best: 0, bestAt: 0, drawnAt: 0, painted: -1, cv: null };
   }
   const t = p.cam;
   for (; CAM.upto < k; CAM.upto++) {
@@ -395,7 +439,7 @@ function camHeat() {
 }
 // where the screen is now, with the last few seconds of movement behind it
 function drawCamNow(c, p, time, X, Y, tp) {
-  const k = camSamples(p, time), t = p.cam; if (!k || (p.resign != null && time > p.resign)) return;
+  const k = camSamples(p, time), t = p.cam; if (!k || (p.resign != null && time > p.resign) || time > t.n * CAM_STEP + 5) return;
   c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = 2;
   for (let i = Math.max(1, k - 30); i < k; i++) { c.strokeStyle = 'rgba(255,255,255,' + (.55 * (1 - (k - i) / 30)).toFixed(2) + ')'; c.beginPath(); c.moveTo(X(t.x[i - 1]), Y(t.y[i - 1])); c.lineTo(X(t.x[i]), Y(t.y[i])); c.stroke(); }
   const sx = X(t.x[k - 1]), sy = Y(t.y[k - 1]), r = Math.max(14, 11 * tp);
@@ -411,7 +455,7 @@ function updateCam() {
   const total = CAM.upto * CAM_STEP, pct = v => total ? Math.round(v / total * 100) + '%' : '—';
   const items = [['Own base', pct(CAM.own)]].concat(M.teams[p.team] && M.teams[p.team].ps.length > 1 ? [['Allies', pct(CAM.ally)]] : [], [['Enemy base', pct(CAM.foe)], ['Elsewhere', pct(CAM.other)],
     ['Longest away from home', CAM.best ? ENV.clk(CAM.best) + ' (from ' + ENV.clk(CAM.bestAt) + ')' : '—']]);
-  const html = `<b><i style="background:${rgbStr(p.col)}"></i><span>${who(p, DOM.esc(p.name))}'s camera</span></b>${items.map(q => `<span>${q[0]} <strong>${q[1]}</strong></span>`).join('')}<small>Only one player's screen is saved in a recording.</small>`;
+  const html = `<b><i style="background:${rgbStr(p.col)}"></i><span>${who(p, DOM.esc(p.name))}'s camera</span></b>${items.map(q => `<span>${q[0]} <strong>${q[1]}</strong></span>`).join('')}<small>Each recording holds one player’s screen. Pick another name by the Camera button to see theirs.</small>`;
   if (html !== DOM.camHtml) { DOM.cam.innerHTML = html; DOM.camHtml = html; }
 }
 function drawGate(c, e, X, Y, tp, col) {
@@ -812,7 +856,10 @@ input.mm-range::-moz-range-thumb{width:10px;height:10px;border-radius:50%;backgr
 .mm-full>.mm-roster{display:none;}
 .mm-togs .mm-tog[hidden],.mm-cam[hidden]{display:none;}
 .mm-togs [data-l="cam"] i{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 5px 0 2px;}
-.mm-togs [data-l="cam"] span{display:inline-block;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;}
+.mm-eye{background:var(--surf2);color:var(--text);border:1px solid var(--border2);border-radius:7px;font:inherit;font-size:12px;padding:5px 6px;max-width:200px;}
+.mm-eye[hidden]{display:none;}
+.mm-eyemsg{align-self:center;font-size:12px;color:var(--text2);}
+.mm-eyemsg:empty{display:none;}
 .mm-cam{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-top:8px;font-size:12.5px;color:var(--text2);}
 .mm-cam b{display:inline-flex;align-items:center;gap:7px;color:var(--text);}
 .mm-cam i{width:9px;height:9px;border-radius:50%;}
@@ -875,7 +922,7 @@ function html(env) {
   return `<div class="card" id="mm-card"><h2>Map${mapName ? ': ' + env.esc(mapName) : ''}</h2>
   <p class="desc">Press play to watch the game unfold, or drag the slider. The coloured wash is the ground each side had claimed with the buildings it had ordered by that moment; the bright line is where the two meet.</p>
   <div class="mm-bar"><div class="seg" id="mm-filt"><button data-f="all" class="on">All</button><button data-f="mil">Military</button><button data-f="def">Defence</button><button data-f="eco">Economy</button><button data-f="tech">Tech</button></div>
-  <div class="mm-togs"><button class="mm-tog on" data-l="terr">Territory</button><button class="mm-tog on" data-l="res">Resources</button><button class="mm-tog on" data-l="bld">Buildings</button><button class="mm-tog" data-l="cam" hidden title="Where one player was looking">👁 Camera</button></div><div class="mm-right"><button class="mm-tog" id="mm-sharebtn">📤 Share this replay</button><button class="mm-tog" id="mm-full">⛶ Full screen</button></div></div>
+  <div class="mm-togs"><button class="mm-tog on" data-l="terr">Territory</button><button class="mm-tog on" data-l="res">Resources</button><button class="mm-tog on" data-l="bld">Buildings</button><button class="mm-tog" data-l="cam" hidden title="Where one player was looking">👁 Camera</button><select class="mm-eye" id="mm-eye" hidden aria-label="Whose camera to follow"></select><span class="mm-eyemsg" id="mm-eyemsg" role="status"></span></div><div class="mm-right"><button class="mm-tog" id="mm-sharebtn">📤 Share this replay</button><button class="mm-tog" id="mm-full">⛶ Full screen</button></div></div>
   <div class="mm-hud" id="mm-hud"></div>
   <div class="mm-roster" id="mm-roster"></div>
   <div class="mm-stage" id="mm-stage"><canvas id="mm-cv"></canvas>${mapName ? `<div class="mm-mapname">${env.esc(mapName)}</div>` : ''}<div class="mm-zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Reset view" style="font-size:12px">⤢</button></div><div class="mm-tip" id="mm-tip" hidden></div></div>
@@ -923,6 +970,7 @@ function stop() { S.playing = false; cancelAnimationFrame(S.raf); if (DOM) { DOM
 function wire() {
   const cv = DOM.cv, ptrs = new Map(); let pinch = 0, press = null;
   DOM.fullBtn.onclick = () => setFull(!S.full);
+  DOM.eyes.onchange = () => pickEye(+DOM.eyes.value);
   const release = () => setTimeout(() => { if (S.held) { S.held = false; draw(); } }, 0);
   DOM.card.addEventListener('pointerdown', e => { if (e.target.closest('.mm-link')) { S.held = true; window.addEventListener('pointerup', release, { once: true }); window.addEventListener('pointercancel', release, { once: true }); } });
   DOM.shareBtn.onclick = openShare;
@@ -986,18 +1034,16 @@ function mount(env) {
       buckets = treeBuckets(M); drawTrees(g, buckets, PX, -9, -9, M.N + 9, M.N + 9);
       terrCv = document.createElement('canvas'); terrCv.width = terrCv.height = M.N; terrCtx = terrCv.getContext('2d'); terrImg = terrCtx.createImageData(M.N, M.N); owner = new Int8Array(M.N * M.N);
       resetField(); shares = computeShares(); CACHE = { A, M };
-      S.t = M.dur; S.playing = false; S.inited = null; S.fit = 1; S.z = 0; S.dirty = true;
+      S.t = M.dur; S.eye = null; S.playing = false; S.inited = null; S.fit = 1; S.z = 0; S.dirty = true;
       S.speed = SPEEDS.reduce((a, s) => Math.abs(s[0] - M.dur / 50) < Math.abs(a - M.dur / 50) ? s[0] : a, 60);
     } else { M = CACHE.M; S.dirty = true; }
     const q = s => card.querySelector(s);
     card.querySelectorAll('#mm-stage .loading').forEach(n => n.remove());
-    DOM = { card, cv: q('#mm-cv'), stage: q('#mm-stage'), play: q('#mm-play'), time: q('#mm-time'), range: q('#mm-range'), strip: q('#mm-strip'), cursor: q('#mm-cursor'), track: q('.mm-track'), speed: q('#mm-speed'), stats: q('#mm-stats'), tip: q('#mm-tip'), filt: q('#mm-filt'), togs: q('.mm-togs'), zoom: q('.mm-zoom'), hud: q('#mm-hud'), fullBtn: q('#mm-full'), roster: q('#mm-roster'), cam: q('#mm-cam'), shareBtn: q('#mm-sharebtn'), esc: env.esc };
+    DOM = { card, cv: q('#mm-cv'), stage: q('#mm-stage'), play: q('#mm-play'), time: q('#mm-time'), range: q('#mm-range'), strip: q('#mm-strip'), cursor: q('#mm-cursor'), track: q('.mm-track'), speed: q('#mm-speed'), stats: q('#mm-stats'), tip: q('#mm-tip'), filt: q('#mm-filt'), togs: q('.mm-togs'), zoom: q('.mm-zoom'), hud: q('#mm-hud'), fullBtn: q('#mm-full'), roster: q('#mm-roster'), cam: q('#mm-cam'), eyes: q('#mm-eye'), eyeMsg: q('#mm-eyemsg'), shareBtn: q('#mm-sharebtn'), esc: env.esc };
     DOM.c = DOM.cv.getContext('2d'); DOM.range.max = M.dur; DOM.range.value = Math.round(S.t); DOM.speed.value = S.speed;
     DOM.filt.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === S.filt));
     DOM.togs.querySelectorAll('button').forEach(b => b.classList.toggle('on', !!S.layers[b.dataset.l]));
-    const eyeBtn = DOM.togs.querySelector('[data-l="cam"]'), eye = camOwner(); eyeBtn.hidden = !eye;
-    // say whose view it is before anyone switches it on
-    if (eye) { eyeBtn.innerHTML = `👁 Camera: <i style="background:${rgbStr(eye.col)}"></i><span>${DOM.esc(eye.name)}</span>`; eyeBtn.title = 'Follow where ' + eye.name + ' was looking'; }
+    fillEyes();
     const lg = q('#mm-legend'); lg.innerHTML = LEGEND.map(([k, n]) => `<span><canvas data-k="${k}" width="44" height="44"></canvas>${n}</span>`).join('') + '<span>◆ Relic</span><span style="color:#f3c32f">◆ Gold</span><span style="color:#aeb4bb">◆ Stone</span><span style="color:#e0456b">● Berries</span>';
     lg.querySelectorAll('canvas').forEach(cvs => { const c = cvs.getContext('2d'); if (cvs.dataset.k === 'farm') { drawFarm(c, 22, 22, 36); return; } if (cvs.dataset.k === 'pasture') { drawPasture(c, 22, 22, 36); return; } badge(c, cvs.dataset.k, 22, 22, 40, [150, 144, 132], [58, 52, 44]); });
     wire(); setTime(S.t); S.inited = true;
