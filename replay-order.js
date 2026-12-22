@@ -76,7 +76,7 @@
   function parseBody(u8, hl) {
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     const len = u8.length, dec = new TextDecoder();
-    const actions = [], chat = [];
+    const actions = [], chat = [], views = [];   // views: [time, x, y, player] of the recording player's screen
     let pos = hl, t = 0, unsupported = 0;
     while (pos + 4 <= len) {
       const op = dv.getUint32(pos, true);
@@ -122,14 +122,14 @@
         t += dv.getUint32(pos + 4, true);
         if (dv.getUint32(pos + 8, true) !== 0) pos += 8;
         else pos += dv.getUint32(pos + 24, true) ? 368 : 36;
-      } else if (op === 3) pos += 16;
+      } else if (op === 3) { if (pos + 16 <= len) views.push([t, dv.getFloat32(pos + 4, true), dv.getFloat32(pos + 8, true), dv.getInt32(pos + 12, true)]); pos += 16; }
       else if (op === 4) {
         const n = dv.getUint32(pos + 8, true);
         chat.push({ t, m: dec.decode(u8.subarray(pos + 12, pos + 12 + n)) });
         pos += 12 + n;
       } else break;
     }
-    return { actions, chat, duration: t, unsupported };
+    return { actions, chat, views, duration: t, unsupported };
   }
 
   // header: player names in slot order, and the starting object table (heuristic pattern scan: id, type, x, y)
@@ -580,5 +580,11 @@
     return data;
   }
 
-  return { load, fromBuffer, analyze, steps, toText, mmss, DETAIL_UNTIL };
+  // only where the recording player's screen was, for the match map's camera
+  async function screens(zipBuf) {
+    const rec = await unzipRecord(zipBuf);
+    return parseBody(rec, new DataView(rec.buffer, rec.byteOffset, rec.byteLength).getUint32(0, true)).views;
+  }
+
+  return { load, screens, fromBuffer, analyze, steps, toText, mmss, DETAIL_UNTIL };
 });
