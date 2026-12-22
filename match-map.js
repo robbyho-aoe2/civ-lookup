@@ -417,25 +417,14 @@ function renderScene(c, v) {
       else badge(c, e.kind, it.sx, it.sy, size, col, dark);
       hits.push({ x: it.sx, y: it.sy, r: Math.max(7, size / 2), e });
     });
-    // who is who, at the starting Town Centers, with what each player has made by now
-    const k = v.label || (W < 520 ? .76 : 1), nameF = '700 ' + 11.5 * k + 'px system-ui,sans-serif', countF = '600 ' + 10.5 * k + 'px system-ui,sans-serif';
-    c.textBaseline = 'middle';
-    const tags = M.P.filter(p => p.start).map(p => {
-      const x = playerNow(p, v.t), counts = 'vills ' + x.vils + (x.top.length ? ' · ' + unitWord(x.top[0][0]) + ' ' + x.top[0][1] : '');
-      c.font = nameF; const w1 = c.measureText(p.name).width + 24 * k; c.font = countF;
-      return { p, counts, sx: X(p.start.x), sy: Y(p.start.y) - Math.max(24, 2.4 * tp) - 11 * k, w: Math.max(w1, c.measureText(counts).width + 16 * k), h: 34 * k };
-    }).filter(g => inView(X(g.p.start.x), Y(g.p.start.y), 40)).sort((a, b) => a.sy - b.sy);
-    tags.forEach(g => { g.sx = clamp(g.sx, g.w / 2 + 2, W - g.w / 2 - 2); g.sy = clamp(g.sy, g.h / 2 + 2, H - g.h / 2 - 2); });   // whole tags, even at the edges
-    if (!v.label) tags.forEach(g => { if (g.sx + g.w / 2 > W - 44 && g.sy - g.h / 2 < 120) g.sx = W - 44 - g.w / 2; });   // clear of the zoom buttons
-    tags.forEach((g, i) => {   // keep neighbours' tags from covering each other
-      for (let j = 0; j < i; j++) { const o = tags[j]; if (Math.abs(o.sx - g.sx) < (o.w + g.w) / 2 && Math.abs(o.sy - g.sy) < g.h + 2) g.sy = o.sy + g.h + 2; }
-    });
-    tags.forEach(g => {
-      const p = g.p, left = g.sx - g.w / 2, top = g.sy - g.h / 2;
-      c.fillStyle = 'rgba(16,14,12,.88)'; rr(c, left, top, g.w, g.h, 9 * k); c.fill(); c.strokeStyle = rgbStr(p.col); c.lineWidth = 1.5; c.stroke();
-      c.fillStyle = rgbStr(p.col); c.beginPath(); c.arc(left + 11 * k, top + 11 * k, 4.5 * k, 0, 7); c.fill();
-      c.textAlign = 'left'; c.font = nameF; c.fillStyle = '#EDE8DD'; c.fillText(p.name, left + 20 * k, top + 11.5 * k);
-      c.textAlign = 'center'; c.font = countF; c.fillStyle = '#CFC8BA'; c.fillText(g.counts, g.sx, top + 25 * k);
+    // who is who, at the starting Town Centers
+    const k = v.label || 1; c.font = '700 ' + 11.5 * k + 'px system-ui,sans-serif'; c.textBaseline = 'middle';
+    M.P.forEach(p => {
+      if (!p.start) return; const sx = X(p.start.x), sy = Y(p.start.y) - Math.max(24, 2.4 * tp) - 4; if (!inView(sx, sy, 80)) return;
+      const label = p.name, tw = c.measureText(label).width + 24 * k;
+      c.fillStyle = 'rgba(16,14,12,.86)'; rr(c, sx - tw / 2, sy - 10 * k, tw, 20 * k, 10 * k); c.fill(); c.strokeStyle = rgbStr(p.col); c.lineWidth = 1.5; c.stroke();
+      c.fillStyle = rgbStr(p.col); c.beginPath(); c.arc(sx - tw / 2 + 11 * k, sy, 4.5 * k, 0, 7); c.fill();
+      c.fillStyle = '#EDE8DD'; c.textAlign = 'left'; c.fillText(label, sx - tw / 2 + 20 * k, sy + .5);
     });
   }
 }
@@ -445,9 +434,10 @@ function draw() {
   seek(S.t);
   if (S.dirty) { paintTerritory(); updateStats(); }
   updateHud();
+  updateRoster();
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   S.hits = [];
-  renderScene(c, { t: S.t, W: DOM.w, H: DOM.h, ox: S.ox, oy: S.oy, tp: S.z * PX, layers: S.layers, filt: S.filt, hits: S.hits });
+  renderScene(c, { W: DOM.w, H: DOM.h, ox: S.ox, oy: S.oy, tp: S.z * PX, layers: S.layers, filt: S.filt, hits: S.hits });
   // scale of the picture itself
   cv.style.touchAction = S.full || S.z > S.fit * 1.02 ? 'none' : 'pan-y';
 }
@@ -466,6 +456,12 @@ const AGES = ['Dark', 'Feudal', 'Castle', 'Imperial'];
 // short names, the way players say them
 const UNIT_WORDS = { 'Scout Cavalry': 'scouts', 'Spearman': 'spears', 'Militia': 'militia', 'Skirmisher': 'skirms', 'Battering Ram': 'rams', 'Trebuchet': 'trebs', 'Scorpion': 'scorps', 'Hand Cannoneer': 'hand cannons', 'Elephant Archer': 'ele archers', 'Flemish Militia': 'flemish militia', 'Organ Gun': 'organ guns' };
 const unitWord = n => UNIT_WORDS[n] || n.toLowerCase().replace(/man$/, 'men').replace(/([^s])$/, '$1s');
+const countsLine = (p, t) => { const x = playerNow(p, t); return 'vills ' + x.vils + (x.top.length ? ' · ' + unitWord(x.top[0][0]) + ' ' + x.top[0][1] : ''); };
+function updateRoster() {
+  if (!DOM || !DOM.roster || S.full) return;
+  const html = M.teams.map(tm => `<div>${tm.ps.map(p => `<p><i style="background:${rgbStr(p.col)}"></i><b>${DOM.esc(p.name)}</b><span>${DOM.esc(countsLine(p, S.t))}</span></p>`).join('')}</div>`).join('');
+  if (html !== DOM.rosterHtml) { DOM.roster.innerHTML = html; DOM.rosterHtml = html; }
+}
 function playerNow(p, t) {
   let vils = 0, army = 0, recent = 0; const types = {};
   for (const u of p.units) {
@@ -556,30 +552,52 @@ function shareSide(c, info, icons, ti, right, t, ended) {
     const tx = edge + dir * (icon + 12); c.textAlign = right ? 'right' : 'left'; c.textBaseline = 'alphabetic';
     const col = p ? rgbStr(p.col) : '#EDE8DD';
     if (big) {
-      c.fillStyle = col; c.font = '800 36px system-ui,sans-serif'; c.fillText(fitText(c, pl.name, 300), tx, y + 40);
+      c.fillStyle = col; c.font = '800 36px system-ui,sans-serif'; c.fillText(fitText(c, (ended && tm.won ? '🏆 ' : '') + pl.name, 300), tx, y + 40);
       c.fillStyle = '#CFC8BA'; c.font = '500 22px system-ui,sans-serif'; c.fillText((pl.civ || '') + (pl.rating ? ' · ' + pl.rating : ''), tx, y + 70);
-      if (p) { const x = playerNow(p, t), w = ended && tm.won; c.fillStyle = w ? '#fbbf24' : '#8F8578'; c.font = (w ? '800' : '600') + ' 20px system-ui,sans-serif'; c.fillText((w ? '🏆 Winner' : AGES[x.age] + ' Age') + ' · ' + x.army + ' army', tx, y + 98); }
+      if (p) { c.fillStyle = '#EDE8DD'; c.font = '600 22px system-ui,sans-serif'; c.fillText(fitText(c, countsLine(p, t), 290), tx, y + 100); }
     } else {
       c.fillStyle = col; c.font = '700 ' + Math.round(Math.min(24, rowH * .62)) + 'px system-ui,sans-serif'; c.fillText(fitText(c, (ended && tm.won ? '🏆 ' : '') + pl.name, 290), tx, y + icon * .72);
     }
+  });
+}
+function shareTeams(c, info, icons, t, ended) {
+  c.textBaseline = 'alphabetic'; c.textAlign = 'left';
+  const title = String(info.map || '').toUpperCase(), time = ENV.clk(t);
+  c.font = '800 32px system-ui,sans-serif'; const w1 = c.measureText(title).width; c.font = '800 36px system-ui,sans-serif'; const w2 = c.measureText(time).width, x0 = (FRAME - w1 - w2 - 26) / 2;
+  c.fillStyle = '#EDE8DD'; c.fillText(time, x0 + w1 + 26, 40); c.font = '800 32px system-ui,sans-serif'; c.fillStyle = '#5FB88C'; c.fillText(title, x0, 39);
+  info.teams.forEach((tm, ti) => {
+    const right = ti === 1, dir = right ? -1 : 1, edge = right ? FRAME - 24 : 24, n = tm.players.length, rowH = Math.min(36, 120 / n);
+    tm.players.forEach((pl, i) => {
+      const mid = 56 + rowH * i + rowH / 2, s = rowH - 4, p = M.teams[ti].ps.find(q => q.name === pl.name) || M.teams[ti].ps[i];
+      if (icons[pl.icon]) c.drawImage(icons[pl.icon], right ? edge - s : edge, mid - s / 2, s, s);
+      const tx = edge + dir * (s + 9); c.textAlign = right ? 'right' : 'left';
+      const counts = p ? countsLine(p, t) : ''; c.font = '600 19px system-ui,sans-serif'; const cw = c.measureText(counts).width;
+      c.fillStyle = p ? rgbStr(p.col) : '#EDE8DD'; c.font = '700 22px system-ui,sans-serif';
+      const name = fitText(c, (ended && tm.won ? '🏆 ' : '') + pl.name, 510 - s - 9 - 12 - cw); c.fillText(name, tx, mid + 8);
+      const nw = c.measureText(name).width;
+      c.fillStyle = '#CFC8BA'; c.font = '600 19px system-ui,sans-serif'; c.fillText(counts, tx + dir * (nw + 12), mid + 7);
+    });
   });
 }
 function shareFrame(c, info, icons, t, ended) {
   seek(t); if (S.dirty) paintTerritory();
   c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#100E0C'; c.fillRect(0, 0, FRAME, FRAME);
   // header: who is playing, the map and the clock
+  const teamGame = info.teams.length === 2 && info.teams.some(tm => tm.players.length > 1);
+  const mw = teamGame ? 800 : MAPW, my = teamGame ? 180 : 140, mx = (FRAME - mw) / 2;
+  if (teamGame) shareTeams(c, info, icons, t, ended); else {
   if (info.teams.length === 2) { shareSide(c, info, icons, 0, false, t, ended); shareSide(c, info, icons, 1, true, t, ended); }
-  else { c.textAlign = 'left'; c.textBaseline = 'alphabetic'; info.teams.flatMap((tm, ti) => tm.players.map(pl => ({ pl, ti }))).slice(0, 8).forEach((q, i) => { c.fillStyle = rgbStr(M.teams[q.ti].col); c.font = '700 22px system-ui,sans-serif'; c.fillText(fitText(c, q.pl.name, 170), 30 + (i % 4) * (i % 4 > 1 ? 200 : 180) + (i % 4 > 1 ? 280 : 0), 40 + Math.floor(i / 4) * 34); }); }
+  else { c.textAlign = 'left'; c.textBaseline = 'alphabetic'; info.teams.flatMap((tm, ti) => tm.players.map(pl => ({ pl, ti }))).slice(0, 8).forEach((q, i) => { c.fillStyle = rgbStr(M.teams[q.ti].col); c.font = '700 22px system-ui,sans-serif'; const x = 30 + (i % 4) * (i % 4 > 1 ? 200 : 180) + (i % 4 > 1 ? 280 : 0), y = 36 + Math.floor(i / 4) * 52, p = M.teams[q.ti].ps.find(r => r.name === q.pl.name); c.fillText(fitText(c, q.pl.name, 170), x, y); if (p) { c.fillStyle = '#CFC8BA'; c.font = '600 15px system-ui,sans-serif'; c.fillText(fitText(c, countsLine(p, t), 170), x, y + 20); } }); }
   c.textAlign = 'center'; c.textBaseline = 'alphabetic';
   c.fillStyle = '#5FB88C'; c.font = '800 32px system-ui,sans-serif'; c.fillText(fitText(c, String(info.map || '').toUpperCase(), 270), FRAME / 2, 42);
   c.fillStyle = '#8F8578'; c.font = '600 18px system-ui,sans-serif'; c.fillText(info.ladder || '', FRAME / 2, 68);
   c.fillStyle = '#EDE8DD'; c.font = '800 46px system-ui,sans-serif'; c.fillText(ENV.clk(t), FRAME / 2, 122);
+  }
   // the map
-  const mx = (FRAME - MAPW) / 2, my = 140;
-  c.save(); c.translate(mx, my); c.beginPath(); c.rect(0, 0, MAPW, MAPW); c.clip();
-  renderScene(c, { t, label: 1.35, W: MAPW, H: MAPW, ox: 0, oy: 0, tp: MAPW / M.N, layers: { terr: true, res: true, bld: true }, filt: 'all', hits: [] });
+  c.save(); c.translate(mx, my); c.beginPath(); c.rect(0, 0, mw, mw); c.clip();
+  renderScene(c, { label: 1.35, W: mw, H: mw, ox: 0, oy: 0, tp: mw / M.N, layers: { terr: true, res: true, bld: true }, filt: 'all', hits: [] });
   c.restore();
-  c.strokeStyle = '#362E24'; c.lineWidth = 2; c.strokeRect(mx - 1, my - 1, MAPW + 2, MAPW + 2);
+  c.strokeStyle = '#362E24'; c.lineWidth = 2; c.strokeRect(mx - 1, my - 1, mw + 2, mw + 2);
   // footer
   const now = M.P.map(p => playerNow(p, t));
   shareBar(c, 988, 'Army queued', M.teams.map(tm => tm.ps.reduce((a, p) => a + now[p.i].army, 0)), v => v);
@@ -710,6 +728,13 @@ input.mm-range::-moz-range-thumb{width:10px;height:10px;border-radius:50%;backgr
 .mm-prog i{display:block;height:100%;width:0;background:var(--amberL);}
 .mm-status{font-size:12px;color:var(--text2);margin:10px 0 0;}
 .mm-out video,.mm-out img{display:block;width:100%;border-radius:8px;border:1px solid var(--border2);margin:10px 0;}
+.mm-roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px 18px;margin:0 0 8px;}
+.mm-roster p{display:flex;align-items:center;gap:7px;margin:0;padding:2px 0;font-size:13px;min-width:0;}
+.mm-roster i{width:9px;height:9px;border-radius:50%;flex:none;}
+.mm-roster b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;color:var(--text);}
+.mm-roster span{margin-left:auto;white-space:nowrap;color:var(--text2);font-variant-numeric:tabular-nums;}
+@media (max-width:560px){.mm-roster{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;}.mm-roster p{flex-wrap:wrap;row-gap:0;font-size:12px;}.mm-roster b{max-width:calc(100% - 18px);}.mm-roster span{margin-left:16px;width:100%;font-size:11.5px;}}
+.mm-full>.mm-roster{display:none;}
 .mm-hud{display:none;}
 .card.mm-full{position:fixed;inset:0;z-index:1000;margin:0;border:0;border-radius:0;background:var(--bg);display:flex;flex-direction:column;gap:8px;overflow:hidden;padding:10px max(14px,env(safe-area-inset-right,0px)) 10px max(14px,env(safe-area-inset-left,0px));}
 .mm-full>h2,.mm-full>.desc,.mm-full>.mm-legend,.mm-full>.note,.mm-full>.mm-stats{display:none;}
@@ -766,6 +791,7 @@ function html(env) {
   <div class="mm-bar"><div class="seg" id="mm-filt"><button data-f="all" class="on">All</button><button data-f="mil">Military</button><button data-f="def">Defence</button><button data-f="eco">Economy</button><button data-f="tech">Tech</button></div>
   <div class="mm-togs"><button class="mm-tog on" data-l="terr">Territory</button><button class="mm-tog on" data-l="res">Resources</button><button class="mm-tog on" data-l="bld">Buildings</button></div><div class="mm-right"><button class="mm-tog" id="mm-sharebtn">📤 Share this replay</button><button class="mm-tog" id="mm-full">⛶ Full screen</button></div></div>
   <div class="mm-hud" id="mm-hud"></div>
+  <div class="mm-roster" id="mm-roster"></div>
   <div class="mm-stage" id="mm-stage"><canvas id="mm-cv"></canvas>${mapName ? `<div class="mm-mapname">${env.esc(mapName)}</div>` : ''}<div class="mm-zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Reset view" style="font-size:12px">⤢</button></div><div class="mm-tip" id="mm-tip" hidden></div></div>
   <div class="mm-ctl"><button class="mm-play" id="mm-play" aria-label="Play">▶</button><div class="mm-time" id="mm-time">0:00 <span>/ 0:00</span></div>
     <div class="mm-track"><div class="mm-wrapstrip"><canvas class="mm-strip" id="mm-strip"></canvas><div class="mm-cursor" id="mm-cursor"></div></div><input type="range" class="mm-range" id="mm-range" min="0" max="1" step="1" value="0" aria-label="Game time"></div>
@@ -872,7 +898,7 @@ function mount(env) {
     } else { M = CACHE.M; S.dirty = true; }
     const q = s => card.querySelector(s);
     card.querySelectorAll('#mm-stage .loading').forEach(n => n.remove());
-    DOM = { card, cv: q('#mm-cv'), stage: q('#mm-stage'), play: q('#mm-play'), time: q('#mm-time'), range: q('#mm-range'), strip: q('#mm-strip'), cursor: q('#mm-cursor'), track: q('.mm-track'), speed: q('#mm-speed'), stats: q('#mm-stats'), tip: q('#mm-tip'), filt: q('#mm-filt'), togs: q('.mm-togs'), zoom: q('.mm-zoom'), hud: q('#mm-hud'), fullBtn: q('#mm-full'), shareBtn: q('#mm-sharebtn'), esc: env.esc };
+    DOM = { card, cv: q('#mm-cv'), stage: q('#mm-stage'), play: q('#mm-play'), time: q('#mm-time'), range: q('#mm-range'), strip: q('#mm-strip'), cursor: q('#mm-cursor'), track: q('.mm-track'), speed: q('#mm-speed'), stats: q('#mm-stats'), tip: q('#mm-tip'), filt: q('#mm-filt'), togs: q('.mm-togs'), zoom: q('.mm-zoom'), hud: q('#mm-hud'), fullBtn: q('#mm-full'), roster: q('#mm-roster'), shareBtn: q('#mm-sharebtn'), esc: env.esc };
     DOM.c = DOM.cv.getContext('2d'); DOM.range.max = M.dur; DOM.range.value = Math.round(S.t); DOM.speed.value = S.speed;
     DOM.filt.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === S.filt));
     DOM.togs.querySelectorAll('button').forEach(b => b.classList.toggle('on', !!S.layers[b.dataset.l]));
