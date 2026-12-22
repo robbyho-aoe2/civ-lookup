@@ -13,8 +13,9 @@ const BASE_KIND = {
   'Market': 'market', 'Dock': 'dock', 'Mill': 'mill', 'Lumber Camp': 'lumber', 'Mining Camp': 'mining', 'House': 'house',
   'Farm': 'farm', 'Fish Trap': 'fishtrap', 'Mule Cart': 'mule', 'Wonder': 'wonder', 'Feitoria': 'market', 'Folwark': 'mill',
   'Harbor': 'dock', 'Caravanserai': 'market', 'Gate': 'gate', 'Palisade Gate': 'gate', 'Stone Wall': 'wall', 'Palisade Wall': 'wall',
-  'Fortified Wall': 'wall'
+  'Fortified Wall': 'wall', 'Pasture': 'pasture', 'Settlement': 'settlement'
 };
+const UNNAMED = { 1889: 'Pasture', 2556: 'Settlement' };
 // fp = footprint in tiles, R = reach in tiles, W = how strongly it holds ground, cat = filter group, lab = name in the tooltip
 const SPEC = {
   tc: { fp: 4, R: 16, W: 1, cat: 'core', lab: 'Town Center' }, castle: { fp: 4, R: 13, W: 1, cat: 'def', lab: 'Castle' },
@@ -29,6 +30,7 @@ const SPEC = {
   mill: { fp: 2, R: 4, W: .3, cat: 'eco', lab: 'Mill' }, lumber: { fp: 2, R: 4, W: .3, cat: 'eco', lab: 'Lumber Camp' },
   mining: { fp: 2, R: 4, W: .3, cat: 'eco', lab: 'Mining Camp' }, fishtrap: { fp: 2.4, R: 3, W: .2, cat: 'eco', lab: 'Fish Trap' },
   mule: { fp: 1.5, R: 3, W: .2, cat: 'eco', lab: 'Mule Cart' }, house: { fp: 1.6, R: 4, W: .28, cat: 'eco', lab: 'House' },
+  pasture: { fp: 4, R: 3.5, W: .28, cat: 'eco', lab: 'Pasture' }, settlement: { fp: 3, R: 5, W: .35, cat: 'eco', lab: 'Settlement' },
   farm: { fp: 3, R: 3.5, W: .28, cat: 'eco', lab: 'Farm' }, other: { fp: 2, R: 4, W: .3, cat: 'eco', lab: 'Building' }
 };
 const ECO_UNITS = new Set(['Villager', 'Fishing Ship', 'Trade Cart', 'Trade Cog', 'Transport Ship']);
@@ -97,6 +99,7 @@ const GL = {
   fishtrap(c, s, bg) { c.beginPath(); c.ellipse(-s * .1, 0, s * .62, s * .38, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(s * .45, 0); c.lineTo(s * .92, -s * .36); c.lineTo(s * .92, s * .36); c.closePath(); c.fill(); c.fillStyle = bg; c.beginPath(); c.arc(-s * .4, -s * .06, s * .08, 0, 7); c.fill(); },
   wonder(c, s) { c.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? s * .38 : s * .88, a = -Math.PI / 2 + i * Math.PI / 5; c.lineTo(r * Math.cos(a), r * Math.sin(a)); } c.closePath(); c.fill(); },
   mule(c, s) { c.beginPath(); c.arc(0, 0, s * .5, 0, 7); c.fill(); },
+  settlement(c, s, bg) { c.beginPath(); c.arc(0, s * .1, s * .78, Math.PI, 0); c.closePath(); c.fill(); c.fillRect(-s * .78, s * .1, s * 1.56, s * .6); c.fillStyle = bg; c.beginPath(); c.arc(0, s * .42, s * .24, Math.PI, 0); c.lineTo(s * .24, s * .7); c.lineTo(-s * .24, s * .7); c.fill(); },
   other(c, s) { c.beginPath(); c.arc(0, 0, s * .45, 0, 7); c.fill(); }
 };
 
@@ -172,7 +175,7 @@ function buildModel(env) {
     });
     pieces.filter(o => !/\(/.test(o.name) && !used.has(o)).forEach(o => { if (!made.some(m => Math.hypot(m.x - o.x, m.y - o.y) < 2.5)) { made.push(o); push(p, o.name, o.x, o.y, 0, { dir: gateDir(o.x, o.y) }); } });
     obs.filter(o => o.kind !== 'wall' && o.kind !== 'gate').forEach(o => push(p, o.name, o.x, o.y, 0));
-    (ap.queuedBuildings || []).forEach(b => { const t = secs(b.timestamp); if (t != null && b.unit) push(p, b.unit, b.position.x, b.position.y, t, kindOf(b.unit) === 'gate' ? { dir: gateDir(b.position.x, b.position.y) } : null); });
+    (ap.queuedBuildings || []).forEach(b => { const t = secs(b.timestamp), unit = b.unit || UNNAMED[b.unitId]; if (t != null && unit) push(p, unit, b.position.x, b.position.y, t, kindOf(unit) === 'gate' ? { dir: gateDir(b.position.x, b.position.y) } : null); });
     (ap.queuedWalls || []).forEach(b => { const t = secs(b.timestamp); if (t != null && b.unit && b.position) { const e = b.positionEnd || b.position; wall(p, b.unit, b.position.x + .5, b.position.y + .5, e.x + .5, e.y + .5, t); } });
   });
   // diagonal gates: follow whichever diagonal has more wall beside it
@@ -265,7 +268,7 @@ function drawTrees(c, buckets, per, x0, y0, x1, y1) {
 }
 
 // ---------- the live view ----------
-const S = { full: false, hudAt: 0, t: 0, playing: false, speed: 60, layers: { terr: true, res: true, bld: true }, filt: 'all', z: 1, ox: 0, oy: 0, fit: 1, dirty: true, ptr: 0, last: 0, raf: 0, hits: [], inited: null };
+const S = { busy: false, full: false, hudAt: 0, t: 0, playing: false, speed: 60, layers: { terr: true, res: true, bld: true }, filt: 'all', z: 1, ox: 0, oy: 0, fit: 1, dirty: true, ptr: 0, last: 0, raf: 0, hits: [], inited: null };
 let M = null, base = null, buckets = null, PX = 8, fields = null, owner = null, terrCv = null, terrCtx = null, terrImg = null, counts = null, shares = null;
 let DOM = null, ENV = null;
 
@@ -338,6 +341,12 @@ function drawFarm(c, cx, cy, size) {
   if (size >= 7) { c.fillStyle = '#c3d65c'; const n = size >= 18 ? 4 : 3, h = size / (n * 2 + 1); for (let i = 0; i < n; i++) c.fillRect(x + size * .08, y + h * (i * 2 + 1), size * .84, h); }
   c.lineWidth = Math.max(1, size * .07); c.strokeStyle = '#4d5a1e'; c.strokeRect(x + .5, y + .5, size - 1, size - 1);
 }
+function drawPasture(c, cx, cy, size) {
+  const x = cx - size / 2, y = cy - size / 2;
+  c.fillStyle = '#a5a892'; c.fillRect(x, y, size, size);
+  c.lineWidth = Math.max(1, size * .08); c.strokeStyle = '#4f4b3c'; c.strokeRect(x + .5, y + .5, size - 1, size - 1);
+  if (size >= 9) { c.fillStyle = '#6f6a55'; [0, .5, 1].forEach(f => [[x + f * (size - 1), y], [x + f * (size - 1), y + size - 1], [x, y + f * (size - 1)], [x + size - 1, y + f * (size - 1)]].forEach(q => c.fillRect(q[0] - 1.2, q[1] - 1.2, 2.6, 2.6))); c.fillStyle = '#f1ece0'; [[.3, .34], [.68, .48], [.42, .72]].forEach(q => { c.beginPath(); c.ellipse(x + q[0] * size, y + q[1] * size, size * .11, size * .075, 0, 0, 7); c.fill(); }); }
+}
 function drawGate(c, e, X, Y, tp, col) {
   const d = e.dir || [1, 0], ax = X(e.x - d[0] * 1.5), ay = Y(e.y - d[1] * 1.5), bx = X(e.x + d[0] * 1.5), by = Y(e.y + d[1] * 1.5);
   const post = Math.max(6, tp * 1.25), door = Math.max(4, tp * .85), stone = !/Palisade/i.test(e.name), line = (w, st) => { c.lineWidth = w; c.strokeStyle = st; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); };
@@ -360,26 +369,21 @@ function resIcon(c, r, sx, sy, tp) {
   else { c.fillStyle = rgbStr(r.col); c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 1; c.beginPath(); c.arc(sx, sy, Math.max(2, s * .26), 0, 7); c.fill(); c.stroke(); }
 }
 
-function draw() {
-  if (!DOM || !M) return;
-  const cv = DOM.cv, c = DOM.c, dpr = DOM.dpr, W = DOM.w, H = DOM.h;
-  seek(S.t);
-  if (S.dirty) { paintTerritory(); updateStats(); }
-  updateHud();
-  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+function renderScene(c, v) {
+  const W = v.W, H = v.H;
   c.fillStyle = '#0c0a08'; c.fillRect(0, 0, W, H);
-  const tp = S.z * PX, N = M.N;               // screen px per tile
-  c.save(); c.translate(S.ox, S.oy); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+  const tp = v.tp, N = M.N;                    // screen px per tile
+  c.save(); c.translate(v.ox, v.oy); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
   c.drawImage(base, 0, 0, N * tp, N * tp);
   // when zoomed in past the painted detail, redraw the trees crisply
-  const x0 = -S.ox / tp, y0 = -S.oy / tp, x1 = (W - S.ox) / tp, y1 = (H - S.oy) / tp;
+  const x0 = -v.ox / tp, y0 = -v.oy / tp, x1 = (W - v.ox) / tp, y1 = (H - v.oy) / tp;
   if (tp > PX * 1.4) drawTrees(c, buckets, tp, x0, y0, x1, y1);
-  if (S.layers.terr) c.drawImage(terrCv, 0, 0, N * tp, N * tp);
+  if (v.layers.terr) c.drawImage(terrCv, 0, 0, N * tp, N * tp);
   c.restore();
-  const X = x => S.ox + x * tp, Y = y => S.oy + y * tp, inView = (x, y, m) => x > -m && y > -m && x < W + m && y < H + m;
-  if (S.layers.res) M.res.forEach(r => { const sx = X(r.x), sy = Y(r.y); if (inView(sx, sy, 30)) resIcon(c, r, sx, sy, tp * 1.3); });
-  S.hits = [];
-  if (S.layers.bld) {
+  const X = x => v.ox + x * tp, Y = y => v.oy + y * tp, inView = (x, y, m) => x > -m && y > -m && x < W + m && y < H + m;
+  if (v.layers.res) M.res.forEach(r => { const sx = X(r.x), sy = Y(r.y); if (inView(sx, sy, 30)) resIcon(c, r, sx, sy, tp * 1.3); });
+  const hits = v.hits;
+  if (v.layers.bld) {
     // walls first
     c.lineCap = 'square'; c.lineJoin = 'round';
     const ws = []; for (let i = 0; i < S.ptr; i++) { const e = M.ev[i]; if (e.kind === 'wall') ws.push(e); }
@@ -391,26 +395,27 @@ function draw() {
     // gates sit on top of the walls they belong to
     for (let i = 0; i < S.ptr; i++) {
       const e = M.ev[i]; if (e.kind !== 'gate') continue; const sx = X(e.x), sy = Y(e.y); if (!inView(sx, sy, 60)) continue;
-      drawGate(c, e, X, Y, tp, M.P[e.p].col); S.hits.push({ x: sx, y: sy, r: Math.max(8, tp * 2), e });
+      drawGate(c, e, X, Y, tp, M.P[e.p].col); hits.push({ x: sx, y: sy, r: Math.max(8, tp * 2), e });
     }
     // buildings, small and quiet ones underneath
     const order = { eco: 0, tech: 1, mil: 2, def: 3, core: 4 };
     const vis = [];
     for (let i = 0; i < S.ptr; i++) {
       const e = M.ev[i]; if (e.kind === 'wall' || e.kind === 'gate') continue; const sp = SPEC[e.kind] || SPEC.other;
-      if (S.filt !== 'all' && sp.cat !== S.filt && sp.cat !== 'core') continue;
+      if (v.filt !== 'all' && sp.cat !== v.filt && sp.cat !== 'core') continue;
       const sx = X(e.x), sy = Y(e.y); if (!inView(sx, sy, 40)) continue;
       vis.push({ e, sp, sx, sy });
     }
     vis.sort((a, b) => order[a.sp.cat] - order[b.sp.cat] || a.sy - b.sy);
-    vis.forEach(v => {
-      const e = v.e, sp = v.sp, col = M.P[e.p].col, dark = mix(col, [14, 12, 10], .62);
+    vis.forEach(it => {
+      const e = it.e, sp = it.sp, col = M.P[e.p].col, dark = mix(col, [14, 12, 10], .62);
       let size = sp.fp * tp, minS = sp.cat === 'eco' ? 0 : (sp.cat === 'core' ? 20 : 15);
       if (size < minS) size = minS;
-      if (e.kind === 'farm') { size = Math.max(5, size * .94); drawFarm(c, v.sx, v.sy, size); }
-      else if (ECO_QUIET.has(e.kind) && size < 14) { c.fillStyle = rgbStr(mix(col, [14, 12, 10], .3), .78); c.fillRect(v.sx - Math.max(2, size / 2), v.sy - Math.max(2, size / 2), Math.max(4, size), Math.max(4, size)); size = Math.max(4, size); }
-      else badge(c, e.kind, v.sx, v.sy, size, col, dark);
-      S.hits.push({ x: v.sx, y: v.sy, r: Math.max(7, size / 2), e });
+      if (e.kind === 'farm') { size = Math.max(5, size * .94); drawFarm(c, it.sx, it.sy, size); }
+      else if (e.kind === 'pasture') { size = Math.max(6, size * .94); drawPasture(c, it.sx, it.sy, size); }
+      else if (ECO_QUIET.has(e.kind) && size < 14) { c.fillStyle = rgbStr(mix(col, [14, 12, 10], .3), .78); c.fillRect(it.sx - Math.max(2, size / 2), it.sy - Math.max(2, size / 2), Math.max(4, size), Math.max(4, size)); size = Math.max(4, size); }
+      else badge(c, e.kind, it.sx, it.sy, size, col, dark);
+      hits.push({ x: it.sx, y: it.sy, r: Math.max(7, size / 2), e });
     });
     // who is who, at the starting Town Centers
     c.font = '700 11.5px system-ui,sans-serif'; c.textBaseline = 'middle';
@@ -422,6 +427,16 @@ function draw() {
       c.fillStyle = '#EDE8DD'; c.textAlign = 'left'; c.fillText(label, sx - tw / 2 + 20, sy + .5);
     });
   }
+}
+function draw() {
+  if (!DOM || !M || S.busy) return;
+  const cv = DOM.cv, c = DOM.c, dpr = DOM.dpr;
+  seek(S.t);
+  if (S.dirty) { paintTerritory(); updateStats(); }
+  updateHud();
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  S.hits = [];
+  renderScene(c, { W: DOM.w, H: DOM.h, ox: S.ox, oy: S.oy, tp: S.z * PX, layers: S.layers, filt: S.filt, hits: S.hits });
   // scale of the picture itself
   cv.style.touchAction = S.full || S.z > S.fit * 1.02 ? 'none' : 'pan-y';
 }
@@ -500,6 +515,138 @@ function setCursor() {
   const f = M.dur ? S.t / M.dur : 0; DOM.cursor.style.left = (7 + f * (DOM.sw - 0)) + 'px';
 }
 
+// ---------- share: a picture or a short video of the replay ----------
+const SITE = 'https://aoe2autoscout.com/match.html?id=';
+const FRAME = 1080, MAPW = 840, INTRO = 1.2, PLAYS = 18, ENDS = 3.3, TOTAL = INTRO + PLAYS + ENDS;
+const canVideo = () => !!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream);
+const videoType = () => ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+function loadIcons(info) {
+  const out = {};
+  return Promise.all(info.teams.flatMap(t => t.players).map(p => new Promise(res => { const im = new Image(); im.onload = () => { out[p.icon] = im; res(); }; im.onerror = () => res(); im.src = p.icon; }))).then(() => out);
+}
+function fitText(c, text, max) { if (c.measureText(text).width <= max) return text; while (text.length > 1 && c.measureText(text + '…').width > max) text = text.slice(0, -1); return text + '…'; }
+function shareBar(c, y, label, values, show) {
+  const x = 230, w = FRAME - x - 40, h = 26, tot = values.reduce((a, b) => a + b, 0);
+  c.fillStyle = '#8F8578'; c.font = '600 22px system-ui,sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(label, 40, y + h / 2 + 1);
+  c.save(); rr(c, x, y, w, h, 8); c.clip(); c.fillStyle = '#241F1A'; c.fillRect(x, y, w, h);
+  let at = x; values.forEach((v, i) => { const ww = tot ? v / tot * w : 0; c.fillStyle = rgbStr(M.teams[i].col); c.fillRect(at, y, ww, h); if (ww > 46) { c.font = '800 19px system-ui,sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.6)'; c.strokeText(show(v), at + ww / 2, y + h / 2 + 1); c.fillStyle = '#fff'; c.fillText(show(v), at + ww / 2, y + h / 2 + 1); } at += ww; });
+  c.restore();
+}
+// one side of the header: the players of a team, from the left or from the right
+function shareSide(c, info, icons, ti, right, t, ended) {
+  const tm = info.teams[ti], n = tm.players.length, edge = right ? FRAME - 30 : 30, dir = right ? -1 : 1;
+  const big = n === 1, rowH = big ? 120 : Math.min(40, 124 / n), icon = big ? 78 : rowH - 6, top = big ? 12 : (140 - rowH * n) / 2;
+  tm.players.forEach((pl, i) => {
+    const y = top + i * rowH, ix = right ? edge - icon : edge, p = M.teams[ti].ps.find(q => q.name === pl.name) || M.teams[ti].ps[i];
+    if (icons[pl.icon]) c.drawImage(icons[pl.icon], ix, y + (big ? 10 : 0), icon, icon);
+    const tx = edge + dir * (icon + 12); c.textAlign = right ? 'right' : 'left'; c.textBaseline = 'alphabetic';
+    const col = p ? rgbStr(p.col) : '#EDE8DD';
+    if (big) {
+      c.fillStyle = col; c.font = '800 36px system-ui,sans-serif'; c.fillText(fitText(c, pl.name, 300), tx, y + 40);
+      c.fillStyle = '#CFC8BA'; c.font = '500 22px system-ui,sans-serif'; c.fillText((pl.civ || '') + (pl.rating ? ' · ' + pl.rating : ''), tx, y + 70);
+      if (p) { const x = playerNow(p, t), w = ended && tm.won; c.fillStyle = w ? '#fbbf24' : '#8F8578'; c.font = (w ? '800' : '600') + ' 20px system-ui,sans-serif'; c.fillText((w ? '🏆 Winner' : AGES[x.age] + ' Age') + ' · ' + x.army + ' army', tx, y + 98); }
+    } else {
+      c.fillStyle = col; c.font = '700 ' + Math.round(Math.min(24, rowH * .62)) + 'px system-ui,sans-serif'; c.fillText(fitText(c, (ended && tm.won ? '🏆 ' : '') + pl.name, 290), tx, y + icon * .72);
+    }
+  });
+}
+function shareFrame(c, info, icons, t, ended) {
+  seek(t); if (S.dirty) paintTerritory();
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#100E0C'; c.fillRect(0, 0, FRAME, FRAME);
+  // header: who is playing, the map and the clock
+  if (info.teams.length === 2) { shareSide(c, info, icons, 0, false, t, ended); shareSide(c, info, icons, 1, true, t, ended); }
+  else { c.textAlign = 'left'; c.textBaseline = 'alphabetic'; info.teams.flatMap((tm, ti) => tm.players.map(pl => ({ pl, ti }))).slice(0, 8).forEach((q, i) => { c.fillStyle = rgbStr(M.teams[q.ti].col); c.font = '700 22px system-ui,sans-serif'; c.fillText(fitText(c, q.pl.name, 170), 30 + (i % 4) * (i % 4 > 1 ? 200 : 180) + (i % 4 > 1 ? 280 : 0), 40 + Math.floor(i / 4) * 34); }); }
+  c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  c.fillStyle = '#5FB88C'; c.font = '800 26px system-ui,sans-serif'; c.fillText(fitText(c, String(info.map || '').toUpperCase(), 260), FRAME / 2, 42);
+  c.fillStyle = '#8F8578'; c.font = '600 18px system-ui,sans-serif'; c.fillText(info.ladder || '', FRAME / 2, 68);
+  c.fillStyle = '#EDE8DD'; c.font = '800 46px system-ui,sans-serif'; c.fillText(ENV.clk(t), FRAME / 2, 122);
+  // the map
+  const mx = (FRAME - MAPW) / 2, my = 140;
+  c.save(); c.translate(mx, my); c.beginPath(); c.rect(0, 0, MAPW, MAPW); c.clip();
+  renderScene(c, { W: MAPW, H: MAPW, ox: 0, oy: 0, tp: MAPW / M.N, layers: { terr: true, res: true, bld: true }, filt: 'all', hits: [] });
+  c.restore();
+  c.strokeStyle = '#362E24'; c.lineWidth = 2; c.strokeRect(mx - 1, my - 1, MAPW + 2, MAPW + 2);
+  // footer
+  const now = M.P.map(p => playerNow(p, t));
+  shareBar(c, 988, 'Army queued', M.teams.map(tm => tm.ps.reduce((a, p) => a + now[p.i].army, 0)), v => v);
+  shareBar(c, 1018, 'Map held', M.teams.map((tm, i) => S.share ? S.share[i] : 0), v => Math.round(v * 100) + '%');
+  c.fillStyle = '#8F8578'; c.font = '600 20px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillText('aoe2autoscout.com · match ' + info.id, FRAME / 2, 1069);
+}
+function shareCanvas() { const cv = document.createElement('canvas'); cv.width = cv.height = FRAME; cv.style.cssText = 'position:fixed;left:-12000px;top:0;'; document.body.appendChild(cv); return cv; }
+function withBusy(job) {
+  stop(); hideTip(); S.busy = true;
+  const done = () => { S.busy = false; S.dirty = true; draw(); };
+  return job().then(r => { done(); return r; }, e => { done(); throw e; });
+}
+function makePicture(info) {
+  return loadIcons(info).then(icons => withBusy(() => new Promise((res, rej) => {
+    const cv = shareCanvas(); shareFrame(cv.getContext('2d'), info, icons, M.dur, true);
+    cv.toBlob(b => { cv.remove(); b ? res(b) : rej(new Error('no picture')); }, 'image/png');
+  })));
+}
+function makeVideo(info, onProgress, cancelled) {
+  return loadIcons(info).then(icons => withBusy(() => new Promise((res, rej) => {
+    const cv = shareCanvas(), c = cv.getContext('2d'), type = videoType(); let rec, timer;
+    const end = () => { clearTimeout(timer); cv.remove(); };
+    try {
+      shareFrame(c, info, icons, 0, false);
+      rec = new MediaRecorder(cv.captureStream(30), Object.assign({ videoBitsPerSecond: 2600000 }, type ? { mimeType: type } : {}));
+      const parts = []; rec.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
+      rec.onerror = e => { end(); rej(e.error || new Error('recording failed')); };
+      rec.onstop = () => { end(); res(new Blob(parts, { type: (rec.mimeType || type || 'video/webm').split(';')[0] })); };
+      rec.start();
+      const t0 = performance.now();
+      const step = () => {
+        const el = (performance.now() - t0) / 1000;
+        if (cancelled()) { rec.onstop = () => { end(); res(null); }; rec.stop(); return; }
+        shareFrame(c, info, icons, M.dur * clamp((el - INTRO) / PLAYS, 0, 1), el > INTRO + PLAYS);
+        onProgress(Math.min(1, el / TOTAL));
+        if (el < TOTAL) timer = setTimeout(step, 33); else rec.stop();
+      };
+      step();
+    } catch (e) { end(); rej(e); }
+  })));
+}
+function copyText(text, btn) {
+  const ok = () => { const was = btn.textContent; btn.textContent = 'Link copied'; setTimeout(() => { btn.textContent = was; }, 1600); };
+  const manual = () => window.prompt('Copy this link:', text);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, manual); else manual();
+}
+function openShare() {
+  if (!M || !ENV.share || document.getElementById('mm-share')) return;
+  const info = ENV.share(), link = SITE + info.id;
+  const base = (info.teams.map(t => t.players.map(p => p.name).join(' & ')).join(' vs ') + ' - ' + (info.map || 'match') + ' - AoE2 replay').replace(/[\\/:*?"<>|]+/g, '').slice(0, 120);
+  const box = document.createElement('div'); box.id = 'mm-share'; box.className = 'mm-modal';
+  box.innerHTML = `<div class="mm-dlg" role="dialog" aria-label="Share this replay"><button class="mm-x" aria-label="Close">✕</button><h3>Share this replay</h3>
+    <p>A square clip or picture made for Discord. It is made here on your device; nothing is uploaded.</p>
+    <div class="mm-acts">${canVideo() ? '<button class="mm-tog on" data-s="video">🎬 Make video (about 23 s)</button>' : ''}<button class="mm-tog on" data-s="picture">🖼 Make picture</button><button class="mm-tog" data-s="link">🔗 Copy link</button></div>
+    <div class="mm-prog" hidden><i></i></div><div class="mm-status"></div><div class="mm-out"></div></div>`;
+  DOM.card.appendChild(box);
+  const q = x => box.querySelector(x); let gone = false, url = null;
+  const close = () => { gone = true; if (url) URL.revokeObjectURL(url); box.remove(); };
+  q('.mm-x').onclick = close; box.addEventListener('click', e => { if (e.target === box) close(); });
+  const busy = on => box.querySelectorAll('.mm-acts button[data-s]:not([data-s="link"])').forEach(b => { b.disabled = on; });
+  const show = (blob, video) => {
+    if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(blob);
+    const ext = video ? (blob.type.includes('mp4') ? 'mp4' : 'webm') : 'png', file = new File([blob], base + '.' + ext, { type: blob.type });
+    const mb = blob.size / 1048576, canSend = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+    q('.mm-status').textContent = mb.toFixed(1) + ' MB · within Discord\'s 20 MB upload limit' + (ext === 'webm' ? ' · this browser makes WebM, which some phones will not play' : '');
+    q('.mm-out').innerHTML = (video ? `<video src="${url}" controls autoplay muted loop playsinline></video>` : `<img src="${url}" alt="Replay summary picture">`) +
+      `<div class="mm-acts"><a class="mm-tog on" href="${url}" download="${ENV.esc(file.name)}">⬇ Download</a>${canSend ? '<button class="mm-tog on" data-s="send">📤 Share…</button>' : ''}</div>`;
+    const send = q('[data-s="send"]'); if (send) send.onclick = () => navigator.share({ files: [file], title: base, text: link }).catch(() => {});
+  };
+  q('.mm-acts').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.s === 'link') { copyText(link, b); return; }
+    const video = b.dataset.s === 'video'; busy(true); q('.mm-out').innerHTML = '';
+    q('.mm-status').textContent = video ? 'Recording… keep this tab open and in front.' : 'Drawing…';
+    q('.mm-prog').hidden = !video;
+    const job = video ? makeVideo(info, f => { q('.mm-prog i').style.width = (f * 100) + '%'; }, () => gone) : makePicture(info);
+    job.then(blob => { if (gone || !blob) return; busy(false); q('.mm-prog').hidden = true; show(blob, video); })
+      .catch(err => { console.warn('share failed', err); if (gone) return; busy(false); q('.mm-prog').hidden = true; q('.mm-status').textContent = 'That did not work in this browser.' + (video ? ' Try the picture instead.' : ''); });
+  };
+}
+
 // ---------- hooking it up ----------
 const CSS = `
 .mm-bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 0 10px;}
@@ -533,7 +680,20 @@ input.mm-range::-moz-range-thumb{width:10px;height:10px;border-radius:50%;backgr
 .mm-legend span{display:inline-flex;align-items:center;gap:5px;}
 .mm-legend canvas{width:22px;height:22px;}
 
-.mm-fullbtn{margin-left:auto;color:var(--text);}
+.mm-right{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;}
+.mm-right .mm-tog{color:var(--text);}
+.mm-modal{position:fixed;inset:0;z-index:1100;background:rgba(6,5,4,.82);display:flex;align-items:center;justify-content:center;padding:14px;}
+.mm-dlg{position:relative;width:min(520px,100%);max-height:100%;overflow:auto;background:var(--surf);border:1px solid var(--border2);border-radius:12px;padding:18px 20px;}
+.mm-dlg h3{margin:0 0 4px;font-size:16px;color:var(--amberL);}
+.mm-dlg p{margin:0 0 12px;font-size:12px;color:var(--text2);line-height:1.5;}
+.mm-x{position:absolute;right:10px;top:10px;background:none;border:0;color:var(--text2);font-size:16px;cursor:pointer;}
+.mm-acts{display:flex;gap:8px;flex-wrap:wrap;}
+.mm-acts a{text-decoration:none;}
+.mm-acts button:disabled{opacity:.45;cursor:default;}
+.mm-prog{height:6px;background:var(--border2);border-radius:3px;margin:12px 0 0;overflow:hidden;}
+.mm-prog i{display:block;height:100%;width:0;background:var(--amberL);}
+.mm-status{font-size:12px;color:var(--text2);margin:10px 0 0;}
+.mm-out video,.mm-out img{display:block;width:100%;border-radius:8px;border:1px solid var(--border2);margin:10px 0;}
 .mm-hud{display:none;}
 .card.mm-full{position:fixed;inset:0;z-index:1000;margin:0;border:0;border-radius:0;background:var(--bg);display:flex;flex-direction:column;gap:8px;overflow:hidden;padding:10px max(14px,env(safe-area-inset-right,0px)) 10px max(14px,env(safe-area-inset-left,0px));}
 .mm-full>h2,.mm-full>.desc,.mm-full>.mm-legend,.mm-full>.note,.mm-full>.mm-stats{display:none;}
@@ -579,7 +739,7 @@ input.mm-range::-moz-range-thumb{width:10px;height:10px;border-radius:50%;backgr
 }
 @media (max-width:560px){.mm-time{min-width:78px;font-size:12px}.mm-ctl{gap:7px}.mm-sel{display:none}}
 `;
-const LEGEND = [['tc', 'Town Center'], ['castle', 'Castle'], ['tower', 'Tower'], ['outpost', 'Outpost'], ['barracks', 'Barracks'], ['archery', 'Archery Range'], ['stable', 'Stable'], ['siege', 'Siege Workshop'], ['monastery', 'Monastery'], ['university', 'University'], ['smith', 'Blacksmith'], ['market', 'Market'], ['mill', 'Mill'], ['lumber', 'Lumber Camp'], ['mining', 'Mining Camp'], ['house', 'House'], ['farm', 'Farm']];
+const LEGEND = [['tc', 'Town Center'], ['castle', 'Castle'], ['tower', 'Tower'], ['outpost', 'Outpost'], ['barracks', 'Barracks'], ['archery', 'Archery Range'], ['stable', 'Stable'], ['siege', 'Siege Workshop'], ['monastery', 'Monastery'], ['university', 'University'], ['smith', 'Blacksmith'], ['market', 'Market'], ['mill', 'Mill'], ['lumber', 'Lumber Camp'], ['mining', 'Mining Camp'], ['house', 'House'], ['farm', 'Farm'], ['pasture', 'Pasture'], ['settlement', 'Settlement']];
 const SPEEDS = [[30, '0.5 min/s'], [60, '1 min/s'], [120, '2 min/s'], [300, '5 min/s'], [600, '10 min/s']];
 
 function html(env) {
@@ -587,7 +747,7 @@ function html(env) {
   return `<div class="card" id="mm-card"><h2>Map</h2>
   <p class="desc">Press play to watch the game unfold, or drag the slider. The coloured wash is the ground each side had claimed with the buildings it had ordered by that moment; the bright line is where the two meet.</p>
   <div class="mm-bar"><div class="seg" id="mm-filt"><button data-f="all" class="on">All</button><button data-f="mil">Military</button><button data-f="def">Defence</button><button data-f="eco">Economy</button><button data-f="tech">Tech</button></div>
-  <div class="mm-togs"><button class="mm-tog on" data-l="terr">Territory</button><button class="mm-tog on" data-l="res">Resources</button><button class="mm-tog on" data-l="bld">Buildings</button></div><button class="mm-tog mm-fullbtn" id="mm-full">⛶ Full screen</button></div>
+  <div class="mm-togs"><button class="mm-tog on" data-l="terr">Territory</button><button class="mm-tog on" data-l="res">Resources</button><button class="mm-tog on" data-l="bld">Buildings</button></div><div class="mm-right"><button class="mm-tog" id="mm-sharebtn">📤 Share this replay</button><button class="mm-tog" id="mm-full">⛶ Full screen</button></div></div>
   <div class="mm-hud" id="mm-hud"></div>
   <div class="mm-stage" id="mm-stage"><canvas id="mm-cv"></canvas><div class="mm-zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Reset view" style="font-size:12px">⤢</button></div><div class="mm-tip" id="mm-tip" hidden></div></div>
   <div class="mm-ctl"><button class="mm-play" id="mm-play" aria-label="Play">▶</button><div class="mm-time" id="mm-time">0:00 <span>/ 0:00</span></div>
@@ -633,6 +793,7 @@ function stop() { S.playing = false; cancelAnimationFrame(S.raf); if (DOM) { DOM
 function wire() {
   const cv = DOM.cv, ptrs = new Map(); let pinch = 0, press = null;
   DOM.fullBtn.onclick = () => setFull(!S.full);
+  DOM.shareBtn.onclick = openShare;
   DOM.play.onclick = () => S.playing ? stop() : play();
   DOM.range.oninput = () => { setTime(+DOM.range.value, true); };
   DOM.speed.onchange = () => { S.speed = +DOM.speed.value; };
@@ -694,12 +855,12 @@ function mount(env) {
     } else { M = CACHE.M; S.dirty = true; }
     const q = s => card.querySelector(s);
     card.querySelectorAll('#mm-stage .loading').forEach(n => n.remove());
-    DOM = { card, cv: q('#mm-cv'), stage: q('#mm-stage'), play: q('#mm-play'), time: q('#mm-time'), range: q('#mm-range'), strip: q('#mm-strip'), cursor: q('#mm-cursor'), track: q('.mm-track'), speed: q('#mm-speed'), stats: q('#mm-stats'), tip: q('#mm-tip'), filt: q('#mm-filt'), togs: q('.mm-togs'), zoom: q('.mm-zoom'), hud: q('#mm-hud'), fullBtn: q('#mm-full'), esc: env.esc };
+    DOM = { card, cv: q('#mm-cv'), stage: q('#mm-stage'), play: q('#mm-play'), time: q('#mm-time'), range: q('#mm-range'), strip: q('#mm-strip'), cursor: q('#mm-cursor'), track: q('.mm-track'), speed: q('#mm-speed'), stats: q('#mm-stats'), tip: q('#mm-tip'), filt: q('#mm-filt'), togs: q('.mm-togs'), zoom: q('.mm-zoom'), hud: q('#mm-hud'), fullBtn: q('#mm-full'), shareBtn: q('#mm-sharebtn'), esc: env.esc };
     DOM.c = DOM.cv.getContext('2d'); DOM.range.max = M.dur; DOM.range.value = Math.round(S.t); DOM.speed.value = S.speed;
     DOM.filt.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === S.filt));
     DOM.togs.querySelectorAll('button').forEach(b => b.classList.toggle('on', !!S.layers[b.dataset.l]));
     const lg = q('#mm-legend'); lg.innerHTML = LEGEND.map(([k, n]) => `<span><canvas data-k="${k}" width="44" height="44"></canvas>${n}</span>`).join('') + '<span>◆ Relic</span><span style="color:#f3c32f">◆ Gold</span><span style="color:#aeb4bb">◆ Stone</span><span style="color:#e0456b">● Berries</span>';
-    lg.querySelectorAll('canvas').forEach(cvs => { const c = cvs.getContext('2d'); if (cvs.dataset.k === 'farm') { drawFarm(c, 22, 22, 36); return; } badge(c, cvs.dataset.k, 22, 22, 40, [150, 144, 132], [58, 52, 44]); });
+    lg.querySelectorAll('canvas').forEach(cvs => { const c = cvs.getContext('2d'); if (cvs.dataset.k === 'farm') { drawFarm(c, 22, 22, 36); return; } if (cvs.dataset.k === 'pasture') { drawPasture(c, 22, 22, 36); return; } badge(c, cvs.dataset.k, 22, 22, 40, [150, 144, 132], [58, 52, 44]); });
     wire(); setTime(S.t); S.inited = true;
     if (S.full) { card.classList.add('mm-full'); DOM.fullBtn.textContent = '✕ Exit full screen'; updateHud(true); }
     layout();
@@ -709,7 +870,7 @@ function mount(env) {
       window.addEventListener('scroll', () => { window.__mmScrolled = performance.now(); }, { passive: true });
       document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.full) setFull(false); });
       document.addEventListener('keydown', e => {
-        if (!S.full || !DOM) return; const tag = e.target && e.target.tagName;
+        if (!S.full || !DOM || document.getElementById('mm-share')) return; const tag = e.target && e.target.tagName;
         if (e.key === 'Escape') setFull(false);
         else if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'SELECT') { e.preventDefault(); S.playing ? stop() : play(); }
         else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && tag !== 'INPUT' && tag !== 'SELECT') { e.preventDefault(); setTime(S.t + (e.key === 'ArrowLeft' ? -30 : 30)); }
