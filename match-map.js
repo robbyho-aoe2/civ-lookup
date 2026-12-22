@@ -417,14 +417,25 @@ function renderScene(c, v) {
       else badge(c, e.kind, it.sx, it.sy, size, col, dark);
       hits.push({ x: it.sx, y: it.sy, r: Math.max(7, size / 2), e });
     });
-    // who is who, at the starting Town Centers
-    c.font = '700 11.5px system-ui,sans-serif'; c.textBaseline = 'middle';
-    M.P.forEach(p => {
-      if (!p.start) return; const sx = X(p.start.x), sy = Y(p.start.y) - Math.max(24, 2.4 * tp) - 4; if (!inView(sx, sy, 80)) return;
-      const label = p.name, tw = c.measureText(label).width + 24;
-      c.fillStyle = 'rgba(16,14,12,.86)'; rr(c, sx - tw / 2, sy - 10, tw, 20, 10); c.fill(); c.strokeStyle = rgbStr(p.col); c.lineWidth = 1.5; c.stroke();
-      c.fillStyle = rgbStr(p.col); c.beginPath(); c.arc(sx - tw / 2 + 11, sy, 4.5, 0, 7); c.fill();
-      c.fillStyle = '#EDE8DD'; c.textAlign = 'left'; c.fillText(label, sx - tw / 2 + 20, sy + .5);
+    // who is who, at the starting Town Centers, with what each player has made by now
+    const k = v.label || (W < 520 ? .76 : 1), nameF = '700 ' + 11.5 * k + 'px system-ui,sans-serif', countF = '600 ' + 10.5 * k + 'px system-ui,sans-serif';
+    c.textBaseline = 'middle';
+    const tags = M.P.filter(p => p.start).map(p => {
+      const x = playerNow(p, v.t), counts = 'vills ' + x.vils + (x.top.length ? ' · ' + unitWord(x.top[0][0]) + ' ' + x.top[0][1] : '');
+      c.font = nameF; const w1 = c.measureText(p.name).width + 24 * k; c.font = countF;
+      return { p, counts, sx: X(p.start.x), sy: Y(p.start.y) - Math.max(24, 2.4 * tp) - 11 * k, w: Math.max(w1, c.measureText(counts).width + 16 * k), h: 34 * k };
+    }).filter(g => inView(X(g.p.start.x), Y(g.p.start.y), 40)).sort((a, b) => a.sy - b.sy);
+    tags.forEach(g => { g.sx = clamp(g.sx, g.w / 2 + 2, W - g.w / 2 - 2); g.sy = clamp(g.sy, g.h / 2 + 2, H - g.h / 2 - 2); });   // whole tags, even at the edges
+    if (!v.label) tags.forEach(g => { if (g.sx + g.w / 2 > W - 44 && g.sy - g.h / 2 < 120) g.sx = W - 44 - g.w / 2; });   // clear of the zoom buttons
+    tags.forEach((g, i) => {   // keep neighbours' tags from covering each other
+      for (let j = 0; j < i; j++) { const o = tags[j]; if (Math.abs(o.sx - g.sx) < (o.w + g.w) / 2 && Math.abs(o.sy - g.sy) < g.h + 2) g.sy = o.sy + g.h + 2; }
+    });
+    tags.forEach(g => {
+      const p = g.p, left = g.sx - g.w / 2, top = g.sy - g.h / 2;
+      c.fillStyle = 'rgba(16,14,12,.88)'; rr(c, left, top, g.w, g.h, 9 * k); c.fill(); c.strokeStyle = rgbStr(p.col); c.lineWidth = 1.5; c.stroke();
+      c.fillStyle = rgbStr(p.col); c.beginPath(); c.arc(left + 11 * k, top + 11 * k, 4.5 * k, 0, 7); c.fill();
+      c.textAlign = 'left'; c.font = nameF; c.fillStyle = '#EDE8DD'; c.fillText(p.name, left + 20 * k, top + 11.5 * k);
+      c.textAlign = 'center'; c.font = countF; c.fillStyle = '#CFC8BA'; c.fillText(g.counts, g.sx, top + 25 * k);
     });
   }
 }
@@ -436,7 +447,7 @@ function draw() {
   updateHud();
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   S.hits = [];
-  renderScene(c, { W: DOM.w, H: DOM.h, ox: S.ox, oy: S.oy, tp: S.z * PX, layers: S.layers, filt: S.filt, hits: S.hits });
+  renderScene(c, { t: S.t, W: DOM.w, H: DOM.h, ox: S.ox, oy: S.oy, tp: S.z * PX, layers: S.layers, filt: S.filt, hits: S.hits });
   // scale of the picture itself
   cv.style.touchAction = S.full || S.z > S.fit * 1.02 ? 'none' : 'pan-y';
 }
@@ -452,6 +463,9 @@ function updateStats() {
 
 // ---------- the full screen board: what each player has made by this moment ----------
 const AGES = ['Dark', 'Feudal', 'Castle', 'Imperial'];
+// short names, the way players say them
+const UNIT_WORDS = { 'Scout Cavalry': 'scouts', 'Spearman': 'spears', 'Militia': 'militia', 'Skirmisher': 'skirms', 'Battering Ram': 'rams', 'Trebuchet': 'trebs', 'Scorpion': 'scorps', 'Hand Cannoneer': 'hand cannons', 'Elephant Archer': 'ele archers', 'Flemish Militia': 'flemish militia', 'Organ Gun': 'organ guns' };
+const unitWord = n => UNIT_WORDS[n] || n.toLowerCase().replace(/man$/, 'men').replace(/([^s])$/, '$1s');
 function playerNow(p, t) {
   let vils = 0, army = 0, recent = 0; const types = {};
   for (const u of p.units) {
@@ -563,7 +577,7 @@ function shareFrame(c, info, icons, t, ended) {
   // the map
   const mx = (FRAME - MAPW) / 2, my = 140;
   c.save(); c.translate(mx, my); c.beginPath(); c.rect(0, 0, MAPW, MAPW); c.clip();
-  renderScene(c, { W: MAPW, H: MAPW, ox: 0, oy: 0, tp: MAPW / M.N, layers: { terr: true, res: true, bld: true }, filt: 'all', hits: [] });
+  renderScene(c, { t, label: 1.35, W: MAPW, H: MAPW, ox: 0, oy: 0, tp: MAPW / M.N, layers: { terr: true, res: true, bld: true }, filt: 'all', hits: [] });
   c.restore();
   c.strokeStyle = '#362E24'; c.lineWidth = 2; c.strokeRect(mx - 1, my - 1, MAPW + 2, MAPW + 2);
   // footer
