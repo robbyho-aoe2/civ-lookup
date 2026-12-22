@@ -1,0 +1,43 @@
+// The view for everyone, with console as an opt-in. Still a preview: nothing changes for a visitor until they open
+// a page with ?new=1 (?new=0 goes back). Include right after the page tabs.
+(function () {
+  const qs = new URLSearchParams(location.search);
+  const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const set = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+  if (qs.get('new') === '1') set('as-preview', '1');
+  if (qs.get('new') === '0') set('as-preview', null);
+  if (get('as-preview') !== '1') { window.SiteMode = { preview: false, console: true }; return; }
+
+  const page = (location.pathname.split('/').pop() || 'index.html').replace(/\.html$/, '') + '.html';
+  if (qs.get('console') === '1' || qs.get('console') === '0') set('as-console', qs.get('console'));
+  let on = get('as-console');
+  // no choice made yet: console mode for people already using Console Live, and for anyone who opens it
+  if (on == null) {
+    on = page === 'console-live.html' || ['autoscout-cl-1', 'autoscout-cl-me', 'autoscout-follow-1'].some(k => get(k) != null) ? '1' : '0';
+    if (on === '1') set('as-console', '1');
+  }
+  const consoleOn = on === '1';
+  window.SiteMode = { preview: true, console: consoleOn };
+
+  const nav = document.querySelector('.page-tabs'); if (!nav) return;
+  if (!consoleOn) {
+    const consoleOnly = ['console-live.html', 'clash.html', 'insights.html', 'ccl.html', 'podcast.html', 'investigations.html', 'archive.html'];
+    nav.querySelectorAll('a').forEach(a => { const to = a.getAttribute('href'); if (consoleOnly.includes(to) && to !== page) a.remove(); });
+    const board = nav.querySelector('a[href="leaderboard.html"]'), quiz = nav.querySelector('a[href="quiz.html"]');
+    if (board && quiz) nav.insertBefore(board, quiz);
+  }
+  const style = document.createElement('style');
+  style.textContent = '.sm-bar{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin:8px 0 2px;font:600 12px system-ui,sans-serif;color:#8F8578}'
+    + '.sm-bar a{color:#8F8578}.sm-sw{display:flex;align-items:center;gap:8px;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:4px 0}'
+    + '.sm-sw i{width:34px;height:19px;border-radius:19px;background:#362E24;position:relative}.sm-sw i::after{content:"";position:absolute;width:13px;height:13px;left:3px;top:3px;border-radius:50%;background:#EDE8DD}'
+    + '.sm-sw[aria-checked="true"]{color:#5FB88C}.sm-sw[aria-checked="true"] i{background:#3F9B72}.sm-sw[aria-checked="true"] i::after{left:18px}';
+  document.head.appendChild(style);
+  const bar = document.createElement('div'); bar.className = 'sm-bar';
+  bar.innerHTML = `<span>Preview · <a href="?new=0">leave</a></span><button class="sm-sw" type="button" role="switch" aria-checked="${consoleOn}"><i></i>Console mode</button>`;
+  nav.parentNode.insertBefore(bar, nav);
+  bar.querySelector('button').onclick = () => {
+    set('as-console', consoleOn ? '0' : '1');
+    const u = new URL(location.href); u.searchParams.delete('console'); u.searchParams.delete('new');
+    location.replace(u.href);
+  };
+})();
