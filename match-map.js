@@ -516,7 +516,7 @@ function setCursor() {
 }
 
 // ---------- share: a picture or a short video of the replay ----------
-const SHARE_LINK = 'https://aoe2-quiz-scores.robbyho.workers.dev/m/';
+const SHARE_LINK = 'https://match.aoe2autoscout.com/m/';
 const FRAME = 1080, MAPW = 840, INTRO = 1.2, PLAYS = 18, ENDS = 3.3, TOTAL = INTRO + PLAYS + ENDS;
 const canVideo = () => !!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream);
 const videoType = () => ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
