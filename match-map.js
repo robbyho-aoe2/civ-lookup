@@ -31,6 +31,7 @@ const SPEC = {
   mule: { fp: 1.5, R: 3, W: .2, cat: 'eco', lab: 'Mule Cart' }, house: { fp: 1.6, R: 4, W: .28, cat: 'eco', lab: 'House' },
   farm: { fp: 2.4, R: 3.5, W: .28, cat: 'eco', lab: 'Farm' }, other: { fp: 2, R: 4, W: .3, cat: 'eco', lab: 'Building' }
 };
+const ECO_UNITS = new Set(['Villager', 'Fishing Ship', 'Trade Cart', 'Trade Cog', 'Transport Ship']);
 const ECO_QUIET = new Set(['house', 'farm', 'mill', 'lumber', 'mining', 'fishtrap', 'mule', 'other']);
 const kindOf = name => { const b = String(name || '').replace(/\s*\(.*\)\s*$/, ''); return BASE_KIND[b] || (name ? 'other' : null); };
 
@@ -130,7 +131,10 @@ function buildModel(env) {
   const P = (A.players || []).map((ap, i) => {
     const q = mp.find(x => x.an && x.an.num === ap.number);
     const col = hexRgb(q ? q.col : env.vivid(ap.colorHex));
-    return { i, num: ap.number, name: q ? q.name : (ap.name || 'Player ' + ap.number), col, team: q && q.teamIdx != null ? q.teamIdx : teamOf(ap.teamId), civ: ap.civilization, start: ap.position, up: q && q.an ? q.an.up : {} };
+    return { i, num: ap.number, name: q ? q.name : (ap.name || 'Player ' + ap.number), col, team: q && q.teamIdx != null ? q.teamIdx : teamOf(ap.teamId), civ: ap.civilization, start: ap.position, up: q && q.an ? q.an.up : {},
+      units: (ap.queuedUnits || []).map(u => ({ t: secs(u.timestamp), name: u.unit, n: u.amount || 1 })).filter(u => u.t != null && u.name).sort((a, b) => a.t - b.t),
+      bank: (ap.timeseries || []).map(r => ({ t: secs(r.timestamp), res: r.totalResources })).filter(r => r.t != null),
+      eapm: ap.eapmPerMinute || {}, resign: ap.resignation ? secs(ap.resignation.timestamp) : null };
   });
   const nTeams = Math.max(1, ...P.map(p => p.team + 1));
   const teams = []; for (let t = 0; t < nTeams; t++) { const ps = P.filter(p => p.team === t); teams.push({ idx: t, ps, col: ps.length ? ps[0].col : [150, 150, 150], name: ps.map(p => p.name).join(' & ') || 'Team ' + (t + 1) }); }
@@ -230,7 +234,7 @@ function drawTrees(c, buckets, per, x0, y0, x1, y1) {
 }
 
 // ---------- the live view ----------
-const S = { t: 0, playing: false, speed: 60, layers: { terr: true, res: true, bld: true }, filt: 'all', z: 1, ox: 0, oy: 0, fit: 1, dirty: true, ptr: 0, last: 0, raf: 0, hits: [], inited: null };
+const S = { full: false, hudAt: 0, t: 0, playing: false, speed: 60, layers: { terr: true, res: true, bld: true }, filt: 'all', z: 1, ox: 0, oy: 0, fit: 1, dirty: true, ptr: 0, last: 0, raf: 0, hits: [], inited: null };
 let M = null, base = null, buckets = null, PX = 8, fields = null, owner = null, terrCv = null, terrCtx = null, terrImg = null, counts = null, shares = null;
 let DOM = null, ENV = null;
 
@@ -260,7 +264,7 @@ function seek(t) {
   while (S.ptr < ev.length && ev[S.ptr].t <= t) { const e = ev[S.ptr]; kernel(fields[e.team], M.N, e, 1); tally(e, 1); S.ptr++; S.dirty = true; }
   while (S.ptr > 0 && ev[S.ptr - 1].t > t) { S.ptr--; const e = ev[S.ptr]; kernel(fields[e.team], M.N, e, -1); tally(e, -1); S.dirty = true; }
 }
-function tally(e, s) { const c = counts[e.team]; if (e.kind === 'wall') return; c.b += s; if (e.kind === 'castle') c.castles += s; if (e.kind === 'tower' || e.kind === 'keep' || e.kind === 'outpost') c.towers += s; }
+function tally(e, s) { const c = counts[e.team]; if (e.kind === 'wall') return; c.b += s; if (e.kind === 'castle') c.castles += s; if (e.kind === 'tower') c.towers += s; }
 
 function computeShares() {
   const N = M.N, K = 160, F = M.teams.map(() => new Float32Array(N * N)), out = [], ev = M.ev; let p = 0;
@@ -315,6 +319,7 @@ function draw() {
   const cv = DOM.cv, c = DOM.c, dpr = DOM.dpr, W = DOM.w, H = DOM.h;
   seek(S.t);
   if (S.dirty) { paintTerritory(); updateStats(); }
+  updateHud();
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.fillStyle = '#0c0a08'; c.fillRect(0, 0, W, H);
   const tp = S.z * PX, N = M.N;               // screen px per tile
@@ -366,7 +371,7 @@ function draw() {
     });
   }
   // scale of the picture itself
-  cv.style.touchAction = S.z > S.fit * 1.02 ? 'none' : 'pan-y';
+  cv.style.touchAction = S.full || S.z > S.fit * 1.02 ? 'none' : 'pan-y';
 }
 
 function updateStats() {
@@ -376,6 +381,50 @@ function updateStats() {
     return `<span class="mm-st"><i style="background:${rgbStr(t.col)}"></i><b>${DOM.esc(M.teams.length > 1 ? t.name : t.ps[0] ? t.ps[0].name : 'Player')}</b> holds ${pct}% of the map · ${cn.b} buildings${cn.castles ? ` · ${cn.castles} castle${cn.castles > 1 ? 's' : ''}` : ''}${cn.towers ? ` · ${cn.towers} tower${cn.towers > 1 ? 's' : ''}` : ''}</span>`;
   }).join('');
   DOM.stats.innerHTML = html;
+}
+
+// ---------- the full screen board: what each player has made by this moment ----------
+const AGES = ['Dark', 'Feudal', 'Castle', 'Imperial'];
+function playerNow(p, t) {
+  let vils = 0, army = 0, recent = 0; const types = {};
+  for (const u of p.units) {
+    if (u.t > t) break;
+    if (u.name === 'Villager') vils += u.n;
+    else if (!ECO_UNITS.has(u.name)) { army += u.n; types[u.name] = (types[u.name] || 0) + u.n; if (u.t > t - 60) recent += u.n; }
+  }
+  let bank = null; for (const r of p.bank) { if (r.t > t) break; bank = r.res; }
+  const m = Math.floor(t / 60); const eapm = p.eapm[m] != null ? p.eapm[m] : (t < 3600 && p.eapm[m - 1] != null ? p.eapm[m - 1] : null);
+  const age = ['feudal_age', 'castle_age', 'imperial_age'].filter(k => p.up && p.up[k] != null && p.up[k] <= t).length;
+  return { vils, army, recent, bank, eapm, age, top: Object.entries(types).sort((a, b) => b[1] - a[1]).slice(0, 5), prod: 0, out: p.resign != null && t >= p.resign };
+}
+function splitBar(label, values, show) {
+  const tot = values.reduce((a, b) => a + b, 0);
+  return `<div class="mm-split"><span class="mm-sl">${label}</span><div class="mm-sbar">${values.map((v, i) => `<i style="flex:${tot ? v / tot : 1} 1 0;background:${rgbStr(M.teams[i].col, tot ? .9 : .25)}"><b>${show(v)}</b></i>`).join('')}</div></div>`;
+}
+function updateHud(force) {
+  if (!DOM || !S.full) return;
+  const now = performance.now(); if (!force && S.playing && now - S.hudAt < 150) return; S.hudAt = now;
+  const t = S.t, st = M.P.map(p => playerNow(p, t));
+  for (let i = 0; i < S.ptr; i++) { const e = M.ev[i], sp = SPEC[e.kind]; if (sp && sp.cat === 'mil') st[e.p].prod++; }
+  const teamSum = k => M.teams.map(tm => tm.ps.reduce((a, p) => a + st[p.i][k], 0));
+  const rows = M.teams.map(tm => tm.ps.map(p => {
+    const x = st[p.i];
+    return `<tr${x.out ? ' class="out"' : ''}><td class="mm-who"><i style="background:${rgbStr(p.col)}"></i><b>${DOM.esc(p.name)}</b> <span>${DOM.esc(p.civ || '')}${x.out ? ' · resigned' : ''}</span></td>
+      <td data-l="Age"><em class="mm-age a${x.age}">${AGES[x.age]}</em></td><td class="n" data-l="Villagers">${x.vils}</td>
+      <td class="n" data-l="Army"><strong>${x.army}</strong><small>${x.recent ? '+' + x.recent : ''}</small></td><td class="n" data-l="Army buildings">${x.prod}</td>
+      <td class="n" data-l="Bank">${x.bank == null ? '—' : x.bank.toLocaleString()}</td><td class="n" data-l="eAPM">${x.eapm == null ? '—' : x.eapm}</td>
+      <td class="mm-mk"><div>${x.top.map(u => `<span>${DOM.esc(u[0])} <b>${u[1]}</b></span>`).join('') || '<span class="none">No army yet</span>'}</div></td></tr>`;
+  }).join('')).join('');
+  DOM.hud.innerHTML = splitBar('Army queued', teamSum('army'), v => v) + splitBar('Map held', M.teams.map((tm, i) => S.share ? S.share[i] : 0), v => Math.round(v * 100) + '%') +
+    `<table class="mm-tbl${M.P.length > 4 ? ' many' : ''}"><thead><tr><th>Player</th><th>Age</th><th class="n">Villagers</th><th class="n" title="Military units queued so far; the small number is the last game minute">Army</th><th class="n" title="Barracks, ranges, stables and siege workshops">Army bldgs</th><th class="n">Bank</th><th class="n">eAPM</th><th>Army made</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+function setFull(on) {
+  if (!DOM) return;
+  S.full = on; DOM.card.classList.toggle('mm-full', on); document.documentElement.style.overflow = on ? 'hidden' : '';
+  DOM.fullBtn.textContent = on ? '✕ Exit full screen' : '⛶ Full screen';
+  if (on) { updateHud(true); const req = DOM.card.requestFullscreen && DOM.card.requestFullscreen(); if (req && req.catch) req.catch(() => {}); }
+  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  hideTip(); S.z = 0; layout();
 }
 
 // ---------- the time strip: who held more of the map at every moment ----------
@@ -431,9 +480,54 @@ input.mm-range::-moz-range-thumb{width:10px;height:10px;border-radius:50%;backgr
 .mm-legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:12px;font-size:11.5px;color:var(--text2);}
 .mm-legend span{display:inline-flex;align-items:center;gap:5px;}
 .mm-legend canvas{width:22px;height:22px;}
+
+.mm-fullbtn{margin-left:auto;color:var(--text);}
+.mm-hud{display:none;}
+.card.mm-full{position:fixed;inset:0;z-index:1000;margin:0;border:0;border-radius:0;background:var(--bg);display:flex;flex-direction:column;gap:8px;overflow:hidden;padding:10px max(14px,env(safe-area-inset-right,0px)) 10px max(14px,env(safe-area-inset-left,0px));}
+.mm-full>h2,.mm-full>.desc,.mm-full>.mm-legend,.mm-full>.note,.mm-full>.mm-stats{display:none;}
+.mm-full>.mm-bar{margin:0;flex:none;}
+.mm-full>.mm-hud{display:block;flex:none;max-height:44vh;overflow:auto;}
+.mm-full>.mm-stage{flex:1;min-height:0;}
+.mm-full>.mm-stage>canvas{position:absolute;left:0;top:0;}
+.mm-full>.mm-ctl{flex:none;margin:0;}
+.mm-split{display:flex;align-items:center;gap:10px;margin:0 0 4px;font-size:11.5px;color:var(--text2);}
+.mm-sl{flex:none;width:86px;}
+.mm-sbar{flex:1;display:flex;height:16px;border-radius:5px;overflow:hidden;gap:2px;}
+.mm-sbar i{display:flex;align-items:center;justify-content:center;min-width:34px;font-style:normal;}
+.mm-sbar b{color:#fff;font-size:11px;text-shadow:0 0 3px #000,0 0 3px #000;}
+.mm-tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:4px;}
+.mm-tbl th{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);text-align:left;font-weight:700;padding:2px 8px;border:0;background:none;}
+.mm-tbl td{padding:3px 8px;border:0;border-top:1px solid var(--border);white-space:nowrap;height:27px;}
+.mm-tbl .n{text-align:right;font-variant-numeric:tabular-nums;}
+.mm-tbl th{white-space:nowrap;}
+@media (min-width:761px){.mm-tbl.many td{height:21px;padding:1px 8px;font-size:11.5px;}.mm-tbl.many td[data-l="Army"] strong{font-size:12.5px;}.mm-tbl.many .mm-mk span{font-size:10.5px;padding:0 6px;}.mm-tbl.many .mm-age{font-size:9.5px;padding:0 5px;}}
+.mm-tbl tr.out{opacity:.5;}
+.mm-who i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;}
+.mm-who span{color:var(--text2);font-size:11px;}
+.mm-age{font-style:normal;font-size:10.5px;font-weight:700;border-radius:4px;padding:1px 6px;border:1px solid var(--border2);color:var(--text2);}
+.mm-age.a1{border-color:#8a6a2f;color:#e0b766;}.mm-age.a2{border-color:#4f7fb0;color:#9cc7f0;}.mm-age.a3{border-color:#b08a2f;color:#ffe08a;background:rgba(251,191,36,.14);}
+.mm-tbl td[data-l="Army"] strong{font-size:14px;}
+.mm-tbl small{display:inline-block;width:30px;text-align:left;margin-left:4px;color:var(--green);font-size:10.5px;}
+.mm-mk{width:100%;max-width:0;}
+.mm-mk div{display:flex;gap:4px;overflow:hidden;}
+.mm-mk span{flex:none;font-size:11.5px;border:1px solid rgba(76,141,255,.3);background:rgba(76,141,255,.12);color:#a8c8ff;border-radius:5px;padding:1px 7px;}
+.mm-mk span.none{border-color:transparent;background:none;color:var(--text3);}
+@media (max-width:760px){
+.mm-tbl thead{display:none;}
+.mm-tbl,.mm-tbl tbody{display:block;}
+.mm-tbl tr{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;border-top:1px solid var(--border);padding:3px 0;}
+.mm-tbl td{border:0;padding:0;height:19px;font-size:11.5px;}
+.mm-tbl td[data-l]::before{content:attr(data-l) " ";color:var(--text3);font-size:10px;}
+.mm-tbl td[data-l="Age"]::before,.mm-tbl td[data-l="eAPM"]::before{content:"";}
+.mm-tbl td[data-l="eAPM"],.mm-tbl td[data-l="Army buildings"]{display:none;}
+.mm-tbl small{width:24px;}
+.mm-tbl td.mm-who{flex:1 0 60%;}
+.mm-tbl td.mm-mk{flex:1 0 100%;max-width:100%;}
+.mm-sl{width:64px;}
+}
 @media (max-width:560px){.mm-time{min-width:78px;font-size:12px}.mm-ctl{gap:7px}.mm-sel{display:none}}
 `;
-const LEGEND = [['tc', 'Town Center'], ['castle', 'Castle'], ['tower', 'Tower'], ['barracks', 'Barracks'], ['archery', 'Archery Range'], ['stable', 'Stable'], ['siege', 'Siege Workshop'], ['monastery', 'Monastery'], ['university', 'University'], ['smith', 'Blacksmith'], ['market', 'Market'], ['mill', 'Mill'], ['lumber', 'Lumber Camp'], ['mining', 'Mining Camp'], ['house', 'House'], ['farm', 'Farm']];
+const LEGEND = [['tc', 'Town Center'], ['castle', 'Castle'], ['tower', 'Tower'], ['outpost', 'Outpost'], ['barracks', 'Barracks'], ['archery', 'Archery Range'], ['stable', 'Stable'], ['siege', 'Siege Workshop'], ['monastery', 'Monastery'], ['university', 'University'], ['smith', 'Blacksmith'], ['market', 'Market'], ['mill', 'Mill'], ['lumber', 'Lumber Camp'], ['mining', 'Mining Camp'], ['house', 'House'], ['farm', 'Farm']];
 const SPEEDS = [[30, '0.5 min/s'], [60, '1 min/s'], [120, '2 min/s'], [300, '5 min/s'], [600, '10 min/s']];
 
 function html(env) {
@@ -441,24 +535,25 @@ function html(env) {
   return `<div class="card" id="mm-card"><h2>Map</h2>
   <p class="desc">Press play to watch the game unfold, or drag the slider. The coloured wash is the ground each side had claimed with the buildings it had ordered by that moment; the bright line is where the two meet.</p>
   <div class="mm-bar"><div class="seg" id="mm-filt"><button data-f="all" class="on">All</button><button data-f="mil">Military</button><button data-f="def">Defence</button><button data-f="eco">Economy</button><button data-f="tech">Tech</button></div>
-  <div class="mm-togs"><button class="mm-tog on" data-l="terr">Territory</button><button class="mm-tog on" data-l="res">Resources</button><button class="mm-tog on" data-l="bld">Buildings</button></div></div>
+  <div class="mm-togs"><button class="mm-tog on" data-l="terr">Territory</button><button class="mm-tog on" data-l="res">Resources</button><button class="mm-tog on" data-l="bld">Buildings</button></div><button class="mm-tog mm-fullbtn" id="mm-full">⛶ Full screen</button></div>
+  <div class="mm-hud" id="mm-hud"></div>
   <div class="mm-stage" id="mm-stage"><canvas id="mm-cv"></canvas><div class="mm-zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Reset view" style="font-size:12px">⤢</button></div><div class="mm-tip" id="mm-tip" hidden></div></div>
   <div class="mm-ctl"><button class="mm-play" id="mm-play" aria-label="Play">▶</button><div class="mm-time" id="mm-time">0:00 <span>/ 0:00</span></div>
     <div class="mm-track"><div class="mm-wrapstrip"><canvas class="mm-strip" id="mm-strip"></canvas><div class="mm-cursor" id="mm-cursor"></div></div><input type="range" class="mm-range" id="mm-range" min="0" max="1" step="1" value="0" aria-label="Game time"></div>
     <select class="mm-sel" id="mm-speed" aria-label="Playback speed">${SPEEDS.map(s => `<option value="${s[0]}">${s[1]}</option>`).join('')}</select></div>
   <div class="mm-stats" id="mm-stats"></div>
   <div class="mm-legend" id="mm-legend"></div>
-  <p class="note" style="margin:12px 0 0">The strip above the slider shows who held more of the map at each moment, with the letters marking Feudal, Castle and Imperial. Buildings appear when they were ordered, not when they finished, and a recording never says what was destroyed, so a building that was later lost stays on the map. Units and fights are not in the recording at all. Scroll with Ctrl held, or use the buttons, to zoom; drag to move around.</p></div>`;
+  <p class="note" style="margin:12px 0 0">The strip above the slider shows who held more of the map at each moment, with the letters marking Feudal, Castle and Imperial. Buildings appear when they were ordered, not when they finished, and a recording never says what was destroyed, so a building that was later lost stays on the map. Units and fights are not in the recording at all. Zoom with the mouse wheel or the buttons and drag to move around. Hover or tap a building to see what it is.</p></div>`;
 }
 
 function injectCss() { if (document.getElementById('mm-css')) return; const s = document.createElement('style'); s.id = 'mm-css'; s.textContent = CSS; document.head.appendChild(s); }
 
 function layout() {
   if (!DOM) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.max(280, DOM.stage.clientWidth), H = Math.round(clamp(Math.min(W, window.innerHeight * .78), 300, 720));
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = S.full ? DOM.stage.clientWidth : Math.max(280, DOM.stage.clientWidth), H = S.full ? Math.max(120, DOM.stage.clientHeight) : Math.round(clamp(Math.min(W, window.innerHeight * .78), 300, 720));
   DOM.dpr = dpr; DOM.w = W; DOM.h = H; DOM.cv.width = W * dpr; DOM.cv.height = H * dpr; DOM.cv.style.height = H + 'px';
-  const fit = Math.min(W, H) / (M.N * PX); const first = S.fit === 1 && !S.inited;
-  S.fit = fit; if (first || S.z < fit) S.z = fit;
+  const fit = Math.min(W, H) / (M.N * PX); const atFit = S.z <= S.fit * 1.001;
+  S.fit = fit; if (atFit || S.z < fit) S.z = fit;
   clampView(); DOM.sw = Math.max(100, DOM.track.clientWidth - 14); paintStrip(); setCursor(); draw();
 }
 function clampView() {
@@ -466,6 +561,7 @@ function clampView() {
   S.ox = mp <= W ? (W - mp) / 2 : clamp(S.ox, W - mp, 0); S.oy = mp <= H ? (H - mp) / 2 : clamp(S.oy, H - mp, 0);
 }
 function zoomAt(sx, sy, f) {
+  hideTip();
   const nz = clamp(S.z * f, S.fit, Math.max(S.fit * 1.01, 44 / PX)), r = nz / S.z; S.ox = sx - (sx - S.ox) * r; S.oy = sy - (sy - S.oy) * r; S.z = nz; clampView(); draw();
 }
 const fmt = t => { const e = ENV; return e ? e.clk(t) : String(t); };
@@ -479,41 +575,52 @@ function tick(now) {
   if (S.t >= M.dur) { S.t = M.dur; stop(); }
   setTime(S.t); if (S.playing) S.raf = requestAnimationFrame(tick);
 }
-function play() { if (S.t >= M.dur) S.t = 0; S.playing = true; S.last = performance.now(); DOM.play.textContent = '❚❚'; DOM.play.setAttribute('aria-label', 'Pause'); S.raf = requestAnimationFrame(tick); }
+function play() { hideTip(); if (S.t >= M.dur) S.t = 0; S.playing = true; S.last = performance.now(); DOM.play.textContent = '❚❚'; DOM.play.setAttribute('aria-label', 'Pause'); S.raf = requestAnimationFrame(tick); }
 function stop() { S.playing = false; cancelAnimationFrame(S.raf); if (DOM) { DOM.play.textContent = '▶'; DOM.play.setAttribute('aria-label', 'Play'); } }
 
 function wire() {
-  const cv = DOM.cv, ptrs = new Map(); let moved = 0, pinch = 0;
+  const cv = DOM.cv, ptrs = new Map(); let pinch = 0, press = null;
+  DOM.fullBtn.onclick = () => setFull(!S.full);
   DOM.play.onclick = () => S.playing ? stop() : play();
   DOM.range.oninput = () => { setTime(+DOM.range.value, true); };
   DOM.speed.onchange = () => { S.speed = +DOM.speed.value; };
   DOM.filt.onclick = e => { const b = e.target.closest('button'); if (!b) return; S.filt = b.dataset.f; DOM.filt.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); draw(); };
   DOM.togs.onclick = e => { const b = e.target.closest('button'); if (!b) return; const l = b.dataset.l; S.layers[l] = !S.layers[l]; b.classList.toggle('on', S.layers[l]); draw(); };
   DOM.zoom.onclick = e => { const b = e.target.closest('button'); if (!b) return; const f = b.dataset.z; if (f === 'fit') { S.z = S.fit; clampView(); draw(); } else zoomAt(DOM.w / 2, DOM.h / 2, f === 'in' ? 1.6 : 1 / 1.6); };
-  cv.addEventListener('wheel', e => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * .0022)); }, { passive: false });
+  cv.addEventListener('wheel', e => {
+    if (!S.full && !(e.ctrlKey || e.metaKey)) {
+      if (performance.now() - (window.__mmScrolled || 0) < 350) return;      // the page is scrolling: let it carry on
+      if (e.deltaY > 0 && S.z <= S.fit * 1.001) return;                        // already zoomed all the way out
+    }
+    e.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * .0022)); }, { passive: false });
   cv.addEventListener('dblclick', e => { const r = cv.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, 1.8); });
-  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); const r = cv.getBoundingClientRect(); ptrs.set(e.pointerId, { x: e.clientX - r.left, y: e.clientY - r.top }); moved = 0; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); const r = cv.getBoundingClientRect(), at = { x: e.clientX - r.left, y: e.clientY - r.top }; ptrs.set(e.pointerId, at); press = ptrs.size === 1 ? { x: at.x, y: at.y, t: performance.now() } : null; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
   cv.addEventListener('pointermove', e => {
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     if (ptrs.has(e.pointerId)) {
-      const p = ptrs.get(e.pointerId), dx = x - p.x, dy = y - p.y; moved += Math.abs(dx) + Math.abs(dy);
+      const p = ptrs.get(e.pointerId), dx = x - p.x, dy = y - p.y;
       if (ptrs.size === 1) { S.ox += dx; S.oy += dy; clampView(); draw(); hideTip(); }
       else if (ptrs.size === 2) { p.x = x; p.y = y; const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch); pinch = d; }
       p.x = x; p.y = y;
-    } else tip(x, y);
+      if (press && Math.hypot(x - press.x, y - press.y) > 8) press = null;
+    } else if (e.pointerType === 'mouse') tip(x, y);
   });
-  const up = e => { ptrs.delete(e.pointerId); pinch = 0; };
+  const up = e => {
+    if (e.type === 'pointerup' && press && ptrs.size === 1 && performance.now() - press.t < 600) tip(press.x, press.y, e.pointerType !== 'mouse');
+    press = null; ptrs.delete(e.pointerId); pinch = 0;
+  };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  cv.addEventListener('pointerleave', hideTip);
+  // a finger "leaves" as soon as it lifts, so only the mouse closes the tooltip this way
+  cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTip(); });
 }
 function hideTip() { DOM.tip.hidden = true; }
-function tip(x, y) {
+function tip(x, y, touch) {
   let best = null, bd = 1e9;
-  for (const h of S.hits) { const d = Math.hypot(h.x - x, h.y - y); if (d <= h.r + 3 && d < bd) { bd = d; best = h; } }
+  for (const h of S.hits) { const d = Math.hypot(h.x - x, h.y - y); if (d <= Math.max(h.r + 3, touch ? 20 : 0) && d < bd) { bd = d; best = h; } }
   if (!best) { hideTip(); return; }
   const e = best.e, p = M.P[e.p], sp = SPEC[e.kind] || SPEC.other;
   DOM.tip.innerHTML = `<b style="color:${rgbStr(p.col)}">${DOM.esc(p.name)}</b> · ${DOM.esc(e.name || sp.lab)} · ${e.t ? 'ordered at ' + fmt(e.t) : 'at the start'}`;
-  DOM.tip.hidden = false; const tw = DOM.tip.offsetWidth; DOM.tip.style.left = Math.min(DOM.w - tw - 6, x + 12) + 'px'; DOM.tip.style.top = Math.max(4, y - 34) + 'px';
+  DOM.tip.hidden = false; const tw = DOM.tip.offsetWidth; DOM.tip.style.left = Math.min(DOM.w - tw - 6, x + 12) + 'px'; DOM.tip.style.left = Math.max(6, Math.min(DOM.w - tw - 6, x + 12)) + 'px'; DOM.tip.style.top = Math.max(4, y - (touch ? 46 : 34)) + 'px';
 }
 
 function mount(env) {
@@ -535,13 +642,27 @@ function mount(env) {
     } else { M = CACHE.M; S.dirty = true; }
     const q = s => card.querySelector(s);
     card.querySelectorAll('#mm-stage .loading').forEach(n => n.remove());
-    DOM = { card, cv: q('#mm-cv'), stage: q('#mm-stage'), play: q('#mm-play'), time: q('#mm-time'), range: q('#mm-range'), strip: q('#mm-strip'), cursor: q('#mm-cursor'), track: q('.mm-track'), speed: q('#mm-speed'), stats: q('#mm-stats'), tip: q('#mm-tip'), filt: q('#mm-filt'), togs: q('.mm-togs'), zoom: q('.mm-zoom'), esc: env.esc };
+    DOM = { card, cv: q('#mm-cv'), stage: q('#mm-stage'), play: q('#mm-play'), time: q('#mm-time'), range: q('#mm-range'), strip: q('#mm-strip'), cursor: q('#mm-cursor'), track: q('.mm-track'), speed: q('#mm-speed'), stats: q('#mm-stats'), tip: q('#mm-tip'), filt: q('#mm-filt'), togs: q('.mm-togs'), zoom: q('.mm-zoom'), hud: q('#mm-hud'), fullBtn: q('#mm-full'), esc: env.esc };
     DOM.c = DOM.cv.getContext('2d'); DOM.range.max = M.dur; DOM.range.value = Math.round(S.t); DOM.speed.value = S.speed;
     DOM.filt.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === S.filt));
     DOM.togs.querySelectorAll('button').forEach(b => b.classList.toggle('on', !!S.layers[b.dataset.l]));
     const lg = q('#mm-legend'); lg.innerHTML = LEGEND.map(([k, n]) => `<span><canvas data-k="${k}" width="44" height="44"></canvas>${n}</span>`).join('') + '<span>◆ Relic</span><span style="color:#f3c32f">◆ Gold</span><span style="color:#aeb4bb">◆ Stone</span><span style="color:#e0456b">● Berries</span>';
     lg.querySelectorAll('canvas').forEach(cvs => { const c = cvs.getContext('2d'); badge(c, cvs.dataset.k, 22, 22, 40, [150, 144, 132], [58, 52, 44]); });
-    wire(); setTime(S.t); S.inited = true; layout();
+    wire(); setTime(S.t); S.inited = true;
+    if (S.full) { card.classList.add('mm-full'); DOM.fullBtn.textContent = '✕ Exit full screen'; updateHud(true); }
+    layout();
+    if (window.ResizeObserver) new ResizeObserver(() => { if (S.full && DOM && DOM.stage.isConnected && (DOM.stage.clientWidth !== DOM.w || Math.max(120, DOM.stage.clientHeight) !== DOM.h)) layout(); }).observe(DOM.stage);
+    if (!window.__mmKeys) {
+      window.__mmKeys = true;
+      window.addEventListener('scroll', () => { window.__mmScrolled = performance.now(); }, { passive: true });
+      document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.full) setFull(false); });
+      document.addEventListener('keydown', e => {
+        if (!S.full || !DOM) return; const tag = e.target && e.target.tagName;
+        if (e.key === 'Escape') setFull(false);
+        else if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'SELECT') { e.preventDefault(); S.playing ? stop() : play(); }
+        else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && tag !== 'INPUT' && tag !== 'SELECT') { e.preventDefault(); setTime(S.t + (e.key === 'ArrowLeft' ? -30 : 30)); }
+      });
+    }
     if (!window.__mmResize) { window.__mmResize = true; let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (DOM && document.body.contains(DOM.cv)) layout(); }, 120); }); }
   };
   if (CACHE.A === A) go(); else { const stage = card.querySelector('#mm-stage'); stage.style.minHeight = '220px'; stage.insertAdjacentHTML('beforeend', '<div class="loading" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">Drawing the map…</div>'); setTimeout(go, 30); }
