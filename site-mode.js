@@ -20,10 +20,12 @@
   }
   const consoleOn = on === '1';
   window.SiteMode = { preview: true, console: consoleOn };
+  // Console Live is console mode's live page, so Live Games hands over to it
+  if (consoleOn && page === 'live-games.html') { location.replace('console-live.html'); return; }
 
   const nav = document.querySelector('.page-tabs'); if (!nav) return;
-  // Live Games is the everyone view's live page; console mode keeps Console Live (both show while you are on Live Games)
-  if (!consoleOn || page === 'live-games.html') {
+  // Live Games is the everyone view's live page
+  if (!consoleOn) {
     const home = nav.querySelector('a[href="index.html"]');
     if (home && !nav.querySelector('a[href="live-games.html"]')) home.insertAdjacentHTML('afterend', `<a href="live-games.html"${page === 'live-games.html' ? ' class="on"' : ''}>🔴 Live Games</a>`);
   }
@@ -44,7 +46,8 @@
   nav.parentNode.insertBefore(bar, nav);
   bar.querySelector('button').onclick = () => {
     set('as-console', consoleOn ? '0' : '1');
-    const u = new URL(location.href); u.searchParams.delete('console'); u.searchParams.delete('new');
+    // The two live pages swap with the mode; every other page stays where it is
+    const u = new URL(consoleOn && page === 'console-live.html' ? 'live-games.html' : location.href, location.href); u.searchParams.delete('console'); u.searchParams.delete('new');
     location.replace(u.href);
   };
 })();
