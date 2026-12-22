@@ -151,6 +151,7 @@ select:focus{outline:none;border-color:var(--amber);}
     <a href="investigations.html">🕵️ Investigations</a>
     <a href="archive.html">🗄️ Archive</a>
   </nav>
+  <script src="site-mode.js?v=1"></script>
 
   <details class="section">
     <summary>Sept 22 Patch — Full Changelog <span class="summary-hint">every change currently modeled by the site's Current/Sept 22 toggle</span></summary>
@@ -4928,6 +4929,7 @@ document.getElementById('castle-table-status').textContent = 'Temporarily disabl
 // player-data's data/civ-patch-change.json (refreshed weekly by civ_patch_change.py); if the fetch
 // fails the changelog simply renders without it.
 (function () {
+  if (window.SiteMode && !window.SiteMode.console) return;   // these are console games
   const URL = 'https://raw.githubusercontent.com/robbyho-aoe2/player-data/main/data/civ-patch-change.json';
   const stat = (d, lad, civ) => {
     const t = d[lad]; if (!t) return null;
