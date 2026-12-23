@@ -434,11 +434,18 @@ const camOwner = () => (M.P[S.eye] && M.P[S.eye].cam ? M.P[S.eye] : M.P.find(p =
 const RECORDING = 'https://api.ageofempires.com/api/GameStats/AgeII/GetMatchReplay/';
 let readerScript = null;
 function replayReader() {
-  if (window.ReplayOrder && window.ReplayOrder.screens) return Promise.resolve(window.ReplayOrder);
+  if (window.ReplayOrder && window.ReplayOrder.villagers) return Promise.resolve(window.ReplayOrder);
   return readerScript || (readerScript = new Promise((ok, no) => {
-    const sc = document.createElement('script'); sc.src = 'replay-order.js?v=16'; sc.onload = () => ok(window.ReplayOrder); sc.onerror = () => { readerScript = null; no(new Error('could not load the reader')); }; document.head.appendChild(sc);
+    const sc = document.createElement('script'); sc.src = 'replay-order.js?v=17'; sc.onload = () => ok(window.ReplayOrder); sc.onerror = () => { readerScript = null; no(new Error('could not load the reader')); }; document.head.appendChild(sc);
   }));
 }
+// villager counts: recordings are only fetched once someone uses the replay (see vill-count.js)
+function wantCounts() {
+  if (!window.VillCount || !ENV || !M) return;
+  const sh = ENV.share();
+  window.VillCount.want(sh.id, M.P.map(p => ({ num: p.num, pid: p.pid })), replayReader, /console/i.test(sh.ladder));
+}
+function refresh() { if (!DOM || !M || !document.body.contains(DOM.cv)) return; DOM.rosterHtml = null; S.dirty = true; draw(); updateRoster(); if (S.full) updateHud(true); }
 async function loadCam(p, model) {
   const id = ENV.share().id, reader = await replayReader();
   const r = await fetch(`${RECORDING}?gameId=${id}&profileId=${p.pid}&matchId=${id}`);
@@ -672,7 +679,7 @@ const unitWord = n => UNIT_WORDS[n] || n.toLowerCase().replace(/man$/, 'men').re
 // every name on the map view leads to that player's page, in a new tab so the replay stays where it is
 const pageOf = p => p.pid != null && p.pid > 0 ? 'player.html?id=' + p.pid : null;
 const who = (p, inner) => pageOf(p) ? `<a class="mm-link" href="${pageOf(p)}" target="_blank" rel="noopener">${inner}</a>` : inner;
-const countsLine = (p, t) => { const x = playerNow(p, t); return 'vills ' + x.vils + (x.top.length ? ' · ' + unitWord(x.top[0][0]) + ' ' + x.top[0][1] : ''); };
+const countsLine = (p, t) => { const x = playerNow(p, t); return 'vills ' + x.vtxt + (x.top.length ? ' · ' + unitWord(x.top[0][0]) + ' ' + x.top[0][1] : ''); };
 function updateRoster() {
   if (!DOM || !DOM.roster || S.full || S.held) return;
   const html = M.teams.map(tm => `<div>${tm.ps.map(p => `<p><i style="background:${rgbStr(p.col)}"></i><b>${who(p, DOM.esc(p.name))}</b><span>${DOM.esc(countsLine(p, S.t))}</span></p>`).join('')}</div>`).join('');
@@ -688,7 +695,9 @@ function playerNow(p, t) {
   let bank = null; for (const r of p.bank) { if (r.t > t) break; bank = r.res; }
   const m = Math.floor(t / 60); const eapm = p.eapm[m] != null ? p.eapm[m] : (t < 3600 && p.eapm[m - 1] != null ? p.eapm[m - 1] : null);
   const age = ['feudal_age', 'castle_age', 'imperial_age'].filter(k => p.up && p.up[k] != null && p.up[k] <= t).length;
-  return { vils, army, recent, bank, eapm, age, top: Object.entries(types).sort((a, b) => b[1] - a[1]).slice(0, 5), prod: 0, out: p.resign != null && t >= p.resign };
+  let vtxt = String(vils);
+  if (window.VillCount && window.VillCount.has(p.num)) { vils = window.VillCount.at(p.num, t); vtxt = window.VillCount.label(p.num, t); }
+  return { vils, vtxt, army, recent, bank, eapm, age, top: Object.entries(types).sort((a, b) => b[1] - a[1]).slice(0, 5), prod: 0, out: p.resign != null && t >= p.resign };
 }
 function splitBar(label, values, show) {
   const tot = values.reduce((a, b) => a + b, 0);
@@ -703,16 +712,17 @@ function updateHud(force) {
   const rows = M.teams.map(tm => tm.ps.map(p => {
     const x = st[p.i];
     return `<tr${x.out ? ' class="out"' : ''}><td class="mm-who"><i style="background:${rgbStr(p.col)}"></i><b>${who(p, DOM.esc(p.name))}</b> <span>${DOM.esc(p.civ || '')}${x.out ? ' · resigned' : ''}</span></td>
-      <td data-l="Age"><em class="mm-age a${x.age}">${AGES[x.age]}</em></td><td class="n" data-l="Villagers">${x.vils}</td>
+      <td data-l="Age"><em class="mm-age a${x.age}">${AGES[x.age]}</em></td><td class="n" data-l="Villagers">${x.vtxt}</td>
       <td class="n" data-l="Army"><strong>${x.army}</strong><small>${x.recent ? '+' + x.recent : ''}</small></td><td class="n" data-l="Army buildings">${x.prod}</td>
       <td class="n" data-l="Bank">${x.bank == null ? '—' : x.bank.toLocaleString()}</td><td class="n" data-l="eAPM">${x.eapm == null ? '—' : x.eapm}</td>
       <td class="mm-mk"><div>${x.top.map(u => `<span>${DOM.esc(u[0])} <b>${u[1]}</b></span>`).join('') || '<span class="none">No army yet</span>'}</div></td></tr>`;
   }).join('')).join('');
   DOM.hud.innerHTML = splitBar('Army queued', teamSum('army'), v => v) + splitBar('Map held', M.teams.map((tm, i) => S.share ? S.share[i] : 0), v => Math.round(v * 100) + '%') +
-    `<table class="mm-tbl${M.P.length > 4 ? ' many' : ''}"><thead><tr><th>Player</th><th>Age</th><th class="n">Villagers</th><th class="n" title="Military units queued so far; the small number is the last game minute">Army</th><th class="n" title="Barracks, ranges, stables and siege workshops">Army bldgs</th><th class="n">Bank</th><th class="n">eAPM</th><th>Army made</th></tr></thead><tbody>${rows}</tbody></table>`;
+    `<table class="mm-tbl${M.P.length > 4 ? ' many' : ''}"><thead><tr><th>Player</th><th>Age</th><th class="n" title="Villagers trained so far, deaths not subtracted. ~ is an estimate; a plain number comes from that player's own recording.">Villagers</th><th class="n" title="Military units queued so far; the small number is the last game minute">Army</th><th class="n" title="Barracks, ranges, stables and siege workshops">Army bldgs</th><th class="n">Bank</th><th class="n">eAPM</th><th>Army made</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 function setFull(on) {
   if (!DOM) return;
+  if (on) wantCounts();
   S.full = on; DOM.card.classList.toggle('mm-full', on); document.documentElement.style.overflow = on ? 'hidden' : '';
   DOM.fullBtn.textContent = on ? '✕ Exit full screen' : '⛶ Full screen';
   if (on) { updateHud(true); const req = DOM.card.requestFullscreen && DOM.card.requestFullscreen(); if (req && req.catch) req.catch(() => {}); }
@@ -1061,7 +1071,7 @@ function tick(now) {
   if (S.t >= M.dur) { S.t = M.dur; stop(); }
   setTime(S.t); if (S.playing) S.raf = requestAnimationFrame(tick);
 }
-function play() { hideTip(); if (S.t >= M.dur) S.t = 0; S.playing = true; S.last = performance.now(); DOM.play.textContent = '❚❚'; DOM.play.setAttribute('aria-label', 'Pause'); S.raf = requestAnimationFrame(tick); }
+function play() { wantCounts(); hideTip(); if (S.t >= M.dur) S.t = 0; S.playing = true; S.last = performance.now(); DOM.play.textContent = '❚❚'; DOM.play.setAttribute('aria-label', 'Pause'); S.raf = requestAnimationFrame(tick); }
 function stop() { S.playing = false; cancelAnimationFrame(S.raf); if (DOM) { DOM.play.textContent = '▶'; DOM.play.setAttribute('aria-label', 'Play'); } }
 
 function wire() {
@@ -1072,7 +1082,7 @@ function wire() {
   DOM.card.addEventListener('pointerdown', e => { if (e.target.closest('.mm-link')) { S.held = true; window.addEventListener('pointerup', release, { once: true }); window.addEventListener('pointercancel', release, { once: true }); } });
   DOM.shareBtn.onclick = openShare;
   DOM.play.onclick = () => S.playing ? stop() : play();
-  DOM.range.oninput = () => { setTime(+DOM.range.value, true); };
+  DOM.range.oninput = () => { wantCounts(); setTime(+DOM.range.value, true); };
   DOM.speed.onchange = () => { S.speed = +DOM.speed.value; };
   DOM.filt.onclick = e => { const b = e.target.closest('button'); if (!b) return; S.filt = b.dataset.f; DOM.filt.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); draw(); };
   DOM.togs.onclick = e => { const b = e.target.closest('button'); if (!b) return; const l = b.dataset.l; S.layers[l] = !S.layers[l]; b.classList.toggle('on', S.layers[l]);
@@ -1166,5 +1176,5 @@ function mount(env) {
   if (CACHE.A === A) go(); else { const stage = card.querySelector('#mm-stage'); stage.style.minHeight = '220px'; stage.insertAdjacentHTML('beforeend', '<div class="loading" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">Drawing the map…</div>'); setTimeout(go, 30); }
 }
 
-window.MatchMap = { html, mount };
+window.MatchMap = { html, mount, wantCounts, refresh };
 })();
