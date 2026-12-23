@@ -86,7 +86,7 @@
         if (end + 4 > len) break;
         pos = end + 4;
         if (id === 255) break;
-        if (id !== 0 && id !== 1 && id !== 21 && id !== 33 && id !== 101 && id !== 102 && id !== 106 && id !== 107 && id !== 120 && id !== 127 && id !== 128 && id !== 129) continue;
+        if (id !== 0 && id !== 1 && id !== 21 && id !== 33 && id !== 101 && id !== 102 && id !== 106 && id !== 107 && id !== 120 && id !== 127 && id !== 117 && id !== 128 && id !== 129) continue;
         const pid = dv.getInt8(pb), plen = dv.getInt16(pb + 1, true);
         if (length - 1 !== plen + 3) { unsupported++; continue; }
         const r = pb + 3, ids = (at, n) => { const out = []; for (let i = 0; i < n; i++) out.push(dv.getUint32(at + 4 * i, true)); return out; };
@@ -107,6 +107,9 @@
         } else if (id === 102) {
           const sel = dv.getInt16(r, true);
           a = { a: 'BUILD', x: dv.getFloat32(r + 4, true), y: dv.getFloat32(r + 8, true), building: dv.getUint32(r + 12, true), ids: ids(r + 28, sel) };
+        } else if (id === 117) {          // order type 4: take one item out of a building's queue (cancel)
+          const n = dv.getUint32(r, true);
+          if (plen >= 29 && n > 0 && n <= 40 && dv.getUint8(r + 24) === 4 && 29 + 4 * n <= plen) a = { a: 'UNQUEUE', ids: ids(r + plen - 4 * n, n) };
         } else if (id === 129) {
           const sel = dv.getInt16(r, true);
           a = { a: 'DE_QUEUE', unit: dv.getInt16(r + 8, true), amount: dv.getInt16(r + 10, true), ids: ids(r + 16, sel) };
@@ -586,5 +589,15 @@
     return parseBody(rec, new DataView(rec.buffer, rec.byteOffset, rec.byteLength).getUint32(0, true)).views;
   }
 
-  return { load, screens, fromBuffer, analyze, steps, toText, mmss, DETAIL_UNTIL };
+  // villager facts from one recording: the saving player's own "Villager Created" messages (only some clients write them), and every player's cancelled villagers
+  async function villagers(zipBuf) {
+    const rec = await unzipRecord(zipBuf);
+    const p = parseBody(rec, new DataView(rec.buffer, rec.byteOffset, rec.byteLength).getUint32(0, true));
+    const own = {}, cancels = {};
+    for (const a of p.actions) if (a.a === 'DE_QUEUE' && VILLAGER_TYPES.has(a.unit)) (own[a.pid] = own[a.pid] || new Set(a.ids)) && a.ids.forEach(v => own[a.pid].add(v));
+    for (const a of p.actions) if (a.a === 'UNQUEUE' && own[a.pid] && a.ids.some(v => own[a.pid].has(v))) (cancels[a.pid] = cancels[a.pid] || []).push(a.t / 1000);
+    return { recorder: p.views.length ? p.views[0][3] : null, created: p.chat.filter(c => c.m.includes('--Villager Created--')).map(c => c.t / 1000), cancels };
+  }
+
+  return { load, screens, villagers, fromBuffer, analyze, steps, toText, mmss, DETAIL_UNTIL };
 });
