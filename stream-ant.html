@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>Queen ant voice meter</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #1a100a; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+</style>
+</head>
+<body>
+<!--
+  A queen ant that fills with color while a guest without a camera is talking.
+  OBS Browser Source: stream-ant.html?view=<VDO.Ninja view id>   (tick "Control audio via OBS")
+  ?demo=1 pretends someone is talking, to check the look without a guest.
+-->
+<svg viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice" aria-label="Queen ant">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="70%">
+      <stop offset="0" stop-color="#342014"/><stop offset="1" stop-color="#150c07"/>
+    </radialGradient>
+    <linearGradient id="color" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="30">
+      <!-- #FF57B3 is the in-game purple player colour -->
+      <stop offset="0" stop-color="#8a1f77"/><stop offset=".55" stop-color="#ff57b3"/><stop offset="1" stop-color="#ff9fd6"/>
+    </linearGradient>
+    <!-- everything above the level line stays dark; the edge between is soft -->
+    <linearGradient id="empty" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="290">
+      <stop offset="0" stop-color="#0d0705" stop-opacity="1"/><stop offset="1" stop-color="#0d0705" stop-opacity="0"/>
+    </linearGradient>
+
+    <g id="ant">
+      <!-- far legs -->
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="6">
+        <path d="M184 148 L140 176 L86 214 L70 216"/>
+        <path d="M204 156 L238 196 L232 232 L246 238"/>
+        <path d="M220 148 L300 182 L372 228 L392 228"/>
+      </g>
+      <!-- gaster (a queen's is large), waist, thorax, neck -->
+      <path stroke="none" d="M250 146 C252 100 306 78 356 92 C404 106 440 148 450 188 C420 204 372 218 322 208 C276 199 249 178 250 146 Z"/>
+      <ellipse stroke="none" cx="241" cy="148" rx="14" ry="16"/>
+      <path stroke="none" d="M214 140 L232 142 L232 156 L212 154 Z"/>
+      <ellipse stroke="none" cx="192" cy="138" rx="42" ry="30" transform="rotate(14 192 138)"/>
+      <path stroke="none" d="M146 112 L170 118 L164 142 L142 134 Z"/>
+      <!-- head and jaw -->
+      <ellipse stroke="none" cx="124" cy="112" rx="39" ry="36"/>
+      <path stroke="none" d="M94 128 C86 142 90 154 106 156 C100 148 102 142 114 140 Z"/>
+      <!-- near legs -->
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="10">
+        <path d="M172 154 L144 192 L112 238 L92 242"/>
+        <path d="M196 162 L208 204 L188 242 L168 244"/>
+        <path d="M214 156 L268 196 L298 240 L324 242"/>
+      </g>
+      <!-- antennae -->
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="6">
+        <path d="M100 92 L62 58 L28 82"/>
+        <path d="M112 82 L94 40 L58 28"/>
+      </g>
+      <circle stroke="none" cx="28" cy="82" r="5.5"/><circle stroke="none" cx="58" cy="28" r="5.5"/>
+      <!-- crown -->
+      <path stroke="none" d="M114 82 L110 42 L128 58 L140 30 L152 57 L172 42 L164 82 C148 76 130 76 114 82 Z"/>
+      <circle stroke="none" cx="110" cy="40" r="5.5"/><circle stroke="none" cx="140" cy="28" r="6"/><circle stroke="none" cx="172" cy="40" r="5.5"/>
+    </g>
+
+    <mask id="shape" maskUnits="userSpaceOnUse" x="0" y="0" width="480" height="270">
+      <use href="#ant" fill="#fff" stroke="#fff"/>
+    </mask>
+    <filter id="outline" filterUnits="userSpaceOnUse" x="0" y="0" width="480" height="270">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="2" result="big"/>
+      <feFlood flood-color="#c99a55"/><feComposite in2="big" operator="in"/>
+    </filter>
+  </defs>
+
+  <rect width="480" height="270" fill="url(#bg)"/>
+  <use href="#ant" fill="#000" stroke="#000" filter="url(#outline)"/>
+  <g id="glow">
+    <g mask="url(#shape)">
+      <rect width="480" height="270" fill="url(#color)"/>
+      <rect width="480" height="270" fill="url(#empty)"/>
+    </g>
+  </g>
+
+  <!-- crown band, eye and lashes, always visible -->
+  <path d="M116 72 C132 66 146 66 162 72" fill="none" stroke="#e8b95a" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="140" cy="59" r="4" fill="#e8b95a"/>
+  <ellipse cx="108" cy="109" rx="9" ry="11" fill="#f6e7c8"/>
+  <circle cx="106" cy="111" r="6" fill="#1a0d07"/>
+  <circle cx="104" cy="108" r="2" fill="#fff"/>
+  <g fill="none" stroke="#f6e7c8" stroke-width="2.6" stroke-linecap="round">
+    <path d="M101 100 L93 93"/><path d="M107 97 L104 88"/><path d="M114 99 L117 91"/>
+  </g>
+</svg>
+
+<script>
+const params = new URLSearchParams(location.search);
+const view = (params.get('view') || '').replace(/[^A-Za-z0-9_]/g, '');
+const demo = params.get('demo') === '1';
+const grad = document.getElementById('empty');
+const glow = document.getElementById('glow');
+
+const GATE = 6;          // VDO.Ninja loudness below this counts as silence
+let peak = 45;           // the guest's loudest recent level, so quiet and loud mics both fill
+let value = 0, heardAt = 0, messages = 0, level = 0, last = performance.now();
+
+function hear(v) {
+  value = v;
+  peak = Math.max(45, v, peak * 0.998);
+  if (v > GATE) heardAt = performance.now();
+}
+
+if (view) {
+  const frame = document.createElement('iframe');
+  frame.allow = 'autoplay';
+  frame.src = 'https://vdo.ninja/?view=' + view + '&cleanoutput&autoplay&pushloudness';
+  document.body.prepend(frame);                       // sits behind the drawing; it only plays her audio
+  const ask = () => frame.contentWindow && frame.contentWindow.postMessage({ getLoudness: true }, 'https://vdo.ninja');
+  frame.addEventListener('load', ask);
+  setInterval(ask, 5000);                             // again after she drops and rejoins
+  addEventListener('message', e => {
+    if (e.source !== frame.contentWindow || !e.data || e.data.action !== 'loudness') return;
+    const all = Object.values(e.data.loudness || {}).map(Number).filter(Number.isFinite);
+    const v = Number.isFinite(Number(e.data.value)) ? Number(e.data.value) : (all.length ? Math.max(...all) : NaN);
+    if (Number.isFinite(v)) { messages++; hear(v); }
+  });
+}
+
+if (demo) {
+  let t = 0;
+  setInterval(() => { t += 0.1; hear(t % 6 < 3.8 ? 30 + 30 * Math.abs(Math.sin(t * 7)) : 0); }, 100);
+}
+
+function draw(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const talking = now - heardAt < 350;                // bridges the gaps between words
+  const loud = Math.max(0, Math.min(1, (value - GATE) / (peak - GATE)));
+  const target = talking ? 0.6 + 0.4 * loud : 0;
+  level += (target - level) * (1 - Math.exp(-dt / (target > level ? 0.8 : 1.3)));   // rises slowly, sinks slower
+  const y = 276 - level * 258;                        // 276 = empty (below the feet), 18 = full to the crown
+  grad.setAttribute('y1', y - 22); grad.setAttribute('y2', y + 22);
+  glow.style.filter = level > 0.03 ? `drop-shadow(0 0 ${(3 + 9 * level).toFixed(1)}px rgba(255,87,179,${(0.7 * level).toFixed(2)}))` : 'none';
+  window.__ant = { level: +level.toFixed(3), value, messages };
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
