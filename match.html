@@ -161,6 +161,8 @@ details.cc[open]>summary::after{content:'Hide ▴';}
   .page-tabs::-webkit-scrollbar{display:none;}
   .page-tabs a{flex:none;padding:8px 10px;font-size:12px;white-space:nowrap;}
 }
+.vill-btn{font:inherit;font-size:12px;background:transparent;color:inherit;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:5px 12px;cursor:pointer}
+.vill-btn:disabled{cursor:default;opacity:.65}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#100E0C">
@@ -209,7 +211,8 @@ let matchRedraw = () => {};
 function queueRender() { matchRedraw(); }
 </script>
 <script src="scout.js?v=18"></script>
-<script src="match-map.js?v=13"></script>
+<script src="vill-count.js?v=1"></script>
+<script src="match-map.js?v=14"></script>
 <script>
 (function () {
 'use strict';
@@ -385,10 +388,7 @@ function momentsHtml() {
     if (got.length >= 2) { const gap = got[1].an.up[k] - got[0].an.up[k]; if (gap >= 5) out.push(`${label} Age: <b>${esc(got[0].name)}</b> got there first at ${clk(got[0].an.up[k])}, ${clk(gap)} ahead of ${esc(got[1].name)}.`); }
     else if (got.length === 1 && withA.length >= 2 && k !== 'feudal_age') out.push(`Only <b>${esc(got[0].name)}</b> reached the ${label} Age (${clk(got[0].an.up[k])}).`);
   });
-  if (withA.length >= 2) {
-    const v = withA.slice().sort((x, y) => y.an.villagers - x.an.villagers);
-    if (v[0].an.villagers - v[v.length - 1].an.villagers >= 10) out.push(`<b>${esc(v[0].name)}</b> queued ${v[0].an.villagers} villagers against ${v[v.length - 1].an.villagers} for ${esc(v[v.length - 1].name)}.`);
-  }
+  if (villGap(withA) >= 10) out.push(`<span id="vill-line">${villLine(withA)}</span>`);
   teams.forEach(t => {
     const tot = {}; t.players.forEach(p => p.an && p.an.units.forEach(u => { if (!ECO_UNITS.has(u.name)) tot[u.name] = (tot[u.name] || 0) + u.n; }));
     const top = Object.entries(tot).sort((a, b) => b[1] - a[1]).slice(0, 3);
@@ -396,6 +396,31 @@ function momentsHtml() {
   });
   if (!out.length) return '';
   return `<div class="card"><h2>Key moments</h2><p class="desc">Read from the recording's commands: what each player ordered, and when.</p><ul class="moments">${out.map(s => `<li>${s}</li>`).join('')}</ul></div>`;
+}
+
+// ---------- villagers: estimated from orders, exact where a recording says (vill-count.js) ----------
+const villNum = p => window.VillCount && window.VillCount.has(p.an.num) ? window.VillCount.at(p.an.num) : p.an.villagers;
+const villCell = p => window.VillCount && window.VillCount.has(p.an.num) ? `<span data-vill="${p.an.num}">${window.VillCount.label(p.an.num)}</span>` : p.an.villagers;
+const byVills = list => list.slice().sort((x, y) => villNum(y) - villNum(x));
+const villGap = list => { if (list.length < 2) return 0; const v = byVills(list); return villNum(v[0]) - villNum(v[v.length - 1]); };
+function villLine(list) {
+  const v = byVills(list), a = v[0], b = v[v.length - 1];
+  return `<b>${esc(a.name)}</b> trained ${villCell(a)} villagers against ${villCell(b)} for ${esc(b.name)}.`;
+}
+function villButton() {
+  const st = window.VillCount && window.VillCount.state(), all = players.filter(p => p.an).every(p => window.VillCount && window.VillCount.exact(p.an.num));
+  return st === 'loading' ? 'Reading recordings…' : st === 'done' ? (all ? 'All counts are exact' : 'No more exact counts in the recordings') : 'Check recordings for exact counts';
+}
+function paintVills() {
+  document.querySelectorAll('[data-vill]').forEach(el => { el.textContent = window.VillCount.label(+el.dataset.vill); });
+  const line = document.getElementById('vill-line'); if (line) line.innerHTML = villLine(players.filter(p => p.an));
+  const btn = document.getElementById('vill-exact'); if (btn) { btn.textContent = villButton(); btn.disabled = window.VillCount.state() !== 'idle'; }
+  if (window.MatchMap) window.MatchMap.refresh();
+}
+function villStart() {
+  if (analysisState !== 'ok' || !window.VillCount) return;
+  const s = window.VillCount.init(A);
+  if (!s.hooked) { s.hooked = true; window.VillCount.onChange(paintVills); }
 }
 
 // ---------- by the numbers ----------
@@ -407,10 +432,11 @@ function numbersHtml() {
     return `<tr><td>${label}</td>${vals.map(v => v == null ? '<td class="n">—</td>' : `<td class="n">${clk(v)}${best != null && ps.length > 1 ? (v === best ? '<span class="dl best">first</span>' : `<span class="dl">+${clk(v - best)}</span>`) : ''}</td>`).join('')}</tr>`;
   };
   const row = (label, f) => `<tr><td>${label}</td>${ps.map(p => `<td class="n">${f(p.an, p)}</td>`).join('')}</tr>`;
-  return `<div class="card"><h2>By the numbers</h2><p class="desc">Age-up times are when the age arrived on the game clock. The grey gap is how far behind the fastest player they were.</p>
+  return `<div class="card"><h2>By the numbers</h2><p class="desc">Age-up times are when the age arrived on the game clock. The grey gap is how far behind the fastest player they were. Villagers are the number trained, deaths not subtracted: <b>~</b> is an estimate from the orders given, a plain number comes from that player's own recording.</p>
+    <p class="desc"><button type="button" class="vill-btn" id="vill-exact"${window.VillCount && window.VillCount.state() !== 'idle' ? ' disabled' : ''}>${villButton()}</button></p>
     <div class="scroll"><table class="st"><thead><tr><th></th>${head}</tr></thead><tbody>
     ${ageRow('feudal_age', 'Reached Feudal Age')}${ageRow('castle_age', 'Reached Castle Age')}${ageRow('imperial_age', 'Reached Imperial Age')}
-    ${row('Villagers queued', a => a.villagers)}${row('Town Centers', a => a.tcs)}
+    ${row('Villagers trained', (a, p) => villCell(p))}${row('Town Centers', a => a.tcs)}
     ${row('Military buildings', a => a.milBuildings)}${row('First military building', a => a.firstMil ? `${esc(a.firstMil.name)} · ${clk(a.firstMil.t)}` : '—')}
     ${row('Castles built', a => a.castles)}${row('Market trades', a => a.trades)}${row('Average eAPM', a => a.eapmAvg != null ? a.eapmAvg : '—')}
     ${row('Objects at the end', a => a.last ? a.last.obj : '—')}${row('Resources held at the end', a => a.last ? a.last.res.toLocaleString() : '—')}
@@ -613,10 +639,12 @@ const mapEnv = () => ({ A, players, teams, secs, clk, esc, vivid, share: () => (
 function mapHtml() { return window.MatchMap ? window.MatchMap.html(mapEnv()) : ''; }
 function render() {
   document.title = (teams.length ? teams.map(names).join(' vs ') + ' · ' : '') + (M.mapName || 'Match') + ' — AoE2 Auto Scout';
+  villStart();
   app.innerHTML = heroHtml() + (analysisState === 'ok' ? momentsHtml() + numbersHtml() + mapHtml() + chartsHtml() + unitsHtml() + boHtml() + chatHtml() : analysisNote()) + settingsHtml() +
     `<p class="credit">Match details and replay analysis come from <a href="https://www.aoe2companion.com" target="_blank" rel="noopener">AoE2 Companion</a>, which reads each recording's list of commands. That is a good guide but not exact: the recording does not say when buildings are destroyed, and some numbers are estimates.</p>`;
   wire(); paintCharts(); fitScrollers();
   if (analysisState === 'ok' && window.MatchMap) window.MatchMap.mount(mapEnv());
+  const vb = document.getElementById('vill-exact'); if (vb) vb.onclick = () => window.MatchMap && window.MatchMap.wantCounts();
   if (location.hash === '#chat' && !render.jumped && analysisState === 'ok') { render.jumped = true; const c = document.getElementById('chat'); if (c) c.scrollIntoView(); }
 }
 function fitScrollers() {
