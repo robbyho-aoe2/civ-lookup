@@ -327,7 +327,7 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
     <div class="statusbar"><span id="status"><span class="dot"></span>Loading…</span></div>
     <div id="notice"></div>
     <div id="queue-box" hidden></div>
-    <div id="active-wrap">
+    <div id="active-wrap" hidden>
       <div class="active-head"><div class="sec-title" id="active-title">Active players now</div>
         <label style="font-size:11px;color:var(--text3)">finished a game in the last <select id="active-min"><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label></div>
       <div class="active-note">Players who just finished a game and are not in one now, so they may be searching for the next. It is a guess from recent games; the queue list shows who is actually searching.</div>
@@ -363,6 +363,7 @@ const SOCKET = 'wss://socket.aoe2companion.com/listen';
 const ROSTER_URL = 'https://raw.githubusercontent.com/robbyho-aoe2/player-data/main/data/console-roster.json';
 const KEY = 'autoscout-cl-1', ME_KEY = 'autoscout-cl-me', FOLLOW_KEY = 'autoscout-follow-1';
 const MAX_IDS = 4500, ACTIVE_DAYS = 180, STALE_LIVE_MS = 4 * 3600 * 1000;
+const SHOW_ACTIVE = false;   // the "Active players now" list is off (the queue list replaced it); true brings it back
 const PRESETS = { top: { min1: 1800, max1: 4000, minT: 1600, maxT: 4000 }, all: { min1: 0, max1: 4000, minT: 0, maxT: 4000 } };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
@@ -1119,6 +1120,7 @@ function noteFinish(m, t) {
   });
 }
 async function backfillRecent() {
+  if (!SHOW_ACTIVE) return;   // only feeds the Active players list
   // one pass over the most recent games of the top watched players, so the list is not empty right after opening the page
   const ids = watched.map(x => x.id).filter(id => !backfilled.has(id)).slice(0, BACKFILL_MAX);
   ids.forEach(id => backfilled.add(id));
@@ -1148,6 +1150,8 @@ async function backfillRecent() {
   }
 }
 function renderActive() {
+  $('active-wrap').hidden = !SHOW_ACTIVE;
+  if (!SHOW_ACTIVE) return;
   const win = (cfg.activeMin || 15) * 60000, now = Date.now();
   const inGame = new Set();
   matches.forEach(m => { if (!m.finished) matchPlayers(m).forEach(pl => inGame.add(pl.profileId)); });
