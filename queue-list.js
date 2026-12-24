@@ -1,9 +1,11 @@
 // "In queue now": who is searching for a ranked match, from AoE2 Companion's live queue feed.
 // Console Live lists console players; Live Games lists you and the players you follow.
+// When a search finds a match the player stays listed as "Game found" until the feed says the game started.
 (function () {
   const SOCKET = 'wss://socket.aoe2companion.com/listen?handler=queueing';
   const MAX_WAIT = 30 * 60000;                       // older entries are dropped, in case the message saying they left was missed
   const API = 'https://data.aoe2companion.com/api';
+  const MAX_FOUND = 4 * 60000;                       // a found game normally starts within two minutes
   const RETRY = [1000, 2000, 5000, 10000, 30000];
   const ratingText = (value, party) => (value > 0 ? (party ? 'Team ' : '1v1 ') + value : party ? 'no team rating' : 'no 1v1 rating');
 
@@ -31,6 +33,10 @@
 .q-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:6px}
 .q-row{display:flex;align-items:center;gap:10px;min-width:0;background:#1F1A15;border:1px solid #362E24;border-left:3px solid #362E24;border-radius:8px;padding:7px 10px;color:#EDE8DD;font-size:13px}
 .q-row.near{border-left-color:#fbbf24}.q-row.mine{border-left-color:#4ade80}
+.q-row.found{border-color:#7A5F1E;background:#2A2213;border-left:3px solid #fbbf24}
+.q-row.found.mine{border-left-color:#4ade80}
+.q-p.split{border-top:1px solid #4A3F2C;padding-top:4px;margin-top:2px}
+.q-found{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#fbbf24;white-space:nowrap}
 .q-who{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .q-p{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
 .q-p a{color:#EDE8DD;text-decoration:none;font-weight:600;overflow:hidden;text-overflow:ellipsis}.q-p a:hover{color:#4ade80}
@@ -69,8 +75,9 @@
       const d = e.data || {};
       if (!d.id) return;
       if (e.type === 'queueingRemoved') { entries.delete(d.id); return; }
-      const next = Object.assign({}, entries.get(d.id), d);
-      if (next.status === 'queueing') entries.set(d.id, next); else entries.delete(d.id);
+      const next = Object.assign({ seen: Date.now() }, entries.get(d.id), d);
+      // 'queueing' is a search; 'matched' is the game it found, sent under its own id and removed when that game starts or is cancelled
+      if (next.status === 'queueing' || next.status === 'matched') entries.set(d.id, next); else entries.delete(d.id);
     }
 
     // team rating for a group, 1v1 for someone alone; console ladders for a console player, PC ladders otherwise
@@ -80,19 +87,46 @@
       const con = 'rm_1v1_console' in l || 'rm_team_console' in l;
       return ratingText(l[(party ? 'rm_team' : 'rm_1v1') + (con ? '_console' : '')], party);
     }
+    const playerLine = (p, split) => `<div class="q-p${split ? ' split' : ''}">${p.icon || ''}<a href="player.html?id=${Number(p.id)}">${esc(p.name)}</a><em>${esc(p.text || '')}</em></div>`;
+    const flags = players => ({ mine: players.some(p => p.mine), near: players.some(p => p.near) });
+    const order = (a, b) => b.mine - a.mine || b.near - a.near;
+
+    // games that were just found: both players of a 1v1, otherwise the listed players of the game, grouped by side
+    function foundRows() {
+      return [...entries.values()]
+        .filter(x => x.status === 'matched' && Date.now() - x.seen < MAX_FOUND && (x.players || []).some(p => opt.keep(p)))
+        .map(x => {
+          const team = x.players.length > 2 || /team/.test(x.leaderboard || '');
+          const players = x.players.filter(p => x.players.length === 2 || opt.keep(p)).sort((a, b) => a.team - b.team).map(p => {
+            const base = opt.player(p, team, () => '');   // the game carries its own ratings, so no profile look-up here
+            const text = p.rating > 0 ? (base.mine && /^you/.test(base.text || '') ? 'you · ' : '') + ratingText(p.rating, team) : base.text;
+            return Object.assign({ id: p.profileId, name: p.name, side: p.team }, base, { text });
+          });
+          return Object.assign({ map: x.mapName, team, players, ids: x.players.map(p => p.profileId), at: x.seen }, flags(players));
+        })
+        .sort((a, b) => order(a, b) || b.at - a.at);
+    }
+    function searchRows(taken) {
+      return [...entries.values()]
+        .filter(x => x.status === 'queueing' && Date.now() - Date.parse(x.queueingSince) < MAX_WAIT
+          && (x.players || []).some(p => opt.keep(p)) && !(x.players || []).some(p => taken.has(p.profileId)))
+        .map(x => { const party = x.players.length > 1, players = x.players.map(p => Object.assign({ id: p.profileId, name: p.name }, opt.player(p, party, () => fromProfile(p.profileId, party)))); return Object.assign({ since: x.queueingSince, party, players }, flags(players)); })
+        .sort((a, b) => order(a, b) || Date.parse(a.since) - Date.parse(b.since));
+    }
     function draw() {
       box.hidden = !enabled || !asked;
       if (box.hidden) { box.innerHTML = ''; return; }
-      const rows = [...entries.values()]
-        .filter(x => Date.now() - Date.parse(x.queueingSince) < MAX_WAIT && (x.players || []).some(p => opt.keep(p)))
-        .map(x => { const party = x.players.length > 1, players = x.players.map(p => Object.assign({ id: p.profileId, name: p.name }, opt.player(p, party, () => fromProfile(p.profileId, party)))); return { since: x.queueingSince, party, players, mine: players.some(p => p.mine), near: players.some(p => p.near) }; })
-        .sort((a, b) => b.mine - a.mine || b.near - a.near || Date.parse(a.since) - Date.parse(b.since));
+      const found = foundRows(), rows = searchRows(new Set(found.flatMap(r => r.ids)));
+      const foundHtml = found.map(r => `<div class="q-row found${r.mine ? ' mine' : ''}"><div class="q-who">` +
+        r.players.map((p, i) => playerLine(p, i > 0 && p.side !== r.players[i - 1].side)).join('') +
+        `</div><div class="q-side"><span class="q-found">Game found</span><span class="q-tag">${esc([r.map, r.team ? 'Team game' : '1v1'].filter(Boolean).join(' · '))}</span></div></div>`).join('');
+      const searchHtml = rows.map(r => `<div class="q-row${r.mine ? ' mine' : r.near ? ' near' : ''}"><div class="q-who">` +
+        r.players.map(p => playerLine(p)).join('') +
+        `</div><div class="q-side"><span class="q-time" data-since="${esc(r.since)}" title="Time in the queue">${waited(r.since)}</span>${r.party ? '<span class="q-tag">Team search</span>' : ''}</div></div>`).join('');
       box.innerHTML = `<div class="q-title">In queue now${live ? ` (${rows.length})` : ''}</div><div class="q-note">${esc(opt.note())}</div>` + (
         !live ? '<div class="q-empty">Connecting to the queue…</div>'
-        : !rows.length ? `<div class="q-empty">${esc(opt.empty())}</div>`
-        : '<div class="q-list">' + rows.map(r => `<div class="q-row${r.mine ? ' mine' : r.near ? ' near' : ''}"><div class="q-who">` +
-            r.players.map(p => `<div class="q-p">${p.icon || ''}<a href="player.html?id=${Number(p.id)}">${esc(p.name)}</a><em>${esc(p.text || '')}</em></div>`).join('') +
-            `</div><div class="q-side"><span class="q-time" data-since="${esc(r.since)}" title="Time in the queue">${waited(r.since)}</span>${r.party ? '<span class="q-tag">Team search</span>' : ''}</div></div>`).join('') + '</div>');
+        : !rows.length && !found.length ? `<div class="q-empty">${esc(opt.empty())}</div>`
+        : `<div class="q-list">${foundHtml}${searchHtml}</div>`);
       if (window.tagImposters) window.tagImposters(box);
     }
 
