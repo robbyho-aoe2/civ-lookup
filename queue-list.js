@@ -52,6 +52,8 @@
   // box: where to draw. opt.ids(): ids to ask for, or null for the whole queue. opt.keep(player): list this player's party?
   // opt.player(player, party, lookUp): { text, icon, mine, near }. party: in a group, so it is a team search. lookUp() is the rating
   // line from the player's profile. opt.note(): line under the heading. opt.empty(): text when nobody is searching.
+  // opt.max: most cards to draw (found games first). opt.perCard: most names on a card, the rest counted as "+2".
+  // opt.plain: team ratings as a bare number, for narrow cards that already say it is a team game.
   function create(box, opt) {
     const entries = new Map();
     let ws = null, timer = null, tries = 0, asked = '', live = false, enabled = false;
@@ -89,6 +91,10 @@
     }
     const playerLine = (p, split) => `<div class="q-p${split ? ' split' : ''}">${p.icon || ''}<a href="player.html?id=${Number(p.id)}">${esc(p.name)}</a><em>${esc(p.text || '')}</em></div>`;
     const flags = players => ({ mine: players.some(p => p.mine), near: players.some(p => p.near) });
+    function cardLines(players, sides) {
+      const shown = players.slice(0, opt.perCard || players.length), more = players.length - shown.length;
+      return shown.map((p, i) => playerLine(more && i === shown.length - 1 ? Object.assign({}, p, { text: `${p.text || ''} +${more}`.trim() }) : p, sides && i > 0 && p.side !== shown[i - 1].side)).join('');
+    }
     const order = (a, b) => b.mine - a.mine || b.near - a.near;
 
     // games that were just found: both players of a 1v1, otherwise the listed players of the game, grouped by side
@@ -99,7 +105,7 @@
           const team = x.players.length > 2 || /team/.test(x.leaderboard || '');
           const players = x.players.filter(p => x.players.length === 2 || opt.keep(p)).sort((a, b) => a.team - b.team).map(p => {
             const base = opt.player(p, team, () => '');   // the game carries its own ratings, so no profile look-up here
-            const text = p.rating > 0 ? (base.mine && /^you/.test(base.text || '') ? 'you · ' : '') + ratingText(p.rating, team) : base.text;
+            const text = p.rating > 0 ? (base.mine && /^you/.test(base.text || '') ? 'you · ' : '') + (team && opt.plain ? p.rating : ratingText(p.rating, team)) : base.text;
             return Object.assign({ id: p.profileId, name: p.name, side: p.team }, base, { text });
           });
           return Object.assign({ map: x.mapName, team, players, ids: x.players.map(p => p.profileId), at: x.seen }, flags(players));
@@ -117,11 +123,12 @@
       box.hidden = !enabled || !asked;
       if (box.hidden) { box.innerHTML = ''; return; }
       const found = foundRows(), rows = searchRows(new Set(found.flatMap(r => r.ids)));
-      const foundHtml = found.map(r => `<div class="q-row found${r.mine ? ' mine' : ''}"><div class="q-who">` +
-        r.players.map((p, i) => playerLine(p, i > 0 && p.side !== r.players[i - 1].side)).join('') +
+      const max = opt.max || Infinity;
+      const foundHtml = found.slice(0, max).map(r => `<div class="q-row found${r.mine ? ' mine' : ''}"><div class="q-who">` +
+        cardLines(r.players, true) +
         `</div><div class="q-side"><span class="q-found">Game found</span><span class="q-tag">${esc([r.map, r.team ? 'Team game' : '1v1'].filter(Boolean).join(' · '))}</span></div></div>`).join('');
-      const searchHtml = rows.map(r => `<div class="q-row${r.mine ? ' mine' : r.near ? ' near' : ''}"><div class="q-who">` +
-        r.players.map(p => playerLine(p)).join('') +
+      const searchHtml = rows.slice(0, Math.max(0, max - found.length)).map(r => `<div class="q-row${r.mine ? ' mine' : r.near ? ' near' : ''}"><div class="q-who">` +
+        cardLines(r.players) +
         `</div><div class="q-side"><span class="q-time" data-since="${esc(r.since)}" title="Time in the queue">${waited(r.since)}</span>${r.party ? '<span class="q-tag">Team search</span>' : ''}</div></div>`).join('');
       box.innerHTML = `<div class="q-title">In queue now${live ? ` (${rows.length})` : ''}</div><div class="q-note">${esc(opt.note())}</div>` + (
         !live ? '<div class="q-empty">Connecting to the queue…</div>'
