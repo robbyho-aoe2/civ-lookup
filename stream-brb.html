@@ -83,6 +83,21 @@
   .vs { color: var(--dim); font-weight: 500; margin: 0 4px; }
   .empty { padding: 34px 6px; font: 500 20px 'Segoe UI', sans-serif; color: var(--dim); }
 
+  /* ---- who is searching right now (queue-list.js draws it; these override its page-sized styles) */
+  #queue { margin: 14px 0 0; }
+  #queue .q-title { margin: 0 0 10px; padding-bottom: 10px; border-bottom: 1px solid rgba(150,102,34,.8); font: 700 19px 'Segoe UI', sans-serif; letter-spacing: .24em; color: var(--cream); }
+  #queue .q-note { display: none; }
+  #queue .q-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  #queue .q-row { height: 70px; box-sizing: border-box; padding: 6px 14px; border-radius: 4px; background: rgba(0,0,0,.3); border-color: rgba(150,102,34,.6); color: var(--cream); }
+  #queue .q-row.near { border-left-color: var(--gold); }
+  #queue .q-row.found { background: rgba(150,102,34,.28); border-color: var(--gold); }
+  #queue .q-p a { color: var(--cream); font-size: 19px; }
+  #queue .q-p em { color: var(--dim); font-size: 14px; white-space: nowrap; }
+  #queue .q-time { color: #9BE3B0; font-size: 21px; }
+  #queue .q-found { color: var(--gold); font-size: 16px; }
+  #queue .q-tag { color: var(--dim); font-size: 11px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+  #queue .q-empty { color: var(--dim); font-size: 19px; padding: 8px 6px; }
+
   /* ---- chat panel (left, under the branding): the Restream chat Browser Source in OBS sits on top of it */
   #chatbox { display: none; }
   #root.chat #chatbox { display: block; position: absolute; left: 70px; top: 640px; width: 600px; height: 362px; box-sizing: border-box;
@@ -126,8 +141,10 @@
       <div class="col"><h3>Top live 1v1s <em>highest rated first</em></h3><div id="live"></div></div>
       <div class="col"><h3>Just finished <em>last 45 min</em></h3><div id="done"></div></div>
     </div>
+    <div id="queue"></div>
   </div>
 </div>
+<script src="queue-list.js?v=4"></script>
 <script>
 // ---------------------------------------------------------------- config
 const API = 'https://data.aoe2companion.com/api';
@@ -137,7 +154,7 @@ const LIST_URL = 'ticker-players.json';
 const Q = new URLSearchParams(location.search);
 const DEMO = Q.has('demo'), TOP_N = +(Q.get('top') || 300);
 const RESULT_KEEP_MS = 45 * 60 * 1000, STALE_LIVE_MS = 4 * 3600 * 1000;
-const SOCK_CHUNK = 1500, MAX_IDS = 4500, ACTIVE_DAYS = 180, BACKFILL_IDS = 220, ROWS = 6;
+const SOCK_CHUNK = 1500, MAX_IDS = 4500, ACTIVE_DAYS = 180, BACKFILL_IDS = 220, ROWS = 4;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const matchPlayers = m => m.players || (m.teams ? m.teams.flatMap(t => t.players || []) : []);
 function groupTeams(players) {
@@ -305,6 +322,26 @@ viewers(); setInterval(viewers, 30000);
 function fit() { const r = $('root'); const k = Math.min(innerWidth / 1920, innerHeight / 1080); r.style.transform = `scale(${k})`; document.body.style.height = (1080 * k) + 'px'; }
 if (Q.has('fit')) { fit(); addEventListener('resize', fit); }
 
+// ---------------------------------------------------------------- ranked queue: console players searching, and games just found
+function startQueue() {
+  if (!window.QueueList) return;
+  if (DEMO) demoQueue();
+  QueueList.create($('queue'), {
+    ids: () => null,
+    keep: p => rosterR.has(p.profileId),
+    player: (p, party) => { const r = rosterR.get(p.profileId), v = r ? (party ? r[1] : r[0]) : 0; return { text: !r ? '' : party && v > 0 ? String(v) : QueueList.ratingText(v, party), near: v >= (party ? 1600 : 1800) }; },
+    note: () => '', empty: () => 'No console players are searching right now.',
+    max: 6, perCard: 2, plain: true,
+  }).set(true);
+}
+function demoQueue() {   // made-up queue for ?demo=1: stands in for the socket, which the rest of the demo does not use
+  const who = (id, name, rating, team) => { rosterR.set(id, [rating, rating - 200]); return { profileId: id, name, rating, team }; };
+  const ago = s => new Date(Date.now() - s * 1000).toISOString();
+  const list = [{ id: 'm_1', status: 'matched', leaderboard: 'rm_1v1_console', mapName: 'Arena', players: [who(1, 'volcanloup', 2304, 0), who(2, 'carefultulip', 2110, 1)] }]
+    .concat(['Chucky3780', 'ItsGutsAoE', 'Otaku7812', 'Calderwood91'].map((n, i) => ({ id: 'q_' + i, status: 'queueing', queueingSince: ago(20 + i * 37), players: [who(10 + i, n, 1900 - i * 120, 0)] })));
+  window.WebSocket = class { constructor() { setTimeout(() => { this.onopen(); this.onmessage({ data: JSON.stringify(list.map(data => ({ type: 'queueingAdded', data }))) }); }, 100); } close() {} };
+}
+
 // ---------------------------------------------------------------- start
 async function start() {
   if (DEMO) return demo();
@@ -335,7 +372,7 @@ function demo() {
   for (let i = 0; i < 12; i++) live.set('d' + i, mk(i, i < 9 ? 1 : 2, 2300 - i * 85));
   for (let i = 0; i < 6; i++) { const m = mk(40 + i, i % 3 === 2 ? 2 : 1, 2150 - i * 90); m.players.forEach(p => { p.won = p.team === 1; topIdSet.add(p.profileId); }); addResult(m, Date.now() - (i * 5 + 1) * 60000); }
 }
-start(); render();
+startQueue(); start(); render();
 </script>
 </body>
 </html>
