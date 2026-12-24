@@ -120,6 +120,8 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 .g-tip b{color:var(--text);font-weight:600;}
 .g-tip div+div{margin-top:4px;}
 .g-tipnote{grid-column:1/-1;font-size:10.5px;color:var(--text3);}
+.g-tips.one{grid-template-columns:1fr;}
+.my-tips{margin:8px 0;}
 .g-sugrow{grid-column:1/-1;font-size:10.5px;}
 .g-sugbtn{font:inherit;background:none;border:0;padding:0;color:var(--text2);text-decoration:underline;text-underline-offset:2px;cursor:pointer;}
 .g-sugbtn:hover{color:var(--amberL);}
@@ -530,9 +532,31 @@ function myLiveGame() {
   }
   return best;
 }
+// Your own game, in the card at the top: the same "How to play" tips, and in a team game your civ against each of theirs.
+const myTipsOpen = new Set();   // matchIds
+function teamTipPanel(p, opps, map) {
+  const a = pbOf(p.civName), foes = [...new Map(opps.map(q => [pbName(q.civName), q])).values()];
+  const fc = FAST_CASTLE_MAPS.some(n => (map || '').toLowerCase().includes(n.toLowerCase()));
+  return `<div class="g-tip"><h4>Playing ${esc(pbName(p.civName))}</h4><div><b>Open:</b> ${esc(a.o)}</div>` +
+    (fc ? `<div><b>Safe map, a Fast Castle works:</b> skip Feudal units and go up.</div>` : '') + mapTipsHtml(map) +
+    foes.map(q => `<div><b>Defend:</b> ${pbDefend(p.civName, q.civName)}</div>`).join('') + `</div>`;
+}
+function myTips({ m, pl, mine }) {
+  const myTeam = groupTeams(pl).find(t => t.some(p => p.profileId === mine.profileId)) || [];
+  const opps = pl.filter(p => !myTeam.includes(p) && p.civName && pbOf(p.civName));
+  if (!myTeam.length || !opps.length || !mine.civName || !pbOf(mine.civName)) return '';
+  const open = myTipsOpen.has(m.matchId), duel = pl.length === 2;
+  return `<div class="g-tipsrow my-tips"><button type="button" class="g-tipsbtn" data-id="${m.matchId}">${open ? 'Hide tips' : 'How to play this matchup'}</button></div>` +
+    (open ? `<div class="g-tips my-tips${duel ? '' : ' one'}">${duel ? tipPanel(mine, opps[0], m.mapName) + tipPanel(opps[0], mine, m.mapName) : teamTipPanel(mine, opps, m.mapName)}` +
+      `<div class="g-tipnote">Rules of thumb from each civ's strengths, not a build order.${duel ? '' : ' Openings come from 1v1 games, so adjust for your team and map.'}</div></div>` : '');
+}
 function scoutCard() {
   const g = myLiveGame();
-  return g ? scoutReport(g, true) : '';
+  if (!g) return '';
+  const report = scoutReport(g, true), tips = report ? myTips(g) : '';
+  if (!tips) return report;
+  const at = report.indexOf('</div>', report.indexOf('class="sc-head"')) + 6;   // right under the heading, above the long report
+  return at < 6 ? tips + report : report.slice(0, at) + tips + report.slice(at);
 }
 // A one-line win chance for any ranked console game, from ratings and civs only, so it costs no extra requests. It uses a
 // player's saved game history too when it is already loaded (for example after pressing Scout on that game).
@@ -582,13 +606,17 @@ const MAP_TIPS = [
   { map: 'arena', text: 'Defense first. Scout in front of your base and prepare for a Castle drop; if one is coming, use Mangonels and build inside your walls.' },
 ];
 const mapTipsHtml = map => MAP_TIPS.filter(t => (map || '').toLowerCase().includes(t.map)).map(t => `<div><b>${esc(map)}:</b> ${esc(t.text)}</div>`).join('');
+function pbDefend(ownCiv, theirCiv) {
+  const b = pbOf(theirCiv), bn = pbName(theirCiv);
+  return b.f === 'boom' ? `${esc(bn)} play a slow, defensive game, so prepare ${pbCounter('boom', ownCiv)}.`
+    : `${esc(bn)} have ${esc(pbPhrase(b.t))}, so prepare ${pbCounter(b.f, ownCiv)}.`;
+}
 function tipPanel(p, q, map) {
   const a = pbOf(p.civName), b = pbOf(q.civName), an = pbName(p.civName), bn = pbName(q.civName);
   const sure = a.c === 'L' || b.c === 'L' ? 'L' : (a.c === 'M' || b.c === 'M' ? 'M' : 'H');
   const chip = { H: 'sure', M: 'fair guess', L: 'rough guess' }[sure];
   const fc = FAST_CASTLE_MAPS.some(n => (map || '').toLowerCase().includes(n.toLowerCase()));
-  const defend = b.f === 'boom' ? `${esc(bn)} play a slow, defensive game, so prepare ${pbCounter('boom', p.civName)}.`
-    : `${esc(bn)} have ${esc(pbPhrase(b.t))}, so prepare ${pbCounter(b.f, p.civName)}.`;
+  const defend = pbDefend(p.civName, q.civName);
   return `<div class="g-tip"><h4>Playing ${esc(an)}<span class="cf ${sure}" title="How sure the playbook is about these two civs">${chip}</span></h4>` +
     `<div><b>Open:</b> ${esc(a.o)}</div>` + (fc ? `<div><b>Safe map, a Fast Castle works:</b> skip Feudal units and go up.</div>` : '') + mapTipsHtml(map) + `<div><b>Defend:</b> ${defend}</div></div>`;
 }
@@ -685,6 +713,11 @@ function lobbyCard(id) {
 }
 
 // ---- rendering ----
+$('scout').addEventListener('click', e => {
+  const t = e.target.closest('.g-tipsbtn'); if (!t) return;
+  const id = Number(t.dataset.id); if (myTipsOpen.has(id)) myTipsOpen.delete(id); else myTipsOpen.add(id);
+  renderScout();
+});
 $('games').addEventListener('click', e => {
   const pl = e.target.closest('.g-pill');   // suggestion box pills: which side the plan is for, and the four questions
   if (pl) {
