@@ -486,6 +486,22 @@ function requestTrackingUrl(name, id) {
   return `${TRACKING_FORM_BASE}?${params.toString()}`;
 }
 const LIVE_PAGE_CAP = 25; // ~500 matches — bounded so an on-demand lookup stays fast
+
+// AoE2 Companion limits how fast one visitor may ask (429) and is sometimes unavailable for a moment (503), so wait and ask
+// again instead of giving up. A refusal can also arrive as a plain network error. onWait(seconds) lets the page say so.
+async function apiFetch(url, onWait, waits = [3000, 6000, 12000]) {
+  for (let i = 0; ; i++) {
+    let res = null, err = null;
+    try { res = await fetch(url); } catch (e) { err = e; }
+    if (res && res.status !== 429 && res.status < 500) return res;
+    if (i >= waits.length) { if (res) return res; throw err; }
+    const asked = res && Number(res.headers.get('retry-after'));
+    const wait = asked > 0 ? Math.min(asked, 20) * 1000 : waits[i];
+    if (onWait) onWait(Math.round(wait / 1000));
+    await new Promise(r => setTimeout(r, wait));
+  }
+}
+const companionDown = res => `AoE2 Companion, where this data comes from, is not answering right now${res ? ` (error ${res.status})` : ''}. Try again in a minute.`;
 const LADDER_MAP = {
   '1v1 Random Map (Console)':     '1v1 Console',
   '1v1 Random Map (Controller)':  '1v1 Console',
@@ -512,7 +528,7 @@ async function loadLadderRanks() {
     await Promise.all(Object.keys(PROFILE_LADDER_MAP).map(async lb => {
       const rows = [];
       for (const page of [1, 2]) {   // the API serves 100 a page
-        try { const j = await (await fetch(`${API}/leaderboards/${lb}?page=${page}&perPage=100`)).json(); (j.players || []).forEach(p => rows.push([p.profileId, p.rank])); } catch (e) { break; }
+        try { const res = await apiFetch(`${API}/leaderboards/${lb}?page=${page}&perPage=100`); if (!res.ok) break; const j = await res.json(); (j.players || []).forEach(p => rows.push([p.profileId, p.rank])); } catch (e) { break; }
       }
       if (rows.length) data[lb] = rows;
     }));
@@ -619,7 +635,7 @@ function extractMatchLive(raw, pid) {
 async function liveTopUpTracked(entry, player) {
   const numId = Number(entry.profileId);
   const bust = Date.now();
-  const getJson = url => fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  const getJson = url => apiFetch(url, null, [2000, 3000]).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
   const status = { ok: false, newGames: 0, at: Date.now() };
   const run = async () => {
     const pending = {};
@@ -680,10 +696,13 @@ async function liveTopUpTracked(entry, player) {
   entry.liveTopUp = status;
 }
 
-async function fetchLivePlayer(id) {
+async function fetchLivePlayer(id, progress = () => {}) {
   const numId = Number(id);
-  const profRes = await fetch(`${LIVE_PROFILE_URL}/${numId}`);
-  if (!profRes.ok) throw new Error(`Player ${id} not found (HTTP ${profRes.status})`);
+  const busy = secs => progress(`AoE2 Companion is busy, trying again in ${secs} seconds…`);
+  let profRes;
+  try { profRes = await apiFetch(`${LIVE_PROFILE_URL}/${numId}`, busy); } catch (e) { throw new Error(companionDown()); }
+  if (profRes.status === 404) throw new Error(`Player ${id} not found`);
+  if (!profRes.ok) throw new Error(companionDown(profRes));
   const profile = await profRes.json();
   if (!profile || !profile.name) throw new Error(`Player ${id} not found`);
 
@@ -691,10 +710,15 @@ async function fetchLivePlayer(id) {
     '1v1 Console': { meta: {}, matches: [] }, 'Team Console': { meta: {}, matches: [] },
     '1v1 PC': { meta: {}, matches: [] }, 'Team PC': { meta: {}, matches: [] },
   };
+  let partial = false;   // true when a page of games could not be read, so the older ones are missing
   for (let page = 1; page <= LIVE_PAGE_CAP; page++) {
-    const res = await fetch(`${LIVE_MATCHES_URL}?profile_ids=${numId}&page=${page}`);
-    if (!res.ok) break;
-    const data = await res.json();
+    progress(page === 1 ? 'Reading their games…' : `Reading their games… page ${page}`);
+    let data;
+    try {
+      const res = await apiFetch(`${LIVE_MATCHES_URL}?profile_ids=${numId}&page=${page}`, busy);
+      if (!res.ok) { partial = true; break; }
+      data = await res.json();
+    } catch (e) { partial = true; break; }
     const raw = Array.isArray(data) ? data : (data.matches || []);
     if (!raw.length) break;
     for (const m of raw) {
@@ -703,6 +727,8 @@ async function fetchLivePlayer(id) {
     }
     if (raw.length < 20) break; // short page — end of this player's history
   }
+
+  if (partial && !Object.values(ladders).some(l => l.matches.length)) throw new Error(companionDown());
 
   const ratings = {}, peaks = {};
   (profile.ratings || []).forEach(r => {
@@ -713,7 +739,7 @@ async function fetchLivePlayer(id) {
   });
 
   return {
-    entry: { name: profile.name, profileId: numId, group: null, platform: profile.platformName || null, ratings, peaks, live: true, countryIcon: profile.countryIcon || null, countryName: profile.countryName || null },
+    entry: { partial, name: profile.name, profileId: numId, group: null, platform: profile.platformName || null, ratings, peaks, live: true, countryIcon: profile.countryIcon || null, countryName: profile.countryName || null },
     player: { name: profile.name, profileId: numId, group: null, ladders },
   };
 }
@@ -745,13 +771,13 @@ async function runPlayerSearch(query, resultsEl) {
   const liveResults = [];
   try {
     if (isNumeric && !foundIds.has(Number(query))) {
-      const res = await fetch(`${LIVE_PROFILE_URL}/${query}`);
+      const res = await apiFetch(`${LIVE_PROFILE_URL}/${query}`, null, [3000]);
       if (res.ok) {
         const p = await res.json();
         if (p && p.name) liveResults.push({ profileId: Number(query), name: p.name });
       }
     } else if (!isNumeric && query.length >= 3) {
-      const res = await fetch(`${LIVE_PROFILE_URL}?search=${encodeURIComponent(query)}`);
+      const res = await apiFetch(`${LIVE_PROFILE_URL}?search=${encodeURIComponent(query)}`, null, [3000]);
       if (res.ok) {
         const data = await res.json();
         (data.profiles || []).forEach(p => {
@@ -1252,7 +1278,7 @@ async function loadAndRender() {
       await liveTopUpTracked(entry, player);
     } else {
       content.innerHTML = '<div class="loading">Not in the tracked roster — fetching live from AoE2Companion…</div>';
-      const live = await fetchLivePlayer(profileId);
+      const live = await fetchLivePlayer(profileId, text => { const el = content.querySelector('.loading'); if (el) el.textContent = text; });
       entry = live.entry;
       player = live.player;
     }
@@ -1465,6 +1491,7 @@ function render(content, entry, player) {
         ${updatedNoteHtml}
       </div>
       ${entry.live ? `<div class="tracker-hint">Not part of the permanent AoE2 Auto Scout roster — this page was fetched live from AoE2Companion and won't be saved or refreshed automatically. <a href="${requestTrackingUrl(entry.name, entry.profileId)}" target="_blank" rel="noopener">Request ${escapeHtml(entry.name)} be tracked permanently</a> (form pre-filled), or ask in the <a href="https://discord.gg/9TtshCneKs" target="_blank" rel="noopener">Discord</a> or a <a href="https://www.youtube.com/@Fastcastleandchill" target="_blank" rel="noopener">Fast Castle and Chill</a> video comment.</div>` : ''}
+      ${entry.partial ? `<div class="tracker-hint"><b>Some older games are missing.</b> AoE2 Companion stopped answering part way through, so these numbers cover only the games that loaded. <a href="#" onclick="location.reload(); return false">Reload</a> in a minute to try again.</div>` : ''}
       ${entry.formerName ? `<div class="tracker-hint">🏷️ <b>Name change.</b> This account is now called <b>${escapeHtml(entry.name)}</b>. Auto Scout had it saved as <b>${escapeHtml(entry.formerName)}</b>, so older videos, posts and results may use that name.</div>` : ''}
       ${imposterHintHtml}
       ${impersonatorsHintHtml}
@@ -1919,8 +1946,7 @@ function render(content, entry, player) {
       for (let i = 0; bulk || i < count; i++) {
         if (RS.stop) break;
         RS.page++;
-        let res = await fetch(`${LIVE_MATCHES_URL}?profile_ids=${pid}&page=${RS.page}&_=${bust}`);
-        if (res.status === 429) { await sleep(10000); res = await fetch(`${LIVE_MATCHES_URL}?profile_ids=${pid}&page=${RS.page}&_=${bust}`); }
+        const res = await apiFetch(`${LIVE_MATCHES_URL}?profile_ids=${pid}&page=${RS.page}&_=${bust}`);
         if (!res.ok) { RS.page--; throw new Error('HTTP ' + res.status); }
         const data = await res.json();
         const raws = Array.isArray(data) ? data : (data.matches || []);
@@ -2269,7 +2295,7 @@ function render(content, entry, player) {
   function loadEloHistory(lb) {
     const key = entry.profileId + '|' + lb;
     if (!eloCache.has(key)) {
-      eloCache.set(key, fetch(`https://data.aoe2companion.com/api/profiles/${Number(entry.profileId)}/ratings?leaderboard_id=${lb}&language=en`)
+      eloCache.set(key, apiFetch(`https://data.aoe2companion.com/api/profiles/${Number(entry.profileId)}/ratings?leaderboard_id=${lb}&language=en`)
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(d => ((d.ratings && d.ratings[0] && d.ratings[0].ratings) || [])
           .map(x => ({ t: Date.parse(x.date), r: x.rating, d: x.ratingDiff, g: x.games }))
