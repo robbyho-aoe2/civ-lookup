@@ -1,0 +1,37 @@
+name: CoC standings to Discord
+
+# Runs when the Clash of Continents page changes, and posts only if a result changed. Can also be run by hand.
+on:
+  push:
+    branches: [main]
+    paths: [clash.html]
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: Show the message in the log instead of posting it
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /clash.html
+            /.github/scripts/
+          sparse-checkout-cone-mode: false
+      - name: Get the page as it was before this change
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${BEFORE}/clash.html" -o before.html
+      - name: Post standings
+        env:
+          WEBHOOK: ${{ secrets.COC_DISCORD_WEBHOOK }}
+          PREVIEW: ${{ inputs.preview }}
+        run: node .github/scripts/coc-standings.js clash.html before.html
