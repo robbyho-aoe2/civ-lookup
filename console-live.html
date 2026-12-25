@@ -296,6 +296,7 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
       <label><input type="checkbox" id="opt-lobbies"> Show lobbies</label>
       <label title="Console players searching for a ranked match right now. Uses more data while the page is open."><input type="checkbox" id="opt-queue"> Show who's in queue</label>
       <label title="Games and lobbies where the two sides' average ratings are nearest each other come first"><input type="checkbox" id="opt-closest"> Sort by closest</label>
+      <label title="Games that started last come first, and newer lobbies before older ones"><input type="checkbox" id="opt-newest"> Sort by most recent</label>
     </div>
   </div>
 
@@ -770,7 +771,7 @@ function render() {
     if (kindsOf()[gameKind(m)] === false) return false;   // a setting saved before a pill existed counts as on
     if (!mapOk(mapGroup(m))) return false;
     return matchPlayers(m).some(p => watchedSet.has(p.profileId));
-  }).sort((a, b) => cfg.closest ? byClosest({ gap: ratingGap(matchPlayers(a)), avg: avgRating(matchPlayers(a)) || 0 }, { gap: ratingGap(matchPlayers(b)), avg: avgRating(matchPlayers(b)) || 0 })
+  }).sort((a, b) => cfg.newest ? Date.parse(b.started) - Date.parse(a.started) : cfg.closest ? byClosest({ gap: ratingGap(matchPlayers(a)), avg: avgRating(matchPlayers(a)) || 0 }, { gap: ratingGap(matchPlayers(b)), avg: avgRating(matchPlayers(b)) || 0 })
     : (avgRating(matchPlayers(b)) || 0) - (avgRating(matchPlayers(a)) || 0));
   $('games').innerHTML = games.length ? games.map(gameCard).join('') :
     `<div class="empty">${cfg.preset === 'followed' ? (watched.length ? 'Nobody you follow is in a game right now.' : 'Follow some players above, or tap a Nations Cup team, and their games show up here as they happen.') : `No games right now with players in your range. ${watched.length ? `Watching ${watched.length} players.` : 'No players match these filters.'}`}</div>`;
@@ -780,7 +781,8 @@ function render() {
   $('lobbies-wrap').hidden = !cfg.lobbies;
   if (cfg.lobbies) {
     const ids = [...lobbySlots.keys()].filter(id => !matches.has(id) && lobbySlots.get(id).size && (!lobbyInfo.get(id) || !lobbyInfo.get(id).started) && mapOk(MAP_OTHER));   // lobbies are custom games
-    if (cfg.closest) { const key = id => { const pl = lobbyPlayers(id); return { id, gap: ratingGap(pl), avg: avgRating(pl) || 0 }; }; ids.splice(0, ids.length, ...ids.map(key).sort(byClosest).map(k => k.id)); }
+    if (cfg.newest) ids.sort((a, b) => Number(b) - Number(a));   // a lobby's id is its match number, so a higher one was opened later
+    else if (cfg.closest) { const key = id => { const pl = lobbyPlayers(id); return { id, gap: ratingGap(pl), avg: avgRating(pl) || 0 }; }; ids.splice(0, ids.length, ...ids.map(key).sort(byClosest).map(k => k.id)); }
     $('lobbies').innerHTML = ids.length ? ids.map(lobbyCard).join('') : '<div class="empty">No open lobbies with players in your range. Console lobbies often do not show up in aoe2companion\'s lobby list, so this stays empty most of the time.</div>';
     $('lobbies-title').textContent = `Open lobbies (${ids.length})`;
   }
@@ -920,7 +922,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { gam
 // ---- controls ----
 function syncInputs() {
   ['min1', 'max1', 'minT', 'maxT'].forEach(k => { $(k).value = cfg[k]; });
-  $('plat').value = cfg.plat; $('opt-lobbies').checked = cfg.lobbies; $('opt-queue').checked = cfg.queue !== false; $('opt-closest').checked = !!cfg.closest; $('map-sel').value = cfg.map || 'all';
+  $('plat').value = cfg.plat; $('opt-lobbies').checked = cfg.lobbies; $('opt-queue').checked = cfg.queue !== false; $('opt-closest').checked = !!cfg.closest; $('opt-newest').checked = !!cfg.newest; $('map-sel').value = cfg.map || 'all';
   document.querySelectorAll('#presets .btn').forEach(b => b.classList.toggle('on', b.dataset.preset === cfg.preset));
   document.querySelectorAll('#kinds .btn').forEach(b => b.classList.toggle('on', kindsOf()[b.dataset.kind] !== false));
   const f = cfg.preset === 'followed';
@@ -942,7 +944,10 @@ $('plat').addEventListener('change', () => { cfg.plat = $('plat').value; changed
 $('map-sel').innerHTML = '<option value="all">All maps</option>' + MAP_POOL.map(n => `<option value="${n}">${n}</option>`).join('') + `<option value="${MAP_OTHER}">Other (customs)</option>`;
 $('map-sel').value = cfg.map || 'all';
 $('map-sel').addEventListener('change', () => { cfg.map = $('map-sel').value; save(); render(); });
-$('opt-closest').addEventListener('change', () => { cfg.closest = $('opt-closest').checked; save(); render(); });
+// one order at a time: ticking one of the two sort boxes clears the other; neither means highest rated first
+[['opt-closest', 'closest', 'newest'], ['opt-newest', 'newest', 'closest']].forEach(([box, key, other]) => $(box).addEventListener('change', () => {
+  cfg[key] = $(box).checked; if (cfg[key]) cfg[other] = false; save(); syncInputs(); render();
+}));
 $('opt-lobbies').addEventListener('change', () => { cfg.lobbies = $('opt-lobbies').checked; save(); connect(); });
 $('opt-queue').addEventListener('change', () => { cfg.queue = $('opt-queue').checked; save(); if (queueList) queueList.set(cfg.queue); });
 // ---- "My level": search for your player like Player Spotlight does, then use your live console ratings ----
