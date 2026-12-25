@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       preview:
-        description: Show the message in the log instead of posting it
+        description: Post nothing, show the message in the log and attach the picture to the run
         type: boolean
         default: true
 
@@ -19,12 +19,15 @@ jobs:
   post:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           sparse-checkout: |
             /clash.html
             /.github/scripts/
           sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
       - name: Get the page as it was before this change
         if: github.event_name == 'push'
         env:
@@ -35,3 +38,10 @@ jobs:
           WEBHOOK: ${{ secrets.COC_DISCORD_WEBHOOK }}
           PREVIEW: ${{ inputs.preview }}
         run: node .github/scripts/coc-standings.js clash.html before.html
+      - name: Keep the preview picture
+        if: inputs.preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: coc-standings
+          path: coc-standings.png
+          retention-days: 3
