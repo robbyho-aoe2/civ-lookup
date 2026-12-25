@@ -37,6 +37,9 @@ header h1{font-family:var(--font-display);font-weight:600;letter-spacing:.02em;f
 .tools input{flex:1 1 180px;max-width:280px;}
 .tools input:focus,.tools select:focus{outline:none;border-color:var(--amber);}
 .tools .count{font-size:12px;color:var(--text3);margin-left:auto;}
+.tools .act{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;}
+.tools .act input{flex:0 0 auto;width:auto;margin:0;padding:0;accent-color:var(--amber);}
+.tools .act[hidden]{display:none;}
 .asof{font-size:11.5px;color:var(--text3);text-align:right;margin:-4px 0 8px;min-height:15px;}
 .lb-wrap{overflow:auto;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);border:1px solid var(--border);border-radius:8px;}   /* the table scrolls inside this box so the header can stay pinned while you scroll down it */
 table{width:100%;border-collapse:collapse;font-size:13px;}
@@ -153,6 +156,7 @@ thead th.fl{padding-left:4px;padding-right:4px;}
       <input id="q" type="search" placeholder="Search players" autocomplete="off">
       <select id="country"><option value="">All countries</option></select>
       <select id="plat"><option value="">All platforms</option><option value="Xbox">Xbox</option><option value="PSN">PSN</option></select>
+      <label class="act" id="act-wrap" title="Only players with a ranked game in the last 30 days. Ranks are counted among those players." hidden><input type="checkbox" id="active"> Active players only</label>
       <span class="count" id="count"></span>
     </div>
     <div class="asof" id="asof"></div>
@@ -202,6 +206,7 @@ function build(players) {
     const r = { id: top.profileId, name: top.name, country: top.country, countryIcon: top.countryIcon, countryName: top.countryName,
       games: top.totalGames || 0, others: reps.slice(1), platforms: [top.platform].filter(Boolean) };
     LADDERS.forEach(l => { r[l + '|cur'] = cur(top, l); r[l + '|peak'] = pk(top, l); });
+    r.last = Math.max(0, ...reps.map(p => p.lastDay || 0));
     return r;
   };
   (window.ALT_GROUPS || []).forEach(g => {
@@ -217,9 +222,33 @@ function build(players) {
   return out;
 }
 
+// "Active players only": a ranked game on any of this page's ladders (or an alt's) within the last ACTIVE_DAYS days.
+const ACTIVE_DAYS = 30, ACTIVE_KEY = 'autoscout-lb-active';
+let activeOnly = false, datesReady = false;   // datesReady: every rating we were given says when it was last played
+const isActive = r => r.last >= Math.floor(Date.now() / 86400e3) - ACTIVE_DAYS;
+const pool = () => activeOnly ? rows.filter(isActive) : rows;
+function rank() { computeRanks(); computeOverall(); sortedBy = ''; }
+// Shows the box once the data says when people last played, and remembers the choice on this device.
+function activeToggle(again) {
+  if (!datesReady || !rows.some(r => r.last > 0)) return;
+  const box = document.getElementById('active'), want = Number(new URLSearchParams(location.search).get('id')) || null;
+  document.getElementById('act-wrap').hidden = false;
+  try { activeOnly = localStorage.getItem(ACTIVE_KEY) === '1'; } catch (e) {}
+  // a link to one player must show that player, so an inactive one turns the filter off for this visit
+  if (want && activeOnly && !rows.some(r => (r.id === want || r.others.some(o => o.profileId === want)) && isActive(r))) activeOnly = false;
+  box.checked = activeOnly;
+  box.addEventListener('change', () => {
+    activeOnly = box.checked; hlId = null;
+    try { localStorage.setItem(ACTIVE_KEY, activeOnly ? '1' : '0'); } catch (e) {}
+    rank(); again();
+  });
+  if (activeOnly) rank();
+}
+
 // Overall rank on every column among all listed players (ties share a rank; players without a rating are unranked)
 const RANKS = {};
 function computeRanks() {
+  const rows = pool();
   LADDERS.forEach(l => ['cur', 'peak'].forEach(t => {
     const k = l + '|' + t, m = new Map();
     const vals = rows.filter(r => r[k] != null).map(r => r[k]).sort((a, b) => b - a);
@@ -232,6 +261,7 @@ function computeRanks() {
 // Overall ranking: each player's current rank on every ladder they are rated on, turned into a percentile of that ladder's field
 // (so a 1v1 Console rank and a smaller PC-crossplay rank weigh the same), then averaged. Needs 2+ ladders so one lucky ladder cannot carry it.
 function computeOverall() {
+  const rows = pool();
   const size = {};
   LADDERS.forEach(l => { size[l] = RANKS[l + '|cur'].size; });
   rows.forEach(r => {
@@ -265,6 +295,7 @@ function visible() {
   const q = document.getElementById('q').value.trim().toLowerCase();
   const c = document.getElementById('country').value, pf = document.getElementById('plat').value;
   return ordered().filter(r => {
+    if (activeOnly && !isActive(r)) return false;
     if (c && r.country !== c) return false;
     if (pf && !r.platforms.includes(pf)) return false;
     if (q && !(r.name.toLowerCase().includes(q) || r.others.some(o => o.name.toLowerCase().includes(q)))) return false;
@@ -320,9 +351,12 @@ window.addEventListener('resize', pinHeader);
 // lay the current ladder ratings over the data file, which is up to two days older. A player no longer on a ladder keeps the file's numbers.
 function overlay(players, live) {
   const by = new Map();
-  for (const [id, l, r, peak] of live.players) { if (!by.has(id)) by.set(id, []); by.get(id).push([LADDERS[l], r, peak]); }
+  datesReady = live.players.every(x => x.length > 4);   // the list is rewritten a piece at a time
+  const last = new Map();
+  for (const [id, l, r, peak, day] of live.players) { if (!by.has(id)) by.set(id, []); by.get(id).push([LADDERS[l], r, peak]); last.set(id, Math.max(last.get(id) || 0, day || 0)); }
   for (const p of players) {
     const list = by.get(p.profileId); if (!list) continue;
+    p.lastDay = last.get(p.profileId);
     p.ratings = Object.assign({}, p.ratings); p.peaks = Object.assign({}, p.peaks);
     for (const [l, r, peak] of list) {
       const old = p.peaks[l] && p.peaks[l].peak;
@@ -348,9 +382,9 @@ function buildPc(players) {
   const bad = window.IMPOSTER_IDS || new Set(), names = new Map();
   const nameOf = cc => { if (!names.has(cc)) { let n = cc.toUpperCase(); try { n = countryNames.of(n) || n; } catch (e) {} names.set(cc, cc ? n : ''); } return names.get(cc); };
   const byId = new Map();
-  for (const [id, name, cc, one, onePeak, oneGames, team, teamPeak, teamGames] of players) {
+  for (const [id, name, cc, one, onePeak, oneGames, team, teamPeak, teamGames, last] of players) {
     if (bad.has(id)) continue;
-    byId.set(id, { id, name, country: cc, countryIcon: flagOf(cc), countryName: nameOf(cc), games: (oneGames || 0) + (teamGames || 0), others: [], platforms: [],
+    byId.set(id, { id, name, last: last || 0, country: cc, countryIcon: flagOf(cc), countryName: nameOf(cc), games: (oneGames || 0) + (teamGames || 0), others: [], platforms: [],
       '1v1|cur': one, '1v1|peak': onePeak != null && onePeak > one ? onePeak : one, 'Team|cur': team, 'Team|peak': teamPeak != null && teamPeak > team ? teamPeak : team });
   }
   // known alts share a row: the highest-rated account, with the others named on it
@@ -359,6 +393,7 @@ function buildPc(players) {
     const reps = g.map(id => byId.get(id)).filter(Boolean).sort((a, b) => best(b) - best(a));
     if (reps.length < 2) return;
     reps[0].others = reps.slice(1).map(r => ({ profileId: r.id, name: r.name }));
+    reps[0].last = Math.max(...reps.map(r => r.last));
     reps.slice(1).forEach(r => byId.delete(r.id));
   });
   return [...byId.values()];
@@ -380,12 +415,14 @@ async function pcBoard() {
     const file = await res.json();
     document.getElementById('asof').textContent = 'Ratings as of ' + whenText(file.asOf);
     rows = buildPc(file.players);
+    datesReady = (file.cols || []).includes('last day');
     computeRanks();
     computeOverall();
     const cs = new Map();
     rows.forEach(r => { if (r.country) cs.set(r.country, r.countryName); });
     document.getElementById('country').insertAdjacentHTML('beforeend', [...cs.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join(''));
     const again = () => { shown = PAGE; start = 0; render(); };
+    activeToggle(again);
     let timer;
     document.getElementById('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(again, 250); });
     document.getElementById('country').addEventListener('change', again);
@@ -417,6 +454,7 @@ async function pcBoard() {
     rows.forEach(r => { if (r.country) cs.set(r.country, r.countryName || r.country); });
     document.getElementById('country').insertAdjacentHTML('beforeend', [...cs.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join(''));
     ['q', 'country', 'plat'].forEach(id => document.getElementById(id).addEventListener(id === 'q' ? 'input' : 'change', () => { shown = PAGE; render(); }));
+    activeToggle(() => { shown = PAGE; start = 0; render(); });
     const qs = new URLSearchParams(location.search);
     if (LADDERS.includes(qs.get('sort'))) { sortKey = qs.get('sort') + '|cur'; sortDir = 'desc'; }
     const want = Number(qs.get('id')) || null;
