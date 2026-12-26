@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>Stream score banner</title>
+<!--
+  OBS Browser Source, 620 x 96, transparent. Shows this session's wins and losses, and who is being played.
+  A session is the run of ranked games with less than 3 hours between them, ending within the last 3 hours.
+  ?id=<profile id>   ?name=<name on the left>   ?demo=1 (made-up figures)   ?all=1 (count unranked games too)
+-->
+<style>
+  html, body { margin: 0; width: 620px; height: 96px; overflow: hidden; background: transparent;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: #fff; }
+  #bar { display: grid; grid-template-columns: 1fr 64px 64px 1fr; height: 70px; border: 2px solid #40C4B6; border-radius: 10px; overflow: hidden;
+    background: rgba(10, 16, 20, .92); }
+  .side { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 0; padding: 0 8px; }
+  .name { font-size: 24px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.2; }
+  .sub { font-size: 13px; color: #9FB6BD; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .n { display: flex; align-items: center; justify-content: center; font-size: 40px; font-weight: 900; }
+  #w { background: #14302E; color: #5FE0A0; } #l { background: #33181A; color: #FF7A70; border-left: 2px solid #40C4B6; }
+  #brand { margin: 4px auto 0; width: max-content; font-size: 13px; font-weight: 700; letter-spacing: .12em; color: #40C4B6;
+    background: rgba(10, 16, 20, .85); padding: 1px 14px; border-radius: 10px; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <div class="side"><div class="name" id="me">Not A Theist</div><div class="sub" id="rating">&nbsp;</div></div>
+  <div class="n" id="w">0</div>
+  <div class="n" id="l">0</div>
+  <div class="side"><div class="name" id="them">Opponents</div><div class="sub" id="status">&nbsp;</div></div>
+</div>
+<div id="brand">FAST CASTLE AND CHILL</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const ID = Number(q.get('id')) || 14602117;
+  const NAME = q.get('name') || 'Not A Theist';
+  const GAP = 3 * 3600e3;
+  const $ = id => document.getElementById(id);
+  $('me').textContent = NAME;
+
+  const sideOf = m => (m.teams || []).find(t => t.players.some(p => p.profileId === ID));
+  const ranked = m => q.get('all') === '1' || /^(rm|ew|ror)_/.test(m.leaderboardId || '');
+
+  function show(matches) {
+    const now = Date.now();
+    let wins = 0, losses = 0, newer = now, current = null, rating = null;
+    for (const m of matches) {                                     // newest first
+      const side = sideOf(m);
+      if (!side) continue;
+      const me = side.players.find(p => p.profileId === ID);
+      const start = Date.parse(m.started), end = m.finished ? Date.parse(m.finished) : null;
+      if (!end && now - start < GAP && !current && newer === now) { current = m; newer = start; continue; }
+      if (!end || !ranked(m)) continue;
+      if (rating === null && me.rating != null) rating = { r: me.rating + (me.ratingDiff || 0), board: m.leaderboardName || '' };
+      if (newer - end > GAP) break;                                // a long break: the session started after it
+      if (me.won === true) wins++; else if (me.won === false) losses++;
+      newer = start;
+    }
+    $('w').textContent = wins;
+    $('l').textContent = losses;
+    $('rating').textContent = rating ? `${rating.r} ${rating.board}` : '\u00a0';
+    const foes = current ? current.teams.filter(t => t !== sideOf(current)).flatMap(t => t.players.map(p => p.name)) : [];
+    $('them').textContent = foes.length === 1 ? foes[0] : 'Opponents';
+    $('status').textContent = foes.length > 1 ? foes.join(', ') : current ? (current.mapName || 'In game') : '\u00a0';
+  }
+
+  async function load() {
+    try {
+      const r = await fetch(`https://data.aoe2companion.com/api/matches?profile_ids=${ID}&page=1&per_page=50&language=en`, { cache: 'no-store' });
+      if (r.ok) show((await r.json()).matches || []);
+    } catch (e) { /* keep the last figures until the next try */ }
+    setTimeout(load, 45000);
+  }
+
+  if (q.get('demo') === '1') {
+    $('w').textContent = 5; $('l').textContent = 3; $('rating').textContent = '1390 RM Team Console';
+    $('them').textContent = 'Opponents'; $('status').textContent = 'K1NGSTON9404, lFerdovvs, Just Jakuu';
+  } else load();
+</script>
+</body>
+</html>
