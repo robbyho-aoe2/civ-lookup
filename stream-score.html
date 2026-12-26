@@ -19,8 +19,13 @@
   .sub { font-size: 13px; color: #9FB6BD; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .n { display: flex; align-items: center; justify-content: center; font-size: 40px; font-weight: 900; }
   #w { background: #14302E; color: #5FE0A0; } #l { background: #33181A; color: #FF7A70; border-left: 2px solid #40C4B6; }
-  #brand { margin: 4px auto 0; width: max-content; font-size: 13px; font-weight: 700; letter-spacing: .12em; color: #40C4B6;
+  #brand { margin: 3px auto 0; width: max-content; line-height: 17px; font-size: 13px; font-weight: 700; letter-spacing: .12em; color: #40C4B6;
     background: rgba(10, 16, 20, .85); padding: 1px 14px; border-radius: 10px; }
+  #brand.odds { display: flex; align-items: center; gap: 10px; letter-spacing: 0; font-weight: 800; font-size: 14px; }
+  #brand small { font-size: 11px; letter-spacing: .12em; color: #9FB6BD; }
+  #brand .me { color: #5FE0A0; } #brand .opp { color: #FF7A70; }
+  #brand .ob { width: 200px; height: 7px; border-radius: 4px; overflow: hidden; background: #FF7A70; }
+  #brand .ob i { display: block; height: 100%; background: #5FE0A0; }
 </style>
 </head>
 <body>
@@ -31,6 +36,7 @@
   <div class="side"><div class="name" id="them">Opponents</div><div class="sub" id="status">&nbsp;</div></div>
 </div>
 <div id="brand">FAST CASTLE AND CHILL</div>
+<script src="stream-odds.js?v=1"></script>
 <script>
   const q = new URLSearchParams(location.search);
   const ID = Number(q.get('id')) || 14602117;
@@ -42,7 +48,17 @@
   const sideOf = m => (m.teams || []).find(t => t.players.some(p => p.profileId === ID));
   const ranked = m => q.get('all') === '1' || /^(rm|ew|ror)_/.test(m.leaderboardId || '');
 
+  // under the banner: my side's chance to win the game in progress, otherwise the channel name
+  function odds(pc) {
+    const el = $('brand');
+    el.classList.toggle('odds', pc != null);
+    if (pc == null) el.textContent = 'FAST CASTLE AND CHILL';
+    else el.innerHTML = `<small>WIN CHANCE</small><span class="me">${pc}%</span><span class="ob"><i style="width:${pc}%"></i></span><span class="opp">${100 - pc}%</span>`;
+  }
+
+  let last = [];
   function show(matches) {
+    last = matches;
     const now = Date.now();
     let wins = 0, losses = 0, newer = now, current = null, rating = null;
     for (const m of matches) {                                     // newest first
@@ -63,6 +79,8 @@
     const foes = current ? current.teams.filter(t => t !== sideOf(current)).flatMap(t => t.players.map(p => p.name)) : [];
     $('them').textContent = foes.length === 1 ? foes[0] : 'Opponents';
     $('status').textContent = foes.length > 1 ? foes.join(', ') : current ? (current.mapName || 'In game') : '\u00a0';
+    const mine = current && sideOf(current), others = current ? current.teams.filter(t => t !== mine) : [];
+    odds(mine && others.length === 1 && window.StreamOdds ? StreamOdds.chance(current, mine.players, others[0].players) : null);
   }
 
   async function load() {
@@ -77,7 +95,8 @@
   if (q.get('demo') === '1') {
     $('w').textContent = 5; $('l').textContent = 3; $('rating').textContent = '1390 RM Team Console';
     $('them').textContent = 'Opponents'; $('status').textContent = 'K1NGSTON9404, lFerdovvs, Just Jakuu';
-  } else load();
+    odds(54);
+  } else { if (window.StreamOdds) StreamOdds.load(() => show(last)); load(); }
 </script>
 </body>
 </html>
