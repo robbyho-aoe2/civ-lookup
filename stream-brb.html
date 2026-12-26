@@ -137,6 +137,10 @@
   html.queue .tile { padding: 14px 16px 12px; }
   html.queue .tile .n { font-size: 56px; }
   html.queue .tile .k { font-size: 13px; }
+  .odds { display: flex; align-items: center; gap: 10px; margin-top: 6px; font: 800 15px 'Segoe UI', sans-serif; }
+  .odds b { color: var(--gold); } .odds em { font-style: normal; color: var(--steel); }
+  .odds .ob { flex: 1; max-width: 300px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--steel); }
+  .odds .ob i { display: block; height: 100%; background: var(--gold); }
 </style>
 </head>
 <body>
@@ -167,6 +171,7 @@
   </div>
 </div>
 <script src="queue-list.js?v=4"></script>
+<script src="stream-odds.js?v=1"></script>
 <script>
 // ---------------------------------------------------------------- config
 const API = 'https://data.aoe2companion.com/api';
@@ -289,6 +294,12 @@ async function backfill(ids) {
 }
 
 // ---------------------------------------------------------------- drawing
+function oddsLine(m, a, b) {   // queue screen only: win chance, the left-hand side first
+  if (!QUEUE || !window.StreamOdds) return '';
+  const rated = t => t.map(p => Object.assign({}, p, { rating: rate(p, m) }));
+  const pc = StreamOdds.chance(m, rated(a), rated(b));
+  return pc == null ? '' : `<div class="odds"><b>${pc}%</b><span class="ob"><i style="width:${pc}%"></i></span><em>${100 - pc}%</em></div>`;
+}
 const $ = id => document.getElementById(id);
 const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? 'just now' : m + ' min ago'; };
 let sigLive = '', sigDone = '';
@@ -311,7 +322,7 @@ function render() {
     if (teams.length !== 2) return '';
     const [a, b] = teams.slice().sort((x, y) => avgRating(y, m) - avgRating(x, m));
     const avg = Math.round(avgRating(matchPlayers(m), m));
-    return `<div class="row"><div class="chip live">${avg || '-'}<small>AVG</small></div><div class="txt"><div class="l1">${names(a, 1, true, m)}<span class="vs">vs</span>${names(b, 1, true, m)}</div><div class="l2">${m.mapName ? esc(m.mapName) + '  ·  ' : ''}${Math.max(0, Math.round((now - Date.parse(m.started)) / 60000))} min in</div></div></div>`;
+    return `<div class="row"><div class="chip live">${avg || '-'}<small>AVG</small></div><div class="txt"><div class="l1">${names(a, 1, true, m)}<span class="vs">vs</span>${names(b, 1, true, m)}</div><div class="l2">${m.mapName ? esc(m.mapName) + '  ·  ' : ''}${Math.max(0, Math.round((now - Date.parse(m.started)) / 60000))} min in</div>${oddsLine(m, a, b)}</div></div>`;
   }).join('');
   const lh = liveRows || `<div class="empty">No ranked 1v1s live right now</div>`;
   if (lh !== sigLive) { sigLive = lh; $('live').innerHTML = lh; }
@@ -323,7 +334,7 @@ function render() {
       if (teams.length !== 2) return '';
       const [a, b] = teams.slice().sort((x, y) => avgRating(y, m) - avgRating(x, m));
       const avg = Math.round(avgRating(matchPlayers(m), m));
-      return `<div class="row"><div class="chip live">${avg || '-'}<small>AVG</small></div><div class="txt"><div class="l1">${names(a, 1, false, m)}<span class="vs">vs</span>${names(b, 1, false, m)}</div><div class="l2">${a.length}v${b.length}${m.mapName ? '  ·  ' + esc(m.mapName) : ''}  ·  ${Math.max(0, Math.round((now - Date.parse(m.started)) / 60000))} min in</div></div></div>`;
+      return `<div class="row"><div class="chip live">${avg || '-'}<small>AVG</small></div><div class="txt"><div class="l1">${names(a, 1, false, m)}<span class="vs">vs</span>${names(b, 1, false, m)}</div><div class="l2">${a.length}v${b.length}${m.mapName ? '  ·  ' + esc(m.mapName) : ''}  ·  ${Math.max(0, Math.round((now - Date.parse(m.started)) / 60000))} min in</div>${oddsLine(m, a, b)}</div></div>`;
     }).join('') || `<div class="empty">No ranked team games live right now</div>`;
     if (th !== sigDone) { sigDone = th; $('done').innerHTML = th; }
     return;
@@ -385,6 +396,7 @@ function setupQueueMode() {
   const heads = document.querySelectorAll('.col h3');
   heads[0].innerHTML = 'Top live 1v1s';
   heads[1].innerHTML = 'Top live team games';
+  if (window.StreamOdds) StreamOdds.load(() => render());
   if (DEMO || Q.has('force')) { $('mytime').textContent = '1:23'; return; }
   $('root').classList.add('away');
   const mine = new Map();   // search id -> when it began (more than one only if a leave message was missed)
