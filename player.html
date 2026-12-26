@@ -251,7 +251,8 @@ svg{display:block;width:100%;height:auto;overflow:visible;}
 .elo-peak-label{fill:#FFD34D;font-size:11px;font-weight:700;}
 .elo-dot{fill:var(--amberL);stroke:var(--bg);stroke-width:2;}
 .elo-guide{stroke:var(--text3);stroke-width:1;stroke-dasharray:3 3;}
-#elo-chart{width:100%;height:auto;display:block;touch-action:pan-y;}
+#elo-chart{width:100%;height:auto;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none;}
+#elo-chart *{pointer-events:none;}          /* gestures land on the chart itself, which survives a redraw */
 .elo-up{color:var(--green);} .elo-down{color:var(--red);}
 
 .loading,.error{font-size:13px;color:var(--text2);padding:20px;text-align:center;}
@@ -1543,7 +1544,7 @@ function render(content, entry, player) {
       <p class="desc" id="elo-desc">Rating after every game on this ladder.</p>
       <div class="ladder-toggle" id="elo-ladder" style="margin:0 0 10px;flex-wrap:wrap;width:auto"></div>
       <div class="ladder-toggle" id="elo-range" style="margin:0 0 12px">
-        <button data-range="3m">3 months</button><button data-range="1y">1 year</button><button data-range="all" class="on">All time</button>
+        <button data-range="1m">1 month</button><button data-range="3m">3 months</button><button data-range="1y">1 year</button><button data-range="all" class="on">All time</button>
       </div>
       <div class="chart-wrap">
         <svg id="elo-chart" viewBox="0 0 820 280" preserveAspectRatio="xMidYMid meet"></svg>
@@ -2290,6 +2291,7 @@ function render(content, entry, player) {
   const ELO_LB = { '1v1 Console': 'rm_1v1_console', 'Team Console': 'rm_team_console', '1v1 PC': 'rm_1v1', 'Team PC': 'rm_team' };
   const eloCache = new Map();
   let eloToken = 0, eloRange = 'all', eloState = null, eloLadder = null;
+  let eloView = null;          // {t0, t1} once the chart has been zoomed or dragged; null follows the range buttons
   const eloLadders = ladders.filter(l => ELO_LB[l]);          // the ladders this player has games on that we can chart
 
   function loadEloHistory(lb) {
@@ -2324,7 +2326,7 @@ function render(content, entry, player) {
     sw.innerHTML = eloLadders.map(l => `<button data-ladder="${l}" class="${l === ladderName ? 'on' : ''}">${l}</button>`).join('');
     const svg = document.getElementById('elo-chart'), desc = document.getElementById('elo-desc'), stats = document.getElementById('elo-stats');
     const my = ++eloToken;
-    svg.innerHTML = ''; stats.innerHTML = ''; eloState = null;
+    svg.innerHTML = ''; stats.innerHTML = ''; eloState = null; eloView = null; markEloRange();
     desc.textContent = 'Loading rating history…';
     let pts;
     try { pts = await loadEloHistory(ELO_LB[ladderName]); }
@@ -2342,79 +2344,114 @@ function render(content, entry, player) {
   document.getElementById('elo-range').addEventListener('click', ev => {
     const b = ev.target.closest('button');
     if (!b) return;
-    eloRange = b.dataset.range;
-    document.querySelectorAll('#elo-range button').forEach(x => x.classList.toggle('on', x === b));
+    eloRange = b.dataset.range; eloView = null; markEloRange();
     if (eloState) drawElo();
   });
 
+  const ELO_W = 820, ELO_H = 280, ELO_ML = 44, ELO_MR = 16, ELO_MT = 22, ELO_MB = 30;
+  const ELO_PW = ELO_W - ELO_ML - ELO_MR, ELO_PH = ELO_H - ELO_MT - ELO_MB;
+  const ELO_DAYS = { '1m': 30, '3m': 90, '1y': 365, all: Infinity };
+  const ELO_MIN_SPAN = 3 * 864e5;                              // closest zoom: three days across
+
+  // no button is lit while the view is one the user zoomed to by hand
+  function markEloRange() {
+    document.querySelectorAll('#elo-range button').forEach(x => x.classList.toggle('on', !eloView && x.dataset.range === eloRange));
+  }
+
+  function eloFull() { const a = eloState.pts; return { t0: a[0].t, t1: a[a.length - 1].t }; }
+
+  function eloWindow() {
+    if (eloView) return eloView;
+    const f = eloFull(), days = ELO_DAYS[eloRange];
+    return { t0: days === Infinity ? f.t0 : Math.max(f.t0, f.t1 - days * 864e5), t1: f.t1 };
+  }
+
+  // Move to a new window, kept inside the history. Zooming all the way out goes back to "All time".
+  let eloFrame = 0;
+  function setEloView(t0, span) {
+    const f = eloFull(), full = Math.max(f.t1 - f.t0, 1);
+    span = Math.min(Math.max(span, Math.min(ELO_MIN_SPAN, full)), full);
+    t0 = Math.min(Math.max(t0, f.t0), f.t1 - span);
+    if (span >= full * 0.999) { eloView = null; eloRange = 'all'; }
+    else eloView = { t0, t1: t0 + span };
+    markEloRange();
+    if (!eloFrame) eloFrame = requestAnimationFrame(() => { eloFrame = 0; if (eloState) drawElo(); });
+  }
+
+  // index of the last game at or before t (0 if t is before the first one)
+  function eloIndexAt(pts, t) {
+    let a = 0, b = pts.length - 1;
+    if (pts[b].t <= t) return b;
+    while (b - a > 1) { const m = (a + b) >> 1; if (pts[m].t <= t) a = m; else b = m; }
+    return a;
+  }
+
   function drawElo() {
     const { ladderName, pts: all } = eloState;
-    const svg = document.getElementById('elo-chart'), tooltip = document.getElementById('elo-tooltip'), wrap = svg.parentElement;
-    const desc = document.getElementById('elo-desc'), stats = document.getElementById('elo-stats');
+    const svg = document.getElementById('elo-chart'), desc = document.getElementById('elo-desc'), stats = document.getElementById('elo-stats');
     svg.innerHTML = ''; stats.innerHTML = '';
+    document.getElementById('elo-tooltip').classList.remove('show');
     const mon = t => new Date(t).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
     const dayFmt = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const shortDay = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
     const last = all[all.length - 1];
-    const days = { '3m': 90, '1y': 365, all: Infinity }[eloRange];
-    let pts = days === Infinity ? all : all.filter(p => p.t >= last.t - days * 864e5);
-    if (days !== Infinity && pts.length && pts[0] !== all[0]) pts = [all[all.indexOf(pts[0]) - 1], ...pts];   // start the line at the window edge
-    if (pts.length < 2) pts = all.slice(-2);
+    const { t0, t1 } = eloWindow(), span = Math.max(t1 - t0, 1);
+    const i0 = eloIndexAt(all, t0), i1 = eloIndexAt(all, t1);
+    const pts = all.slice(i0, Math.min(i1 + 2, all.length));   // one game past each edge, so the line runs off the chart
+    const inside = pts.filter(p => p.t >= t0 && p.t <= t1);
 
-    const W = 820, H = 280, mL = 44, mR = 16, mT = 22, mB = 30, pw = W - mL - mR, ph = H - mT - mB;
-    const t0 = pts[0].t, t1 = pts[pts.length - 1].t, span = Math.max(t1 - t0, 1);
-    const rMin = Math.min(...pts.map(p => p.r)), rMax = Math.max(...pts.map(p => p.r));
-    const step = [25, 50, 100, 200, 250, 500].find(s => (rMax - rMin + 40) / s <= 6) || 500;
+    // the rating where the line crosses each edge, so the scale fits what is actually on screen
+    const lineAt = t => { const i = eloIndexAt(all, t), a = all[i], b = all[i + 1]; return !b || t <= a.t ? a.r : a.r + (b.r - a.r) * (t - a.t) / (b.t - a.t || 1); };
+    const seen = inside.map(p => p.r).concat(lineAt(t0), lineAt(t1));
+    const rMin = Math.min(...seen), rMax = Math.max(...seen);
+    const step = [10, 20, 25, 50, 100, 200, 250, 500].find(s => (rMax - rMin + 40) / s <= 6) || 500;
     const lo = Math.floor((rMin - 15) / step) * step, hi = Math.ceil((rMax + 15) / step) * step;
-    const X = t => mL + (t - t0) / span * pw, Y = r => mT + ph - (r - lo) / (hi - lo) * ph;
-    const mk = (tag, attrs, text) => { const e = document.createElementNS(svgNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
+    const X = t => ELO_ML + (t - t0) / span * ELO_PW, Y = r => ELO_MT + ELO_PH - (r - lo) / (hi - lo) * ELO_PH;
+    const mk = (tag, attrs, text, parent) => { const e = document.createElementNS(svgNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; (parent || svg).appendChild(e); return e; };
 
     for (let v = lo; v <= hi; v += step) {
-      mk('line', { x1: mL, x2: W - mR, y1: Y(v), y2: Y(v), class: v === lo ? 'baseline' : 'gridline' });
-      mk('text', { x: mL - 6, y: Y(v) + 3, 'text-anchor': 'end', class: 'tick-label' }, v);
+      mk('line', { x1: ELO_ML, x2: ELO_W - ELO_MR, y1: Y(v), y2: Y(v), class: v === lo ? 'baseline' : 'gridline' });
+      mk('text', { x: ELO_ML - 6, y: Y(v) + 3, 'text-anchor': 'end', class: 'tick-label' }, Math.round(v));
     }
-    // time axis: month starts, thinned to roughly 6-8 labels
-    const spanMonths = span / (30.44 * 864e5), every = Math.max(1, Math.ceil(spanMonths / 7));
-    const d0 = new Date(t0); let cur = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + 1, 1), n = 0;
-    while (cur < t1) {
-      if (n % every === 0 && X(cur) > mL + 20 && X(cur) < W - mR - 20) mk('text', { x: X(cur), y: H - mB + 15, 'text-anchor': 'middle', class: 'tick-label' }, mon(cur));
-      const d = new Date(cur); cur = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); n++;
+    // time axis: month starts over long stretches, days once zoomed in
+    const tick = (t, label) => { const x = X(t); if (x > ELO_ML + 20 && x < ELO_W - ELO_MR - 20) mk('text', { x, y: ELO_H - ELO_MB + 15, 'text-anchor': 'middle', class: 'tick-label' }, label); };
+    const spanDays = span / 864e5;
+    if (spanDays > 75) {
+      const every = Math.max(1, Math.ceil(spanDays / 30.44 / 7));
+      const d0 = new Date(t0); let cur = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + 1, 1), n = 0;
+      while (cur < t1) {
+        if (n % every === 0) tick(cur, mon(cur));
+        const d = new Date(cur); cur = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); n++;
+      }
+    } else {
+      const every = [1, 2, 5, 7, 14].find(k => spanDays / k <= 7) || 14;
+      for (let cur = Math.ceil(t0 / 864e5) * 864e5; cur < t1; cur += every * 864e5) tick(cur, shortDay(cur));
     }
 
+    const clip = mk('clipPath', { id: 'elo-clip' });
+    mk('rect', { x: ELO_ML, y: 0, width: ELO_PW, height: ELO_MT + ELO_PH }, null, clip);
     const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)},${Y(p.r).toFixed(1)}`).join('');
-    mk('path', { d: `${line}L${X(t1).toFixed(1)},${Y(lo)}L${X(t0).toFixed(1)},${Y(lo)}Z`, class: 'elo-area' });
-    mk('path', { d: line, class: 'elo-line' });
+    mk('path', { d: `${line}L${X(pts[pts.length - 1].t).toFixed(1)},${Y(lo)}L${X(pts[0].t).toFixed(1)},${Y(lo)}Z`, class: 'elo-area', 'clip-path': 'url(#elo-clip)' });
+    mk('path', { d: line, class: 'elo-line', 'clip-path': 'url(#elo-clip)' });
 
-    const peak = pts.reduce((b, p) => p.r > b.r ? p : b, pts[0]);
-    mk('circle', { cx: X(peak.t), cy: Y(peak.r), r: 4.5, class: 'elo-peak' });
-    const lx = Math.min(Math.max(X(peak.t), mL + 30), W - mR - 30);
-    mk('text', { x: lx, y: Y(peak.r) - 9, 'text-anchor': 'middle', class: 'elo-peak-label' }, `Peak ${peak.r}`);
-    mk('circle', { cx: X(t1), cy: Y(pts[pts.length - 1].r), r: 4, class: 'elo-dot' });
+    if (inside.length) {
+      const peak = inside.reduce((b, p) => p.r > b.r ? p : b, inside[0]);
+      mk('circle', { cx: X(peak.t), cy: Y(peak.r), r: 4.5, class: 'elo-peak' });
+      const lx = Math.min(Math.max(X(peak.t), ELO_ML + 30), ELO_W - ELO_MR - 30);
+      mk('text', { x: lx, y: Y(peak.r) - 9, 'text-anchor': 'middle', class: 'elo-peak-label' }, `Peak ${peak.r}`);
+    }
+    if (last.t <= t1) mk('circle', { cx: X(last.t), cy: Y(last.r), r: 4, class: 'elo-dot' });
 
-    // hover / touch: nearest game
-    const guide = mk('line', { y1: mT, y2: mT + ph, class: 'elo-guide', visibility: 'hidden' });
+    const guide = mk('line', { y1: ELO_MT, y2: ELO_MT + ELO_PH, class: 'elo-guide', visibility: 'hidden' });
     const dot = mk('circle', { r: 4.5, class: 'elo-dot', visibility: 'hidden' });
-    const hit = mk('rect', { x: mL, y: mT, width: pw, height: ph, fill: 'transparent' });
-    const showAt = ev => {
-      const box = svg.getBoundingClientRect(), t = t0 + Math.min(Math.max((ev.clientX - box.left) / box.width * W - mL, 0), pw) / pw * span;
-      let a = 0, b = pts.length - 1;
-      while (b - a > 1) { const m = (a + b) >> 1; if (pts[m].t <= t) a = m; else b = m; }
-      const p = Math.abs(pts[a].t - t) <= Math.abs(pts[b].t - t) ? pts[a] : pts[b];
-      guide.setAttribute('x1', X(p.t)); guide.setAttribute('x2', X(p.t)); guide.setAttribute('visibility', 'visible');
-      dot.setAttribute('cx', X(p.t)); dot.setAttribute('cy', Y(p.r)); dot.setAttribute('visibility', 'visible');
-      const wb = wrap.getBoundingClientRect();
-      tooltip.style.left = Math.min(Math.max(X(p.t) / W * box.width + (box.left - wb.left), 60), wb.width - 60) + 'px';
-      tooltip.style.top = (Y(p.r) / H * box.height + (box.top - wb.top) - 10) + 'px';
-      const dd = p.d == null ? '' : ` <span class="${p.d >= 0 ? 'elo-up' : 'elo-down'}">${p.d >= 0 ? '+' : ''}${p.d}</span>`;
-      tooltip.innerHTML = `<div class="row1">${p.r}${dd}</div><div class="row2">${dayFmt(p.t)}</div>`;
-      tooltip.classList.add('show');
-    };
-    const hideAt = () => { guide.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); tooltip.classList.remove('show'); };
-    hit.addEventListener('pointermove', showAt); hit.addEventListener('pointerdown', showAt); hit.addEventListener('pointerleave', hideAt);
+    eloState.geo = { t0, span, inside, X, Y, guide, dot, dayFmt };
+    svg.style.cursor = eloView || eloRange !== 'all' ? 'grab' : '';
 
-    // summary tiles use the whole ladder history, except the change which follows the chosen range
+    // summary tiles use the whole ladder history, except the change which follows what is on screen
     const allPeak = all.reduce((b, p) => p.r > b.r ? p : b, all[0]), allLow = all.reduce((b, p) => p.r < b.r ? p : b, all[0]);
-    const chg = last.r - pts[0].r, rangeName = { '3m': 'last 3 months', '1y': 'last year', all: 'since first game' }[eloRange];
+    const chg = all[i1].r - all[i0].r;
+    const rangeName = eloView ? `${dayFmt(t0)} to ${dayFmt(t1)}` : { '1m': 'last month', '3m': 'last 3 months', '1y': 'last year', all: 'since first game' }[eloRange];
     [['Current', last.r], ['Peak', allPeak.r, '', mon(allPeak.t)], ['Lowest', allLow.r, '', mon(allLow.t)],
      ['Rated games', all.length.toLocaleString()], ['Change', (chg >= 0 ? '+' : '') + chg, chg > 0 ? 'good' : chg < 0 ? 'bad' : '', rangeName]]
       .forEach(([label, value, cls, sub]) => {
@@ -2422,8 +2459,93 @@ function render(content, entry, player) {
         el.innerHTML = `<div class="label">${label}</div><div class="value${cls ? ' ' + cls : ''}">${value}</div>${sub ? `<div class="label" style="margin:4px 0 0;text-transform:none;letter-spacing:0">${sub}</div>` : ''}`;
         stats.appendChild(el);
       });
-    desc.textContent = `Rating after each of ${all.length.toLocaleString()} games on ${ladderName}, ${mon(all[0].t)} to ${mon(last.t)}. Hover or tap the chart for any game.`;
+    desc.textContent = `Rating after each of ${all.length.toLocaleString()} games on ${ladderName}, ${mon(all[0].t)} to ${mon(last.t)}. Scroll or pinch to zoom, drag to move, hover or tap for any game.`;
   }
+
+  // Zoom, drag and hover. The listeners sit on the chart element, so they are set up once.
+  (() => {
+    const svg = document.getElementById('elo-chart'), tooltip = document.getElementById('elo-tooltip');
+    const touches = new Map();
+    let gesture = null;
+    const fracAt = x => { const box = svg.getBoundingClientRect(); return Math.min(Math.max(((x - box.left) / box.width * ELO_W - ELO_ML) / ELO_PW, 0), 1); };
+    const plotPx = () => svg.getBoundingClientRect().width * ELO_PW / ELO_W;
+    const zoomed = () => { const w = eloWindow(), f = eloFull(); return w.t1 - w.t0 < (f.t1 - f.t0) * 0.999; };
+
+    const hide = () => {
+      tooltip.classList.remove('show');
+      const g = eloState && eloState.geo;
+      if (g) { g.guide.setAttribute('visibility', 'hidden'); g.dot.setAttribute('visibility', 'hidden'); }
+    };
+    const showAt = x => {
+      const g = eloState && eloState.geo;
+      if (!g || !g.inside.length) return hide();
+      const t = g.t0 + fracAt(x) * g.span, i = eloIndexAt(g.inside, t), a = g.inside[i], b = g.inside[i + 1];
+      const p = b && Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a;
+      g.guide.setAttribute('x1', g.X(p.t)); g.guide.setAttribute('x2', g.X(p.t)); g.guide.setAttribute('visibility', 'visible');
+      g.dot.setAttribute('cx', g.X(p.t)); g.dot.setAttribute('cy', g.Y(p.r)); g.dot.setAttribute('visibility', 'visible');
+      const box = svg.getBoundingClientRect(), wb = svg.parentElement.getBoundingClientRect();
+      tooltip.style.left = Math.min(Math.max(g.X(p.t) / ELO_W * box.width + (box.left - wb.left), 60), wb.width - 60) + 'px';
+      tooltip.style.top = (g.Y(p.r) / ELO_H * box.height + (box.top - wb.top) - 10) + 'px';
+      const dd = p.d == null ? '' : ` <span class="${p.d >= 0 ? 'elo-up' : 'elo-down'}">${p.d >= 0 ? '+' : ''}${p.d}</span>`;
+      tooltip.innerHTML = `<div class="row1">${p.r}${dd}</div><div class="row2">${g.dayFmt(p.t)}</div>`;
+      tooltip.classList.add('show');
+    };
+
+    // start (or restart) a drag with one finger, or a pinch with two
+    const begin = () => {
+      if (!eloState || !touches.size) { gesture = null; return; }
+      const [a, b] = [...touches.values()], w = eloWindow(), span = w.t1 - w.t0;
+      gesture = b
+        ? { pinch: true, dist: Math.max(Math.hypot(a.x - b.x, a.y - b.y), 1), span, at: w.t0 + fracAt((a.x + b.x) / 2) * span }
+        : { x: a.x, t0: w.t0, span, moved: false };
+    };
+
+    svg.addEventListener('wheel', ev => {
+      if (!eloState) return;
+      const factor = Math.exp(ev.deltaY * (ev.deltaMode === 1 ? 0.05 : 0.0016));
+      if (factor > 1 && !zoomed()) return;                      // already fully out: let the page scroll
+      ev.preventDefault();
+      const w = eloWindow(), span = w.t1 - w.t0, frac = fracAt(ev.clientX), at = w.t0 + frac * span;
+      const full = eloFull(), next = Math.min(Math.max(span * factor, ELO_MIN_SPAN), full.t1 - full.t0);
+      setEloView(at - frac * next, next);
+    }, { passive: false });
+
+    svg.addEventListener('pointerdown', ev => {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      try { svg.setPointerCapture(ev.pointerId); } catch (e) { /* the pointer is already gone */ }
+      touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      begin();
+      if (touches.size > 1) hide(); else showAt(ev.clientX);
+    });
+    svg.addEventListener('pointermove', ev => {
+      if (!touches.has(ev.pointerId)) { if (ev.pointerType === 'mouse') showAt(ev.clientX); return; }
+      touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (!gesture) return;
+      if (gesture.pinch) {
+        const [a, b] = [...touches.values()];
+        if (!b) return;
+        const span = gesture.span * gesture.dist / Math.max(Math.hypot(a.x - b.x, a.y - b.y), 1);
+        const full = eloFull(), next = Math.min(Math.max(span, ELO_MIN_SPAN), full.t1 - full.t0);
+        setEloView(gesture.at - fracAt((a.x + b.x) / 2) * next, next);
+      } else if (zoomed() && (gesture.moved || Math.abs(ev.clientX - gesture.x) > 6)) {
+        gesture.moved = true; hide(); svg.style.cursor = 'grabbing';
+        setEloView(gesture.t0 - (ev.clientX - gesture.x) / plotPx() * gesture.span, gesture.span);
+      } else showAt(ev.clientX);
+    });
+    const end = ev => {
+      if (!touches.delete(ev.pointerId)) return;
+      if (zoomed()) svg.style.cursor = 'grab';
+      begin();
+      if (gesture) gesture.moved = true;                        // a finger left over from a pinch carries on as a drag
+    };
+    svg.addEventListener('pointerup', end);
+    svg.addEventListener('pointercancel', end);
+    svg.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse' && !touches.size) hide(); });
+    document.addEventListener('pointerdown', ev => { if (ev.target !== svg) hide(); });
+    // two fingers on the chart zoom it, not the page
+    svg.addEventListener('touchmove', ev => { if (ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
+    svg.addEventListener('dblclick', () => { if (!eloState) return; eloRange = 'all'; eloView = null; markEloRange(); drawElo(); });
+  })();
 
   function renderTrend(matches) {
     const svg = document.getElementById('trend-chart');
