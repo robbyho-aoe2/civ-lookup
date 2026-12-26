@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Auto Scout BRB scene</title>
+<script>if (/[?&]queue=/.test(location.search)) document.documentElement.className = 'queue boot';</script>
 <meta name="robots" content="noindex">
 <!--
   OBS Browser Source, 1920 x 1080: the whole "Be right back" scene (background, branding and a live console board).
@@ -12,7 +13,8 @@
   The chat panel is an empty frame: put the Restream chat embed as a Browser Source above this one at 78,682, size 584x312.
   ?queue=1 turns this into an overlay for the capture-card scene: on screen only while the player (?id=, default Not A Theist)
   is in the ranked queue, transparent otherwise. Put it above the game and below the camera, chat and banner sources.
-  ?queue=1&force=1 keeps it on screen for checking the layout.
+  ?queue=1&force=1 keeps it on screen for checking the layout; &force=found shows the match-found screen for the latest match.
+  When the search finds a game it shows who is in it (stream-found.js) until the game starts.
   Self-contained, like the rest of this site.
 -->
 <style>
@@ -124,6 +126,7 @@
   html.queue, html.queue body { background: transparent; }
   html.queue #root { transition: opacity .6s; }
   html.queue #root.away { opacity: 0; }
+  html.boot #root { opacity: 0; transition: none; }
   html.queue #brand, html.queue #chatbox, html.queue #root::after { display: none; }
   html.queue #board { position: static; background: none; border: 0; box-shadow: none; padding: 0; }
   html.queue .bh { position: absolute; left: 56px; top: 52px; width: 1190px; }
@@ -137,6 +140,7 @@
   html.queue .tile { padding: 14px 16px 12px; }
   html.queue .tile .n { font-size: 56px; }
   html.queue .tile .k { font-size: 13px; }
+  html.queue #root.found #board { display: none; }
   .odds { display: flex; align-items: center; gap: 10px; margin-top: 6px; font: 800 15px 'Segoe UI', sans-serif; }
   .odds b { color: var(--gold); } .odds em { font-style: normal; color: var(--steel); }
   .odds .ob { flex: 1; max-width: 300px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--steel); }
@@ -169,9 +173,11 @@
     </div>
     <div id="queue"></div>
   </div>
+  <div id="found"></div>
 </div>
 <script src="queue-list.js?v=4"></script>
 <script src="stream-odds.js?v=1"></script>
+<script src="stream-found.js?v=1"></script>
 <script>
 // ---------------------------------------------------------------- config
 const API = 'https://data.aoe2companion.com/api';
@@ -390,6 +396,7 @@ function demoQueue() {   // made-up queue for ?demo=1: stands in for the socket,
 
 // ---------------------------------------------------------------- ?queue=1: show the board only while the player is searching
 function setupQueueMode() {
+  setTimeout(() => document.documentElement.classList.remove('boot'), 0);   // once the classes below are set
   document.documentElement.classList.add('queue');
   $('root').classList.remove('chat');
   document.querySelector('.bh h2').textContent = 'Finding a match';
@@ -397,45 +404,106 @@ function setupQueueMode() {
   heads[0].innerHTML = 'Top live 1v1s';
   heads[1].innerHTML = 'Top live team games';
   if (window.StreamOdds) StreamOdds.load(() => render());
+  if (Q.get('force') === 'found') return previewFound();
   if (DEMO || Q.has('force')) { $('mytime').textContent = '1:23'; return; }
   $('root').classList.add('away');
   const mine = new Map();   // search id -> when it began (more than one only if a leave message was missed)
   let ws = null, tries = 0, checked = 0;
+  let found = null, drawn = null;   // the game the search found: { id, data, at, keep }
+  let awaited = null;               // the search matched but no message about the game has come: { since, at, asked }
+  let lastSince = 0;
   const since = () => Math.min(...[...mine.values()].filter(t => Date.now() - t < 30 * 60000));
   function paint() {
-    const t = since(), on = Number.isFinite(t);
-    $('root').classList.toggle('away', !on);
-    if (on) { const s = Math.max(0, Math.floor((Date.now() - t) / 1000)); $('mytime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+    const t = since(), searching = Number.isFinite(t), root = $('root');
+    if (searching) lastSince = t;
+    if (found && Date.now() - found.at > found.keep) found = null;
+    root.classList.toggle('away', !(searching || found));
+    // what is on screen only changes while something is shown, so a fade-out keeps the last picture
+    if (found) {
+      root.classList.add('found');
+      if (drawn !== found.data && window.MatchFound) { drawn = found.data; MatchFound.show($('found'), found.data, ME); }
+    } else if (searching) {
+      root.classList.remove('found'); drawn = null; if (window.MatchFound) MatchFound.hide();
+      const s = Math.max(0, Math.floor((Date.now() - t) / 1000)); $('mytime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }
   }
   function take(e) {
     const d = e.data || {};
     if (!d.id) return;
-    if (e.type === 'queueingRemoved') { mine.delete(d.id); return; }
+    if (e.type === 'queueingRemoved') {
+      if (found && found.id === d.id) found = null;
+      else if (mine.has(d.id)) { if (d.reason === 'matched' && !found) awaited = { since: mine.get(d.id), at: Date.now(), asked: 0 }; mine.delete(d.id); }
+      return;
+    }
     const me = (d.players || []).some(p => p.profileId === ME);
-    if (d.status === 'matched') { if (me) mine.clear(); return; }
-    if (d.status === 'queueing' && me) mine.set(d.id, Date.parse(d.queueingSince) || Date.now());
+    if (d.status === 'matched') {   // the game comes under its own id; later updates to it may leave the players out
+      const same = found && found.id === d.id;
+      if (!me && !same) return;
+      const was = same ? found.data : {};
+      mine.clear(); awaited = null;
+      const civOf = id => ((was.players || []).find(p => p.profileId === id) || {}).civName;   // the feed hides civs; keep any already learnt
+      const data = { id: d.id, leaderboardId: d.leaderboard || was.leaderboardId, mapName: d.mapName || was.mapName,
+        players: (d.players || was.players || []).map(p => Object.assign({}, p, { civName: p.civName || civOf(p.profileId) })) };
+      if (same && JSON.stringify(data) === JSON.stringify(was)) return;
+      found = { id: d.id, data, at: same ? found.at : Date.now(), keep: 3 * 60000 };
+      return;
+    }
+    if (d.status === 'queueing' && me) { mine.set(d.id, Date.parse(d.queueingSince) || Date.now()); found = null; awaited = null; }
   }
   function open() {
     try { ws = new WebSocket(`${SOCKET}?handler=queueing&profile_ids=${ME}`); } catch (e) { return retry(); }
     ws.onopen = () => { tries = 0; };
     ws.onmessage = m => { try { const a = JSON.parse(m.data); if (Array.isArray(a)) { a.forEach(take); paint(); } } catch (e) {} };
-    ws.onclose = () => { mine.clear(); paint(); retry(); };   // with no feed, show the game
+    ws.onclose = () => { mine.clear(); found = null; paint(); retry(); };   // with no feed, show the game
     ws.onerror = () => {};
   }
   const retry = () => setTimeout(open, [1000, 2000, 5000, 10000][Math.min(tries++, 3)]);
+  const latest = async () => (await (await fetch(`${API}/matches?profile_ids=${ME}&page=1&per_page=1`, { cache: 'no-store' })).json()).matches[0];
+  const fromMatch = m => ({ id: 'api_' + m.matchId, leaderboardId: m.leaderboardId, mapName: m.mapName, players: MatchFound.playersOf(m) });
   // a second way out, so the board can never stay over a game: a match that began after the search did
   async function check() {
     const t = since();
     if (!Number.isFinite(t) || Date.now() - checked < 20000) return;
     checked = Date.now();
+    try { const m = await latest(); if (m && Date.parse(m.started) > t) { mine.clear(); paint(); } } catch (e) {}
+  }
+  // the feed does not describe every game it finds: then take it from the match list once it is there, and show it briefly
+  async function lookUp() {
+    const w = awaited;
+    if (!w || found || Date.now() - w.at < 4000 || Date.now() - w.asked < 5000) return;
+    if (Date.now() - w.at > 60000) { awaited = null; return; }
+    w.asked = Date.now();
     try {
-      const j = await (await fetch(`${API}/matches?profile_ids=${ME}&page=1&per_page=1`, { cache: 'no-store' })).json();
-      const m = (j.matches || [])[0];
-      if (m && Date.parse(m.started) > t) { mine.clear(); paint(); }
+      const m = await latest();
+      if (awaited === w && !found && m && !m.finished && Date.parse(m.started) > w.since && window.MatchFound) {
+        awaited = null; found = { id: 'api_' + m.matchId, data: fromMatch(m), at: Date.now(), keep: 30000 }; paint();
+      }
     } catch (e) {}
   }
-  setInterval(() => { paint(); check(); }, 1000);
+  // once the lobby launches, the match list shows who picked what: add the civs (and let them count in the odds)
+  async function civs() {
+    const f = found;
+    if (!f || !f.id.startsWith('m_') || f.civs || Date.now() - (f.asked || 0) < 8000) return;
+    f.asked = Date.now();
+    try {
+      const m = await latest();
+      if (found !== f || !m || String(m.matchId) !== f.id.slice(2)) return;
+      const picked = new Map(MatchFound.playersOf(m).map(p => [p.profileId, p.civName]));
+      if (![...picked.values()].some(Boolean)) return;
+      f.civs = true;
+      f.data = Object.assign({}, f.data, { players: f.data.players.map(p => Object.assign({}, p, { civName: picked.get(p.profileId) || p.civName })) });
+      paint();
+    } catch (e) {}
+  }
+  setInterval(() => { paint(); check(); lookUp(); civs(); }, 1000);
   open();
+}
+async function previewFound() {
+  try {
+    const m = (await (await fetch(`${API}/matches?profile_ids=${ME}&page=1&per_page=1`, { cache: 'no-store' })).json()).matches[0];
+    $('root').classList.add('found');
+    MatchFound.show($('found'), { id: 'preview', leaderboardId: m.leaderboardId, mapName: m.mapName, players: MatchFound.playersOf(m) }, ME);
+  } catch (e) { setTimeout(previewFound, 5000); }
 }
 
 // ---------------------------------------------------------------- start
