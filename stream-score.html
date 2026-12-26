@@ -66,11 +66,12 @@
   }
 
   async function load() {
+    let ok = false;
     try {
-      const r = await fetch(`https://data.aoe2companion.com/api/matches?profile_ids=${ID}&page=1&per_page=50&language=en`, { cache: 'no-store' });
-      if (r.ok) show((await r.json()).matches || []);
+      const r = await fetch(`https://data.aoe2companion.com/api/matches?profile_ids=${ID}&page=1&per_page=30&language=en`, { cache: 'no-store' });
+      if (r.ok) { show((await r.json()).matches || []); ok = true; }
     } catch (e) { /* keep the last figures until the next try */ }
-    setTimeout(load, 45000);
+    setTimeout(load, ok ? 45000 : 8000);                           // Companion is sometimes slow to answer: try again soon
   }
 
   if (q.get('demo') === '1') {
