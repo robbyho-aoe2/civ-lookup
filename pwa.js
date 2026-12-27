@@ -31,6 +31,15 @@
     document.head.appendChild(vc);
   }
 
+  // In the installed app on a phone, a link that asks for a new tab opens in a browser sheet with an address bar.
+  // Keep the site's own pages inside the app; other sites still open outside it.
+  document.addEventListener('click', function (e) {
+    var installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+    if (!installed || !matchMedia('(pointer: coarse)').matches) return;
+    var a = e.target && e.target.closest && e.target.closest('a[target="_blank"]');
+    if (a && a.origin === location.origin && !a.hasAttribute('download')) a.target = '_self';
+  }, true);
+
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('sw.js').catch(function () {});
