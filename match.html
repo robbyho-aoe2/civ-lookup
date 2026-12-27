@@ -53,6 +53,11 @@ h1.mt{font-size:26px;margin:0 0 4px;font-weight:800;}
 .meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;font-size:13px;color:var(--text2);}
 .meta b{color:var(--text);font-weight:600;}
 .meta a{text-decoration:none;font-weight:600;}
+.meta{align-items:center;}
+.share-match{font:inherit;font-weight:700;color:var(--gold);background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);border-radius:999px;padding:6px 14px;cursor:pointer;}
+.share-match:hover{background:rgba(251,191,36,.2);}
+.share-match.done{color:var(--green);background:var(--greenBg);border-color:var(--greenBd);}
+.share-url{font:inherit;width:min(100%,340px);background:transparent;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;}
 .odds{margin-top:16px;border-top:1px solid var(--border);padding-top:14px;}
 .odds .bar{height:9px;border-radius:5px;background:#f59e0b;overflow:hidden;margin:6px 0 4px;}
 .odds .bar i{display:block;height:100%;background:#4c8dff;}
@@ -363,6 +368,8 @@ function metaHtml() {
   bits.push(`<a href="https://www.aoe2companion.com/matches/${esc(M.matchId)}" target="_blank" rel="noopener">AoE2 Companion ↗</a>`);
   const first = players.find(p => p.profileId != null);
   if (M.finished && first) bits.push(`<a href="https://aoe.ms/replay/?gameId=${esc(M.matchId)}&profileId=${first.profileId}" target="_blank" rel="noopener" title="Download the recording (.aoe2record) to watch it in Age of Empires II on a PC">⬇ Replay</a>`);
+  // the /m/ address carries this match's own picture and title when pasted into Discord
+  bits.push(`<button type="button" class="share-match" data-link="https://match.aoe2autoscout.com/m/${esc(M.matchId)}" title="Copy a link to this match; Discord shows it with a picture">🔗 Share this match</button>`);
   return `<div class="meta">${bits.join('')}</div>`;
 }
 function heroHtml() {
@@ -650,6 +657,20 @@ function render() {
   const vb = document.getElementById('vill-exact'); if (vb) vb.onclick = () => window.MatchMap && window.MatchMap.wantCounts();
   if (location.hash === '#chat' && !render.jumped && analysisState === 'ok') { render.jumped = true; const c = document.getElementById('chat'); if (c) c.scrollIntoView(); }
 }
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('.share-match'); if (!b) return;
+  const link = b.dataset.link;
+  const ok = () => {
+    b.textContent = '✓ Link copied, paste it in Discord'; b.classList.add('done');
+    clearTimeout(b.t); b.t = setTimeout(() => { b.textContent = '🔗 Share this match'; b.classList.remove('done'); }, 3000);
+  };
+  const manual = () => {                                   // no clipboard access: show the link, selected, to copy by hand
+    let i = b.parentNode.querySelector('.share-url');
+    if (!i) { i = document.createElement('input'); i.className = 'share-url'; i.readOnly = true; b.after(i); }
+    i.value = link; i.focus(); i.select();
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(ok, manual); else manual();
+});
 function fitScrollers() {
   document.querySelectorAll('.scroll').forEach(el => { el.classList.remove('fit', 'boxed'); el.classList.add(el.scrollWidth <= el.clientWidth + 1 ? 'fit' : 'boxed'); });
 }
