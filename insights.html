@@ -341,7 +341,7 @@ svg.pad{width:100%;height:auto;display:block;}
 <script src="pwa.js?v=312" defer></script>
 <script src="imposters.js?v=22"></script>
 <script src="tierlist.js?v=16"></script>
-<script src="continent-map.js?v=2"></script>
+<script src="continent-map.js?v=3"></script>
 <meta name="description" content="Console Age of Empires II insights: rating distribution, civ win rates, weekly recaps, alts and more.">
 <link rel="canonical" href="https://aoe2autoscout.com/insights.html">
 <meta property="og:site_name" content="AoE2 Auto Scout">
@@ -798,7 +798,7 @@ function render(content, binEntries, stats, bracketAgg, civsData, crossplayRows,
 
     <section id="worldmap" class="card">
       <h2>🌍 World Map</h2>
-      <p class="desc">Weekly console activity by continent: the games and players behind each region, week by week.</p>
+      <p class="desc">Console activity by continent: the games and players behind each region, week by week or for all of 2026.</p>
       <div id="worldmap-body"><div class="loading">Loading map…</div></div>
     </section>
 
@@ -1802,8 +1802,8 @@ async function loadAndRenderWorldMap(players) {
     const dates = await idxRes.json();
     if (!dates.length) throw new Error('no weeks');
     mountContinentMap(el, {
-      players, dates,
-      fetchReport: async d => { const r = await fetch(`${weeklyReportUrl(d)}?t=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); },
+      players, dates, years: YEAR_RECAPS,
+      fetchReport: async d => { const r = await fetch(`${YEAR_RECAPS.map(String).includes(d) ? yearReportUrl(d) : weeklyReportUrl(d)}?t=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); },
     });
   } catch (e) {
     el.innerHTML = '<p class="weekly-empty">The weekly map will appear once a weekly report is available.</p>';
