@@ -177,7 +177,7 @@
 </div>
 <script src="queue-list.js?v=4"></script>
 <script src="stream-odds.js?v=1"></script>
-<script src="stream-found.js?v=1"></script>
+<script src="stream-found.js?v=2"></script>
 <script>
 // ---------------------------------------------------------------- config
 const API = 'https://data.aoe2companion.com/api';
@@ -409,19 +409,24 @@ function setupQueueMode() {
   $('root').classList.add('away');
   const mine = new Map();   // search id -> when it began (more than one only if a leave message was missed)
   let ws = null, tries = 0, checked = 0;
-  let found = null, drawn = null;   // the game the search found: { id, data, at, keep }
+  let found = null, drawn = null;   // the game the search found: { id, data, at, keep, start }
+  // seconds from "match found" to the lobby launching (the match list's start time), and from there to play
+  const LOBBY = 60000, LOAD = 15000;
+  const over = new Set();           // found games already taken off the screen: late news about them must not bring them back
   let awaited = null;               // the search matched but no message about the game has come: { since, at, asked }
   let lastSince = 0;
   const since = () => Math.min(...[...mine.values()].filter(t => Date.now() - t < 30 * 60000));
   function paint() {
     const t = since(), searching = Number.isFinite(t), root = $('root');
     if (searching) lastSince = t;
-    if (found && Date.now() - found.at > found.keep) found = null;
+    // off the screen the moment play should begin: the feed only reports the start well after it, which would cover the game
+    if (found && (Date.now() - found.at > found.keep || Date.now() > found.start + 1000)) { over.add(found.id); found = null; }
     root.classList.toggle('away', !(searching || found));
     // what is on screen only changes while something is shown, so a fade-out keeps the last picture
     if (found) {
       root.classList.add('found');
       if (drawn !== found.data && window.MatchFound) { drawn = found.data; MatchFound.show($('found'), found.data, ME); }
+      if (window.MatchFound) MatchFound.countdown(found.start);
     } else if (searching) {
       root.classList.remove('found'); drawn = null; if (window.MatchFound) MatchFound.hide();
       const s = Math.max(0, Math.floor((Date.now() - t) / 1000)); $('mytime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -438,14 +443,15 @@ function setupQueueMode() {
     const me = (d.players || []).some(p => p.profileId === ME);
     if (d.status === 'matched') {   // the game comes under its own id; later updates to it may leave the players out
       const same = found && found.id === d.id;
-      if (!me && !same) return;
+      if (over.has(d.id) || (!me && !same)) return;
       const was = same ? found.data : {};
       mine.clear(); awaited = null;
       const civOf = id => ((was.players || []).find(p => p.profileId === id) || {}).civName;   // the feed hides civs; keep any already learnt
       const data = { id: d.id, leaderboardId: d.leaderboard || was.leaderboardId, mapName: d.mapName || was.mapName,
         players: (d.players || was.players || []).map(p => Object.assign({}, p, { civName: p.civName || civOf(p.profileId) })) };
       if (same && JSON.stringify(data) === JSON.stringify(was)) return;
-      found = { id: d.id, data, at: same ? found.at : Date.now(), keep: 3 * 60000 };
+      if (same) found.data = data;
+      else found = { id: d.id, data, at: Date.now(), keep: 3 * 60000, start: (Date.parse(d.matchedAt) || Date.now()) + LOBBY + LOAD };
       return;
     }
     if (d.status === 'queueing' && me) { mine.set(d.id, Date.parse(d.queueingSince) || Date.now()); found = null; awaited = null; }
@@ -471,23 +477,26 @@ function setupQueueMode() {
   async function lookUp() {
     const w = awaited;
     if (!w || found || Date.now() - w.at < 4000 || Date.now() - w.asked < 5000) return;
-    if (Date.now() - w.at > 60000) { awaited = null; return; }
+    if (Date.now() - w.at > 100000) { awaited = null; return; }
     w.asked = Date.now();
     try {
       const m = await latest();
       if (awaited === w && !found && m && !m.finished && Date.parse(m.started) > w.since && window.MatchFound) {
-        awaited = null; found = { id: 'api_' + m.matchId, data: fromMatch(m), at: Date.now(), keep: 30000 }; paint();
+        const start = Math.max(Date.parse(m.started) + LOAD, Date.now() + 8000);
+        awaited = null; found = { id: 'api_' + m.matchId, data: fromMatch(m), at: Date.now(), keep: 3 * 60000, start }; paint();
       }
     } catch (e) {}
   }
   // once the lobby launches, the match list shows who picked what: add the civs (and let them count in the odds)
   async function civs() {
     const f = found;
-    if (!f || !f.id.startsWith('m_') || f.civs || Date.now() - (f.asked || 0) < 8000) return;
+    if (!f || !f.id.startsWith('m_') || f.civs || Date.now() - (f.asked || 0) < 4000) return;
     f.asked = Date.now();
     try {
       const m = await latest();
       if (found !== f || !m || String(m.matchId) !== f.id.slice(2)) return;
+      // the lobby has launched: count from its real start time
+      if (Date.parse(m.started)) { f.start = Date.parse(m.started) + LOAD; paint(); }
       const picked = new Map(MatchFound.playersOf(m).map(p => [p.profileId, p.civName]));
       if (![...picked.values()].some(Boolean)) return;
       f.civs = true;
@@ -503,6 +512,8 @@ async function previewFound() {
     const m = (await (await fetch(`${API}/matches?profile_ids=${ME}&page=1&per_page=1`, { cache: 'no-store' })).json()).matches[0];
     $('root').classList.add('found');
     MatchFound.show($('found'), { id: 'preview', leaderboardId: m.leaderboardId, mapName: m.mapName, players: MatchFound.playersOf(m) }, ME);
+    const start = Date.now() + 100000;
+    setInterval(() => MatchFound.countdown(start), 500);
   } catch (e) { setTimeout(previewFound, 5000); }
 }
 
