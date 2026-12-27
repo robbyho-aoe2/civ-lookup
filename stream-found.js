@@ -128,7 +128,7 @@
   const css = `
 .mf{position:absolute;left:56px;top:40px;width:1808px;color:#F4EFE0;font-family:'Segoe UI',system-ui,sans-serif}
 .mf-head{display:flex;align-items:baseline;gap:30px}
-.mf-head .mf-count{margin-left:auto;display:flex;align-items:baseline;gap:18px;font-variant-numeric:tabular-nums}
+.mf-head .mf-count{position:fixed;right:70px;bottom:70px;display:flex;align-items:baseline;gap:18px;font-variant-numeric:tabular-nums}
 .mf-count small{font:700 24px 'Segoe UI',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#B9B09A}
 .mf-count b{font:800 66px Georgia,serif;color:#F4EFE0;min-width:3ch;text-align:right;text-shadow:0 0 26px rgba(95,224,160,.45)}
 .mf-head h2{margin:0;font:800 62px Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:#EEC461;text-shadow:0 3px 0 #5b3b10,0 0 30px rgba(238,196,97,.35)}
