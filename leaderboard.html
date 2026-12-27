@@ -103,6 +103,24 @@ thead th.fl{padding-left:4px;padding-right:4px;}
   .tools .count{margin-left:0;width:100%;}
 }
 </style>
+<script>
+  // A visit counts only once the visitor moves, taps, types or turns the wheel. Scrapers flooded this page's figures
+  // and never do. Plain "scroll" is left out: the page scrolls itself to a highlighted player.
+  window.goatcounter = { no_onload: true };
+  (function () {
+    const kinds = ['mousemove', 'pointerdown', 'touchstart', 'keydown', 'wheel'];
+    function seen(e) {
+      if (!e.isTrusted) return;
+      kinds.forEach(k => removeEventListener(k, seen, true));
+      let tries = 0;
+      (function send() {                                   // count.js loads on its own time
+        if (window.goatcounter.count) window.goatcounter.count();
+        else if (++tries < 60) setTimeout(send, 500);
+      })();
+    }
+    kinds.forEach(k => addEventListener(k, seen, { capture: true, passive: true }));
+  })();
+</script>
 <script data-goatcounter="https://robbyho.goatcounter.com/count"
         async src="//gc.zgo.at/count.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
