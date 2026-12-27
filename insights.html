@@ -419,6 +419,9 @@ const CONSOLE_CIVS_URL = `${PLAYER_DATA_BASE}/insights-console-civs.json`;
 const CONSOLE_SQUADS_URL = `${PLAYER_DATA_BASE}/insights-console-squads.json`;
 const WEEKLY_INDEX_URL = `${PLAYER_DATA_BASE}/weekly-reports/index.json`;
 const weeklyReportUrl = date => `${PLAYER_DATA_BASE}/weekly-reports/console-${date}.json`;
+// Whole-year recaps in the same shape (player-data's Year Recap job). Listed at the top of the dropdown when the file is there.
+const YEAR_RECAPS = [2026];
+const yearReportUrl = year => `${PLAYER_DATA_BASE}/year-recaps/console-${year}.json`;
 // The weekly video for each report, keyed by the report date (its windowEnd). Add a line each Monday after the video is up.
 // 2026-10-19 and 2026-08-31 have no video. Two uploads exist for Oct 15; this is the older one.
 const WEEKLY_VIDEOS = {
@@ -1822,7 +1825,7 @@ function weeklyDuration(seconds) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 function weeklyTable(headers, rows) {
-  if (!rows.length) return '<p class="weekly-empty">No data for this segment this week.</p>';
+  if (!rows.length) return '<p class="weekly-empty">No data for this segment.</p>';
   const thead = '<thead><tr>' + headers.map(h => `<th class="${h.num ? 'num' : ''}">${h.label}</th>`).join('') + '</tr></thead>';
   const tbody = '<tbody>' + rows.map(cells => '<tr>' + cells.map((c, i) => `<td class="${headers[i].num ? 'num' : ''}">${c}</td>`).join('') + '</tr>').join('') + '</tbody>';
   return `<div class="civ-table-wrap"><table class="civ-table">${thead}${tbody}</table></div>`;
@@ -1841,6 +1844,8 @@ function civLink(civ) {
 function renderWeeklyReport(report, prevReport) {
   const g = report.totalGames;
   const pg = prevReport ? prevReport.totalGames : null;
+  const yr = report.year || null;              // set on whole-year recaps only
+  const thisSpan = yr ? `in ${yr}` : 'This Week';
   // Same stat-tile + delta-badge pattern as the Saturday Night Live report
   // (snlDelta / .value-row / .snl-delta) — reused as-is for visual
   // consistency rather than inventing a second badge style.
@@ -1849,19 +1854,19 @@ function renderWeeklyReport(report, prevReport) {
   const headline = `
     <div class="weekly-section">
       <div class="stat-row">
-        ${report.activePlayers != null ? tile('Active Players This Week', report.activePlayers, prevReport && prevReport.activePlayers) : ''}
+        ${report.activePlayers != null ? tile(`Active Players ${thisSpan}`, report.activePlayers, prevReport && prevReport.activePlayers) : ''}
         ${tile('All-Time 1v1', g.allTime1v1, pg && pg.allTime1v1)}
         ${tile('All-Time Team', g.allTimeTeam, pg && pg.allTimeTeam)}
         ${tile('All-Time Combined', g.allTimeCombined, pg && pg.allTimeCombined)}
-        ${tile(`This Week (${report.windowStart} → ${report.windowEnd})`, g.windowCombined, pg && pg.windowCombined)}
+        ${tile(`${yr ? `Games in ${yr}` : 'This Week'} (${report.windowStart} → ${report.windowEnd})`, g.windowCombined, pg && pg.windowCombined)}
       </div>
       ${g.windowBySize ? `
       <div class="stat-row" style="margin-top:8px">
         ${Object.entries(g.windowBySize).filter(([size]) => size !== 'total').map(([size, count]) =>
-          tile(`${size} This Week`, count, pg && pg.windowBySize && pg.windowBySize[size])
+          tile(`${size} ${thisSpan}`, count, pg && pg.windowBySize && pg.windowBySize[size])
         ).join('')}
       </div>` : ''}
-      <p class="sub-desc">+${g.growth1v1.toLocaleString()} 1v1 / +${g.growthTeam.toLocaleString()} Team since last report · this week: ${g.window1v1.toLocaleString()} 1v1, ${g.windowTeam.toLocaleString()} Team${g.lowActivityCaveat ? ' — <b>note:</b> this looks low for the tracked pool, likely a data-refresh lag rather than an real activity drop' : ''}</p>
+      <p class="sub-desc">${yr ? `In ${yr}` : `+${g.growth1v1.toLocaleString()} 1v1 / +${g.growthTeam.toLocaleString()} Team since last report · this week`}: ${g.window1v1.toLocaleString()} 1v1, ${g.windowTeam.toLocaleString()} Team${g.lowActivityCaveat ? ' — <b>note:</b> this looks low for the tracked pool, likely a data-refresh lag rather than an real activity drop' : ''}</p>
     </div>`;
 
   const eloVal = v => v == null ? '—' : v.toLocaleString();
@@ -1869,14 +1874,14 @@ function renderWeeklyReport(report, prevReport) {
   const playerSearch = report.playerIndex ? `
     <div class="weekly-section">
       <h3>Find a Player</h3>
-      <p class="sub-desc">This week's stats for any tracked console player, not just the top 10.</p>
+      <p class="sub-desc">${yr ? `${yr} stats` : "This week's stats"} for any tracked console player, not just the top 10.</p>
       <input type="text" class="civ-search" id="player-search-input" placeholder="Search player…" autocomplete="off" style="width:220px">
       <div id="player-search-result" style="margin-top:8px"></div>
     </div>` : '';
   const mostGames = `
     <div class="weekly-section">
-      <h3>Players With the Most Games This Week</h3>
-      <p class="sub-desc">Finishing Elo and net change (this window) per ladder — Team Δ reads "—" until a prior-week Team-rating snapshot exists to diff against.</p>
+      <h3>Players With the Most Games ${thisSpan}</h3>
+      <p class="sub-desc">${yr ? `Elo now and net change across ${yr} per ladder. New players are measured from the end of their placement games.` : 'Finishing Elo and net change (this window) per ladder — Team Δ reads "—" until a prior-week Team-rating snapshot exists to diff against.'}</p>
       ${weeklyTable(
         [{ label: 'Player' }, { label: 'Games', num: true }, { label: 'Win Rate', num: true }, { label: '1v1 Elo', num: true }, { label: '1v1 Δ', num: true }, { label: 'Team Elo', num: true }, { label: 'Team Δ', num: true }],
         report.mostGames.map(p => [wLink(p.name, p.profileId), p.games.toLocaleString(), weeklyPct(p.winRate), eloVal(p.elo1v1), eloChange(p.elo1v1Change), eloVal(p.eloTeam), eloChange(p.eloTeamChange)])
@@ -1887,8 +1892,8 @@ function renderWeeklyReport(report, prevReport) {
   // weekly_customs.py. Reports before 2026-10-12 don't carry the field and just skip the section.
   const customs = (report.mostCustoms && report.mostCustoms.length) ? `
     <div class="weekly-section">
-      <h3>Most Custom Games This Week</h3>
-      <p class="sub-desc">Lobby games between players (scrims, Nations Cup sets, team games with friends)${report.totalCustomGames != null ? ` — ${report.totalCustomGames.toLocaleString()} custom games across ${report.playersWithCustoms.toLocaleString()} console players this window` : ''}. Record counts games with a recorded result.</p>
+      <h3>Most Custom Games ${thisSpan}</h3>
+      <p class="sub-desc">Lobby games between players (scrims, Nations Cup sets, team games with friends)${report.totalCustomGames != null ? ` — ${report.totalCustomGames.toLocaleString()} custom games across ${report.playersWithCustoms.toLocaleString()} console players ${yr ? `in ${yr}` : 'this window'}` : ''}. Record counts games with a recorded result.</p>
       ${weeklyTable(
         [{ label: 'Player' }, { label: 'Games', num: true }, { label: 'Record', num: true }, { label: 'Win Rate', num: true }],
         report.mostCustoms.map(p => [wLink(p.name, p.profileId), p.games.toLocaleString(), `${p.wins}-${p.losses}`, (p.wins + p.losses) ? weeklyPct(p.wins / (p.wins + p.losses)) : '—'])
@@ -1914,7 +1919,7 @@ function renderWeeklyReport(report, prevReport) {
     .sort((a, b) => windowGames(b) - windowGames(a));
   const rivalryOfWeekHtml = report.rivalryOfWeek ? `
       <div class="weekly-highlight" style="margin-bottom:12px">
-        <b>Rivalry of the week:</b> ${wLink(report.rivalryOfWeek.nameA, report.rivalryOfWeek.idA)} vs ${wLink(report.rivalryOfWeek.nameB, report.rivalryOfWeek.idB)} — ${report.rivalryOfWeek.gamesThisWindow.toLocaleString()} games this window, record ${report.rivalryOfWeek.record}${report.rivalryOfWeek.allTimeGames != null ? ` (all-time: ${report.rivalryOfWeek.allTimeGames.toLocaleString()} games, ${report.rivalryOfWeek.allTimeRecord})` : ''}
+        <b>Rivalry of the ${yr ? 'year' : 'week'}:</b> ${wLink(report.rivalryOfWeek.nameA, report.rivalryOfWeek.idA)} vs ${wLink(report.rivalryOfWeek.nameB, report.rivalryOfWeek.idB)} — ${report.rivalryOfWeek.gamesThisWindow.toLocaleString()} games ${yr ? `in ${yr}` : 'this window'}, record ${report.rivalryOfWeek.record}${report.rivalryOfWeek.allTimeGames != null ? ` (all-time: ${report.rivalryOfWeek.allTimeGames.toLocaleString()} games, ${report.rivalryOfWeek.allTimeRecord})` : ''}
       </div>` : '';
   const rivalryRow = r => [
     `${wLink(r.nameA, r.idA)} vs ${wLink(r.nameB, r.idB)}`,
@@ -1926,23 +1931,23 @@ function renderWeeklyReport(report, prevReport) {
   const rivalries = `
     <div class="weekly-section">
       <h3>Rivalries</h3>
-      <p class="sub-desc">The marquee top 5 all-time pairs, plus anyone else who faced off this week.</p>
+      <p class="sub-desc">${yr ? `The pairs who met most in ${yr}.` : 'The marquee top 5 all-time pairs, plus anyone else who faced off this week.'}</p>
       ${rivalryOfWeekHtml}
       ${weeklyTable(
-        [{ label: 'Rivalry' }, { label: 'All-Time Record', num: true }, { label: 'This Week', num: true }],
+        [{ label: 'Rivalry' }, { label: 'All-Time Record', num: true }, { label: yr ? `${yr} (games)` : 'This Week', num: true }],
         marquee.map(rivalryRow)
       )}
       ${alsoActive.length ? `
-      <p class="sub-desc" style="margin-top:12px">Also active this week</p>
+      <p class="sub-desc" style="margin-top:12px">${yr ? 'Next busiest' : 'Also active this week'}</p>
       ${weeklyTable(
-        [{ label: 'Rivalry' }, { label: 'All-Time Record', num: true }, { label: 'This Week', num: true }],
+        [{ label: 'Rivalry' }, { label: 'All-Time Record', num: true }, { label: yr ? `${yr} (games)` : 'This Week', num: true }],
         alsoActive.map(rivalryRow)
       )}` : ''}
     </div>`;
   const upsets = `
     <div class="weekly-section">
-      <h3>Biggest Upsets This Week</h3>
-      <p class="sub-desc">Based on each player's current rating, not their rating at the time of the match — an approximation. Games under 5 minutes are excluded (early resigns, not real upsets).</p>
+      <h3>Biggest Upsets ${thisSpan}</h3>
+      <p class="sub-desc">${yr ? '1v1 games, using both players’ ratings at the time of the match. Placement games and games under 5 minutes are excluded.' : "Based on each player's current rating, not their rating at the time of the match — an approximation. Games under 5 minutes are excluded (early resigns, not real upsets)."}</p>
       ${weeklyTable(
         [{ label: 'Winner' }, { label: 'Loser' }, { label: 'Gap', num: true }, { label: 'Map' }, { label: 'Date' }, { label: 'Length', num: true }, { label: '' }],
         report.biggestUpsets.map(u => [
@@ -1956,9 +1961,10 @@ function renderWeeklyReport(report, prevReport) {
 
   const newPlayers = `
     <div class="weekly-section">
-      <h3>New/Returning Players</h3>
+      <h3>${yr ? `New Players in ${yr}` : 'New/Returning Players'}</h3>
+      ${yr ? `<p class="sub-desc">First console ladder game in ${yr}, 10 games or more.${report.newPlayersTotal > report.newPlayers.length ? ` The ${report.newPlayers.length} with the most games are listed.` : ''}</p>` : ''}
       <details class="table-toggle weekly-toggle">
-        <summary>${report.newPlayers.length.toLocaleString()} player${report.newPlayers.length === 1 ? '' : 's'} — click to expand</summary>
+        <summary>${(report.newPlayersTotal ?? report.newPlayers.length).toLocaleString()} player${(report.newPlayersTotal ?? report.newPlayers.length) === 1 ? '' : 's'} — click to expand</summary>
         ${weeklyTable(
           [{ label: 'Player' }, { label: 'Games', num: true }, { label: 'Rating', num: true }, { label: 'First 10 WR', num: true }, { label: 'Day Span', num: true }],
           report.newPlayers.map(p => [wLink(p.name, p.profileId), p.totalGames.toLocaleString(), p.rating ?? '—', weeklyPct(p.firstTenWinRate), p.daySpan == null ? '—' : p.daySpan.toLocaleString()])
@@ -1968,7 +1974,7 @@ function renderWeeklyReport(report, prevReport) {
 
   const cp = report.civPopularity;
   const newCivsDebutHtml = (cp.newCivsDebut && cp.newCivsDebut.length) ? `
-      <p class="sub-desc" style="margin-top:12px">New civs debut — 0% pick share last window, split by ladder</p>
+      <p class="sub-desc" style="margin-top:12px">${yr ? `New civs in ${yr} — not played in ${yr - 1}, split by ladder` : 'New civs debut — 0% pick share last window, split by ladder'}</p>
       ${weeklyTable(
         [{ label: 'Civ' }, { label: 'Games', num: true }, { label: 'Pick Rate', num: true }, { label: 'Win Rate', num: true }, { label: '1v1 Games', num: true }, { label: '1v1 WR', num: true }, { label: 'Team Games', num: true }, { label: 'Team WR', num: true }],
         cp.newCivsDebut.map(c => [civLink(c.civ), c.games.toLocaleString(), weeklyPct(c.pickRate), weeklyPct(c.winRate), c.games1v1.toLocaleString(), weeklyPct(c.winRate1v1), c.gamesTeam.toLocaleString(), weeklyPct(c.winRateTeam)])
@@ -1986,12 +1992,12 @@ function renderWeeklyReport(report, prevReport) {
       <p class="sub-desc" style="margin-top:6px">Δ is the change in percentage points vs. last week. A dash means the civ had no games last week, or this report predates the comparison.</p>` : '';
   const civPopularity = `
     <div class="weekly-section">
-      <h3>Civ Popularity This Week</h3>
+      <h3>Civ Popularity ${thisSpan}</h3>
       <p class="sub-desc">Most picked</p>
       ${weeklyTable([{ label: 'Civ' }, { label: 'Games', num: true }, { label: 'Pick Rate', num: true }, { label: 'Win Rate', num: true }], cp.topPicked.map(c => [civLink(c.civ), c.games.toLocaleString(), weeklyPct(c.pickRate), weeklyPct(c.winRate)]))}
       <p class="sub-desc" style="margin-top:12px">Highest win rate</p>
       ${weeklyTable([{ label: 'Civ' }, { label: 'Games', num: true }, { label: 'Pick Rate', num: true }, { label: 'Win Rate', num: true }], cp.topWinRate.map(c => [civLink(c.civ), c.games.toLocaleString(), weeklyPct(c.pickRate), weeklyPct(c.winRate)]))}
-      <p class="sub-desc" style="margin-top:12px">Biggest pick-rate movers vs. last week — gainers first, losers last</p>
+      <p class="sub-desc" style="margin-top:12px">Biggest pick-rate movers vs. ${yr ? yr - 1 : 'last week'} — gainers first, losers last</p>
       ${weeklyTable([{ label: 'Civ' }, { label: 'Pick Rate Δ', num: true }, { label: 'Now (Pick Rate)' }, { label: 'Prior (Pick Rate)' }], cp.biggestMovers.map(c => [civLink(c.civ), `${c.pctPointChange >= 0 ? '+' : ''}${c.pctPointChange.toFixed(2)}pp`, weeklyPct(c.nowShare), weeklyPct(c.priorShare)]))}
       ${newCivsDebutHtml}
       ${civWatchHtml}
@@ -2001,6 +2007,7 @@ function renderWeeklyReport(report, prevReport) {
   const movers = `
     <div class="weekly-section">
       <h3>Biggest Movers (ELO)</h3>
+      ${yr ? `<p class="sub-desc">1v1 rating now against the start of ${yr} (end of placements for new players), ${report.moverMinGames}+ games in the year.</p>` : ''}
       <p class="sub-desc">Gainers</p>
       ${weeklyTable([{ label: 'Player' }, { label: 'Change', num: true }, { label: 'Rating Now', num: true }], bm.gainers.map(p => [wLink(p.name, p.profileId), `+${p.delta}`, p.ratingNow.toLocaleString()]))}
       <p class="sub-desc" style="margin-top:12px">Losers</p>
@@ -2014,7 +2021,7 @@ function renderWeeklyReport(report, prevReport) {
       ${weeklyTable([{ label: 'Squad' }, { label: 'Games', num: true }, { label: 'Win Rate', num: true }], rows.map(r => [r.names.map((n, i) => wLink(n, r.profileIds?.[i])).join(' + '), r.games.toLocaleString(), weeklyPct(r.winRate)]))}`;
   const squads = `
     <div class="weekly-section">
-      <h3>Top 5 Duos / Trios / Quads This Week</h3>
+      <h3>Top 5 Duos / Trios / Quads ${thisSpan}</h3>
       ${squadTable('Duos', sq.duos)}
       ${squadTable('Trios', sq.trios)}
       ${squadTable('Quads', sq.quads)}
@@ -2075,10 +2082,18 @@ async function loadAndRenderWeekly() {
     }).join('');
     selectEl.style.display = '';
 
+    // whole-year entries go above the weeks once their file exists; the latest week stays the default
+    for (const year of YEAR_RECAPS) {
+      fetch(`${yearReportUrl(year)}`, { method: 'HEAD', cache: 'no-store' }).then(r => {
+        if (r.ok) selectEl.insertBefore(new Option(`All of ${year}`, String(year)), selectEl.firstChild);
+      }).catch(() => {});
+    }
+
     async function showWeek(date) {
+      const isYear = YEAR_RECAPS.includes(Number(date));
       contentEl.innerHTML = '<div class="loading">Loading weekly recap…</div>';
       try {
-        const res = await fetch(`${weeklyReportUrl(date)}?t=${Date.now()}`, { cache: 'no-store' });
+        const res = await fetch(`${isYear ? yearReportUrl(date) : weeklyReportUrl(date)}?t=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const report = await res.json();
 
@@ -2086,7 +2101,7 @@ async function loadAndRenderWeekly() {
         // preceding week — fetch it just for the top-box delta badges;
         // a failure here just means no badges, not a broken page.
         let prevReport = null;
-        const prevDate = dates[dates.indexOf(date) + 1];
+        const prevDate = isYear ? null : dates[dates.indexOf(date) + 1];
         if (prevDate) {
           try {
             const prevRes = await fetch(`${weeklyReportUrl(prevDate)}?t=${Date.now()}`, { cache: 'no-store' });
@@ -2095,7 +2110,7 @@ async function loadAndRenderWeekly() {
         }
 
         const weeklyVid = WEEKLY_VIDEOS[date];
-        descEl.innerHTML = `What happened in the console scene, ${report.windowStart} → ${report.windowEnd}.` +
+        descEl.innerHTML = `What happened in the console scene, ${isYear ? `all of ${report.year} so far (games through ${report.windowEnd})` : `${report.windowStart} → ${report.windowEnd}`}.` +
           (weeklyVid ? ` <a href="https://www.youtube.com/watch?v=${weeklyVid}" target="_blank" rel="noopener" style="color:var(--amberL);font-weight:600;white-space:nowrap">▶ Watch the weekly video</a>` : '');
         contentEl.innerHTML = renderWeeklyReport(report, prevReport);
         const searchInput = document.getElementById('player-search-input');
