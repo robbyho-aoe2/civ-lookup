@@ -157,6 +157,8 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 /* games + lobbies */
 .game{background:var(--surf2);border:1px solid var(--border2);border-left:3px solid var(--green);border-radius:var(--radius);padding:12px 14px;margin-bottom:10px;display:grid;grid-template-columns:210px 1fr;gap:14px;align-items:center;}
 .game.lobby{border-left-color:var(--gold);}
+.game.mine{border-color:var(--gold);border-left-color:var(--gold);}
+.g-badge.g-mine{color:var(--gold);border-color:var(--gold);}
 .g-info{display:flex;gap:10px;align-items:center;min-width:0;}
 .g-map{width:48px;height:48px;border-radius:6px;object-fit:cover;flex:none;background:var(--bg);}
 .g-title{min-width:0;line-height:1.35;}
@@ -695,8 +697,10 @@ function ratingGap(pl) {
 const byClosest = (a, b) => (a.gap === b.gap ? 0 : a.gap - b.gap) || b.avg - a.avg;   // Infinity - Infinity would be NaN
 function gameCard(m) {
   const pl = matchPlayers(m), size = groupTeams(pl).map(t => t.length).join('v'), avg = avgRating(pl);
-  return `<div class="game" data-started="${esc(m.started)}"><div class="g-info">${m.mapImageUrl ? `<img class="g-map" src="${esc(m.mapImageUrl)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<div class="g-map"></div>'}` +
+  const mine = !!(getMe() && pl.some(p => p.profileId === getMe().id));
+  return `<div class="game${mine ? ' mine' : ''}" data-started="${esc(m.started)}"><div class="g-info">${m.mapImageUrl ? `<img class="g-map" src="${esc(m.mapImageUrl)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<div class="g-map"></div>'}` +
     `<div class="g-title"><b>${esc(m.mapName || 'Unknown map')}</b><span>${esc(size)}${avg ? ' · avg ' + avg : ''}</span><span class="g-badge">${esc(ladderLabel(m))}</span>` +
+    (mine ? '<span class="g-badge g-mine">Your game</span>' : '') +
     `<span><span class="g-timer">${clock(Date.now() - Date.parse(m.started))}</span> into the game</span>` +
     `<span class="g-links"><a href="match.html?id=${m.matchId}" target="_blank" rel="noopener">↗ Match page</a><a class="g-spec" href="aoe2de://1/${m.matchId}" title="Opens the game to spectate in Age of Empires II on a PC where it is installed (the same link Insights uses)">▶ Spectate on PC</a></span></div></div>${sidesHtml(pl, m.leaderboardId)}${cardOdds(m, pl)}${h2hHtml(m, pl)}${cardTips(m, pl)}${cardScout(m, pl)}</div>`;
 }
@@ -767,13 +771,16 @@ let renderQueued = false;
 function queueRender() { if (renderQueued) return; renderQueued = true; setTimeout(() => { renderQueued = false; render(); }, 250); }
 function render() {
   if (renderHeld()) { if (!sugDeferred) { sugDeferred = true; releaseRender(500); } return; }   // someone is typing a suggestion or pressing a button: redraw right after
+  // your own game is always listed, and always first, whatever the pills, map filter or sort order say
+  const meId = (getMe() || {}).id, isMine = m => !!meId && matchPlayers(m).some(p => p.profileId === meId);
   const games = viewMode === 'recent' ? [] : [...matches.values()].filter(m => {
     if (m.finished || !m.started || Date.now() - Date.parse(m.started) > STALE_LIVE_MS) return false;
+    if (isMine(m)) return true;
     if (kindsOf()[gameKind(m)] === false) return false;   // a setting saved before a pill existed counts as on
     if (!mapOk(mapGroup(m))) return false;
     return matchPlayers(m).some(p => watchedSet.has(p.profileId));
-  }).sort((a, b) => cfg.newest ? Date.parse(b.started) - Date.parse(a.started) : cfg.closest ? byClosest({ gap: ratingGap(matchPlayers(a)), avg: avgRating(matchPlayers(a)) || 0 }, { gap: ratingGap(matchPlayers(b)), avg: avgRating(matchPlayers(b)) || 0 })
-    : (avgRating(matchPlayers(b)) || 0) - (avgRating(matchPlayers(a)) || 0));
+  }).sort((a, b) => isMine(b) - isMine(a) || (cfg.newest ? Date.parse(b.started) - Date.parse(a.started) : cfg.closest ? byClosest({ gap: ratingGap(matchPlayers(a)), avg: avgRating(matchPlayers(a)) || 0 }, { gap: ratingGap(matchPlayers(b)), avg: avgRating(matchPlayers(b)) || 0 })
+    : (avgRating(matchPlayers(b)) || 0) - (avgRating(matchPlayers(a)) || 0)));
   $('games').innerHTML = games.length ? games.map(gameCard).join('') :
     `<div class="empty">${cfg.preset === 'followed' ? (watched.length ? 'Nobody you follow is in a game right now.' : 'Follow some players above, or tap a Nations Cup team, and their games show up here as they happen.') : `No games right now with players in your range. ${watched.length ? `Watching ${watched.length} players.` : 'No players match these filters.'}`}</div>`;
   $('games-title').textContent = `Games right now (${games.length})`;
