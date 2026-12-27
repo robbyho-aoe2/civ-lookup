@@ -333,6 +333,58 @@ function computeOdds() {
   } catch (e) { return null; }
 }
 
+// ---------- a result the match data never got ----------
+// A game that drops (a disconnect) can be left with no result, though the ladder still scored it. The rating each player
+// carried into their NEXT game on that ladder shows what this one did to it: up is a win, down is a loss.
+const STALE_MS = 4 * 3600e3;           // no result after this long: not "in progress" any more
+const MAX_CHANGE = 40;                 // a bigger move is more than one game, so it proves nothing
+
+// The player's rating after this match, from their next game on the ladder, or from the ladder now if they have not played since.
+async function ratingAfter(pid) {
+  const lb = M.leaderboardId;
+  let next = null;                                                  // the list is newest first
+  for (let page = 1; page <= 3; page++) {
+    const j = await getJson(`${API}/matches?profile_ids=${pid}&leaderboard_ids=${lb}&page=${page}&per_page=50&language=en`, true);
+    if (!j || !(j.matches || []).length) return null;
+    for (const m of j.matches) {
+      if (String(m.matchId) === String(M.matchId)) {
+        if (next) return { rating: next.rating, played: true };
+        const prof = await getJson(`${API}/profiles/${pid}?language=en`, true);
+        const l = prof && (prof.leaderboards || []).find(x => x.leaderboardId === lb);
+        return l ? { rating: l.rating, played: false } : null;
+      }
+      const q = (m.teams || []).flatMap(t => t.players).find(x => x.profileId === pid);
+      if (q) next = q;
+    }
+  }
+  return null;
+}
+
+// Fills in won / ratingDiff on M when both sides' ratings agree on who won; returns true if it did.
+async function inferResult() {
+  const sides = (M.teams || []).filter(t => (t.players || []).length);
+  const age = Date.now() - Date.parse(M.started);
+  if (sides.length !== 2 || !/^(rm|ew|ror|dm)_/.test(M.leaderboardId || '') || !(age > 10 * 60000)) return false;
+  if (sides.some(t => t.players.some(p => p.won === true || p.won === false))) return false;
+  const found = [];
+  for (const side of sides) {
+    const moves = [];
+    for (const p of side.players) {
+      if (p.profileId == null || p.rating == null) continue;
+      const after = await ratingAfter(p.profileId);
+      // the ladder's current figure is only trusted once the game is old: before that it may still be running
+      if (!after || after.rating == null || (!after.played && age < STALE_MS)) continue;
+      const d = after.rating - p.rating;
+      if (d !== 0 && Math.abs(d) <= MAX_CHANGE) moves.push({ p, d });
+    }
+    if (!moves.length || moves.some(x => (x.d > 0) !== (moves[0].d > 0))) return false;
+    found.push(moves);
+  }
+  if ((found[0][0].d > 0) === (found[1][0].d > 0)) return false;
+  sides.forEach((side, i) => { const won = found[i][0].d > 0; side.players.forEach(p => { p.won = won; }); found[i].forEach(x => { x.p.ratingDiff = x.d; }); });
+  return true;
+}
+
 // ---------- hero ----------
 const names = t => t.players.map(p => p.name).join(' & ');
 function playerHtml(p) {
@@ -344,7 +396,7 @@ function playerHtml(p) {
 }
 function sideHtml(t) {
   const won = t.players.some(p => p.won === true), lost = t.players.length && t.players.every(p => p.won === false);
-  return `<div class="side ${won ? 'win' : lost ? 'loss' : ''}"><div class="side-tag">${won ? 'Winner' : lost ? 'Defeated' : (M.finished ? 'No result recorded' : 'Playing')}</div>${t.players.map(playerHtml).join('')}</div>`;
+  return `<div class="side ${won ? 'win' : lost ? 'loss' : ''}"><div class="side-tag">${won ? 'Winner' : lost ? 'Defeated' : (M.finished || M.over ? 'No result recorded' : 'Playing')}</div>${t.players.map(playerHtml).join('')}</div>`;
 }
 function oddsHtml() {
   const o = computeOdds(); if (!o || teams.length !== 2) return '';
@@ -362,12 +414,13 @@ function metaHtml() {
   if (M.mapName) bits.push(`<span>🗺 <b>${esc(M.mapName)}</b></span>`);
   if (M.server) bits.push(`<span>${esc(M.server)}</span>`);
   if (M.finished) bits.push(`<span>${esc(ago(M.finished))}${t1 > t0 ? ' · ' + real((t1 - t0) / 1000) + ' real time' : ''}</span>`);
+  else if (M.started && M.over) bits.push(`<span>Started ${esc(ago(M.started))} · ${M.inferred ? '<b>result worked out from rating changes</b>' : 'no result recorded'}</span>`);
   else if (M.started) bits.push(`<span>In progress, started ${esc(ago(M.started))}</span>`);
   if (A && A.duration) { const d = secs(A.duration); if (d) bits.push(`<span title="The in-game clock at the end of the recording">⏱ ${clk(d)} game clock</span>`); }
   bits.push(`<span>#${esc(M.matchId)}</span>`);
   bits.push(`<a href="https://www.aoe2companion.com/matches/${esc(M.matchId)}" target="_blank" rel="noopener">AoE2 Companion ↗</a>`);
   const first = players.find(p => p.profileId != null);
-  if (M.finished && first) bits.push(`<a href="https://aoe.ms/replay/?gameId=${esc(M.matchId)}&profileId=${first.profileId}" target="_blank" rel="noopener" title="Download the recording (.aoe2record) to watch it in Age of Empires II on a PC">⬇ Replay</a>`);
+  if ((M.finished || M.over) && first) bits.push(`<a href="https://aoe.ms/replay/?gameId=${esc(M.matchId)}&profileId=${first.profileId}" target="_blank" rel="noopener" title="Download the recording (.aoe2record) to watch it in Age of Empires II on a PC">⬇ Replay</a>`);
   // the /m/ address carries this match's own picture and title when pasted into Discord
   bits.push(`<button type="button" class="share-match" data-link="https://match.aoe2autoscout.com/m/${esc(M.matchId)}" title="Copy a link to this match; Discord shows it with a picture">🔗 Share this match</button>`);
   return `<div class="meta">${bits.join('')}</div>`;
@@ -717,7 +770,11 @@ async function main() {
   loadCivStats();
   render();
   loadRanks(M.leaderboardId).then(() => { if (ranks) render(); });
-  if (!M.finished) return;
+  if (!M.finished) {
+    M.inferred = await inferResult();
+    if (!M.inferred && !(Date.now() - Date.parse(M.started) > STALE_MS)) return;   // really is still being played, as far as anyone knows
+    M.over = true; analysisState = 'loading'; buildModel(); render();
+  }
   A = await getJson(`${API}/matches/${matchId}/analysis?language=en`, true);
   if (A && A.players && A.players.length) { analysisState = 'ok'; buildModel(); } else analysisState = 'none';
   render();
