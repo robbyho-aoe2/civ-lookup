@@ -29,6 +29,14 @@
 
   const playersOf = m => (m.teams ? m.teams.flatMap((t, i) => t.players.map(p => Object.assign({ team: i + 1 }, p))) : m.players || []);
   let game = null, me = 0, box = null;
+  let until = 0;             // when the game should begin (ms), for the countdown
+  function clock() {
+    const el = box && box.querySelector('.mf-count');
+    if (!el) return;
+    const left = Math.ceil((until - Date.now()) / 1000);
+    el.innerHTML = !until ? '' : left > 0 ? `<small>Game starts in</small><b>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b>` : '<b>Starting…</b>';
+  }
+  function countdown(t) { until = t || 0; clock(); }
   const stats = new Map();   // profile id -> { ladder, form, civs, map }
   let meetings = null;       // profile id -> { vs: [wins, losses], with: [wins, losses] }, from my own recent games
 
@@ -108,17 +116,21 @@
     const pc = window.StreamOdds && us.length && them.length && new Set(them.map(p => p.team)).size === 1 ? StreamOdds.chance(game, us, them) : null;
     const n = Math.max(us.length, them.length);
     box.className = 'mf n' + Math.min(n, 4);
-    box.innerHTML = `<div class="mf-head"><h2>Match found</h2><span>${esc([game.mapName, us.length + 'v' + them.length].filter(Boolean).join('  ·  '))}</span></div>
+    box.innerHTML = `<div class="mf-head"><h2>Match found</h2><span>${esc([game.mapName, us.length + 'v' + them.length].filter(Boolean).join('  ·  '))}</span><div class="mf-count"></div></div>
       ${pc == null ? '' : `<div class="mf-odds"><b>${pc}%</b><span class="mf-bar"><i style="width:${pc}%"></i></span><em>${100 - pc}%</em></div>`}
       <div class="mf-cols">
         <div class="mf-col us"><h3>${us.length > 1 ? 'Your team' : 'You'}</h3>${us.map(card).join('')}</div>
         <div class="mf-col them"><h3>${them.length > 1 ? 'Opponents' : 'Opponent'}</h3>${them.map(card).join('')}</div>
       </div>`;
+    clock();
   }
 
   const css = `
 .mf{position:absolute;left:56px;top:40px;width:1808px;color:#F4EFE0;font-family:'Segoe UI',system-ui,sans-serif}
 .mf-head{display:flex;align-items:baseline;gap:30px}
+.mf-head .mf-count{margin-left:auto;display:flex;align-items:baseline;gap:18px;font-variant-numeric:tabular-nums}
+.mf-count small{font:700 24px 'Segoe UI',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#B9B09A}
+.mf-count b{font:800 66px Georgia,serif;color:#F4EFE0;min-width:3ch;text-align:right;text-shadow:0 0 26px rgba(95,224,160,.45)}
 .mf-head h2{margin:0;font:800 62px Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:#EEC461;text-shadow:0 3px 0 #5b3b10,0 0 30px rgba(238,196,97,.35)}
 .mf-head span{font:700 28px 'Segoe UI',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#B9B09A}
 .mf-odds{display:flex;align-items:center;gap:20px;margin-top:30px;font:800 40px Georgia,serif}
@@ -163,7 +175,7 @@
     }
     draw();
   }
-  function hide() { game = null; if (box) box.innerHTML = ''; }
+  function hide() { game = null; until = 0; if (box) box.innerHTML = ''; }
 
-  window.MatchFound = { show, hide, playersOf };
+  window.MatchFound = { show, hide, countdown, playersOf };
 })();
