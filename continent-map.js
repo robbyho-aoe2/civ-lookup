@@ -33,7 +33,7 @@ function continentWeek(players, report) {
 }
 
 function mountContinentMap(root, opts) {
-  const { players, dates, fetchReport } = opts;
+  const { players, dates, fetchReport, years = [] } = opts;   // years: whole-year reports, listed above the weeks
   let metric = 'games', date = dates[0];
   const cache = new Map();
   const fmt = n => Number(n).toLocaleString();
@@ -42,7 +42,7 @@ function mountContinentMap(root, opts) {
     <div class="wm-controls">
       <div class="snl-archive-nav" style="margin:0">
         <button class="snl-nav-btn" id="wm-older" type="button" aria-label="Previous week">◀</button>
-        <select id="wm-week" aria-label="Week">${dates.map((d, i) => `<option value="${d}">${dates[i + 1] ? dates[i + 1] + ' – ' + d : 'Through ' + d}</option>`).join('')}</select>
+        <select id="wm-week" aria-label="Week or year">${years.map(y => `<option value="${y}">All of ${y}</option>`).join('')}${dates.map((d, i) => `<option value="${d}"${i === 0 ? ' selected' : ''}>${dates[i + 1] ? dates[i + 1] + ' – ' + d : 'Through ' + d}</option>`).join('')}</select>
         <button class="snl-nav-btn" id="wm-newer" type="button" aria-label="Next week">▶</button>
       </div>
       <div class="wm-toggle" role="group" aria-label="Heat by">
@@ -55,16 +55,17 @@ function mountContinentMap(root, opts) {
   function syncNav() {
     const i = dates.indexOf(date);
     root.querySelector('#wm-week').value = date;
-    root.querySelector('#wm-older').disabled = i >= dates.length - 1;   // dates are newest first
+    root.querySelector('#wm-older').disabled = i < 0 || i >= dates.length - 1;   // dates are newest first; a year has no arrows
     root.querySelector('#wm-newer').disabled = i <= 0;
   }
   async function draw() {
     syncNav();
     body.innerHTML = '<div class="loading">Loading…</div>';
-    const prevDate = dates[dates.indexOf(date) + 1];
+    const isYear = years.map(String).includes(date);
+    const prevDate = isYear ? null : dates[dates.indexOf(date) + 1];
     const [rep, prev] = await Promise.all([load(date), prevDate ? load(prevDate) : null]);
     const cur = continentWeek(players, rep);
-    if (!cur.hasData) { body.innerHTML = '<p class="weekly-empty">This week\'s report has no per-player game counts, so there is nothing to map. Pick a newer week.</p>'; return; }
+    if (!cur.hasData) { body.innerHTML = `<p class="weekly-empty">${isYear ? 'The year report could not be loaded. Try again in a minute.' : 'This week\'s report has no per-player game counts, so there is nothing to map. Pick a newer week.'}</p>`; return; }
     const prv = prev ? continentWeek(players, prev) : null;
     const hasPrev = prv && prv.hasData;
     const vals = CONTINENTS.map(c => cur.by[c.key][metric]);
@@ -91,7 +92,7 @@ function mountContinentMap(root, opts) {
       </svg>
       <div class="wm-legend"><span>fewer</span><i></i><span>more ${metric}</span></div>
       <div class="table-scroll"><table class="wm-table"><thead><tr><th>Continent</th><th class="num">Players</th><th class="num">Games</th><th class="num">Games / player</th><th class="num">Share of ${metric}</th>${hasPrev ? `<th class="num">${metric === 'games' ? 'Games' : 'Players'} vs last week</th>` : ''}</tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="wm-note">Counts the console players tracked on this site, placed by the country on their AoE2Companion profile. A game counts once for each player in it, so a game between two continents shows up on both. ${cur.unknown ? `${fmt(cur.unknown)} games by players with no country on their profile (or a country not mapped) are left out.` : ''}</p>`;
+      <p class="wm-note">${isYear && rep.windowEnd ? `${date} so far, through ${rep.windowEnd}. ` : ''}Counts the console players tracked on this site, placed by the country on their AoE2Companion profile. A game counts once for each player in it, so a game between two continents shows up on both. ${cur.unknown ? `${fmt(cur.unknown)} games by players with no country on their profile (or a country not mapped) are left out.` : ''}</p>`;
   }
 
   root.querySelector('#wm-week').addEventListener('change', e => { date = e.target.value; draw(); });
