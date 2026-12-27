@@ -156,7 +156,7 @@ thead th.fl{padding-left:4px;padding-right:4px;}
       <input id="q" type="search" placeholder="Search players" autocomplete="off">
       <select id="country"><option value="">All countries</option></select>
       <select id="plat"><option value="">All platforms</option><option value="Xbox">Xbox</option><option value="PSN">PSN</option></select>
-      <label class="act" id="act-wrap" title="Only players with a ranked game in the last 30 days. Ranks are counted among those players." hidden><input type="checkbox" id="active"> Active players only</label>
+      <label class="act" id="act-wrap" title="Only players with a ranked game in the last 30 days. Ratings, ranks and order stay the same." hidden><input type="checkbox" id="active"> Active players only</label>
       <span class="count" id="count"></span>
     </div>
     <div class="asof" id="asof"></div>
@@ -226,8 +226,6 @@ function build(players) {
 const ACTIVE_DAYS = 30, ACTIVE_KEY = 'autoscout-lb-active';
 let activeOnly = false, datesReady = false;   // datesReady: every rating we were given says when it was last played
 const isActive = r => r.last >= Math.floor(Date.now() / 86400e3) - ACTIVE_DAYS;
-const pool = () => activeOnly ? rows.filter(isActive) : rows;
-function rank() { computeRanks(); computeOverall(); sortedBy = ''; }
 // Shows the box once the data says when people last played, and remembers the choice on this device.
 function activeToggle(again) {
   if (!datesReady || !rows.some(r => r.last > 0)) return;
@@ -240,15 +238,13 @@ function activeToggle(again) {
   box.addEventListener('change', () => {
     activeOnly = box.checked; hlId = null;
     try { localStorage.setItem(ACTIVE_KEY, activeOnly ? '1' : '0'); } catch (e) {}
-    rank(); again();
+    again();
   });
-  if (activeOnly) rank();
 }
 
 // Overall rank on every column among all listed players (ties share a rank; players without a rating are unranked)
 const RANKS = {};
 function computeRanks() {
-  const rows = pool();
   LADDERS.forEach(l => ['cur', 'peak'].forEach(t => {
     const k = l + '|' + t, m = new Map();
     const vals = rows.filter(r => r[k] != null).map(r => r[k]).sort((a, b) => b - a);
@@ -261,7 +257,6 @@ function computeRanks() {
 // Overall ranking: each player's current rank on every ladder they are rated on, turned into a percentile of that ladder's field
 // (so a 1v1 Console rank and a smaller PC-crossplay rank weigh the same), then averaged. Needs 2+ ladders so one lucky ladder cannot carry it.
 function computeOverall() {
-  const rows = pool();
   const size = {};
   LADDERS.forEach(l => { size[l] = RANKS[l + '|cur'].size; });
   rows.forEach(r => {
