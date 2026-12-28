@@ -189,7 +189,7 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
 
     <div class="card">
       <h2>Stage 1: Cross-Cultural Group Stage</h2>
-      <p class="desc">Best of 3. Every New World player plays every Old World player once (8 matches each). Players are ranked within their own faction by match wins. The top 4 of each faction advance to the Gold League. The other 4 play in the Silver League, just for fun.</p>
+      <p class="desc">Best of 3. Every New World player plays every Old World player once (8 matches each). Players are ranked within their own faction by matches played, with match wins as the tiebreaker. The top 4 of each faction advance to the Gold League. The other 4 play in the Silver League, just for fun.</p>
       <div class="two" id="s1-tables"></div>
       <h3>Match grid</h3>
       <p class="desc" style="margin-bottom:6px">Read across: each cell is the New World player's game score against that Old World player. <span style="color:var(--green)">Green</span> is a New World match win, <span style="color:var(--red)">red</span> an Old World win, <span style="color:var(--yellow)">yellow</span> still in progress.</p>
@@ -250,7 +250,7 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
       <div class="stage"><b>Stage 1: The cross-cultural group stage</b> (Bo3)
         <ul>
           <li>Every player on Team Mesoamerica plays one match against every player on Team Europe (cross-group round robin). You play exactly 8 matches.</li>
-          <li><b>The cut:</b> once all matches are done, players are ranked within their own team by total wins.</li>
+          <li><b>The cut:</b> once all matches are done, players are ranked within their own team by matches played, then by match wins.</li>
           <li>The top 4 from each faction advance to the Gold League. The bottom 4 from each faction play in the Silver League, which is just for fun.</li>
         </ul>
       </div>
@@ -441,22 +441,21 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
     A.gw += a; A.gl += b; B.gw += b; B.gl += a;
     if (decided([nw, ow, a, b], BO)) { A.played++; B.played++; if (a > b) { A.w++; B.l++; } else { B.w++; A.l++; } }
   });
-  // Locked into the Gold League: a player is safe once at most 3 teammates can still finish level with or ahead of him,
-  // even if he loses every match he has left. Players in a faction never face each other, so their results are independent,
-  // and because the handbook has no tiebreaker a tie is counted against him.
+  // Stage 1 ranks by matches played, then match wins. Locked into the Gold League: a player has played all their matches
+  // and at most 3 teammates can still finish with as many wins (a tie on both is counted against the player).
   const MATCHES = 8;
   const locked = list => {
     const out = new Set();
     list.forEach(n => {
       const me = stats[n].w;
       const rivals = list.filter(o => o !== n && stats[o].w + (MATCHES - stats[o].played) >= me).length;
-      if (rivals <= 3) out.add(n);
+      if (stats[n].played >= MATCHES && rivals <= 3) out.add(n);
     });
     return out;
   };
   const table = (list, cls, label) => {
     const safe = locked(list);
-    const rows = list.map(n => stats[n]).sort((x, y) => y.w - x.w || y.played - x.played || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
+    const rows = list.map(n => stats[n]).sort((x, y) => y.played - x.played || y.w - x.w || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
     return `<div class="team-card ${cls}"><h3>${label}</h3><div class="overflow-x"><table>
       <thead><tr><th class="rank">#</th><th>Player</th><th class="num">Matches</th><th class="num">Games</th><th class="num">Played</th></tr></thead><tbody>${
       rows.map((r, i) => `<tr class="${(i === 3 ? 'cut ' : '') + (safe.has(r.name) ? 'locked' : '')}"><td class="rank">${i + 1}</td><td>${nameLink(r.name)}${SUBS[r.name] ? '*' : ''}${safe.has(r.name) ? '<span class="lock-tag">Gold locked</span>' : ''}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td><td class="num">${r.played}/8</td></tr>`).join('')
@@ -467,9 +466,9 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
   note.className = 'note';
   const lockedNames = [...locked(NEW_WORLD), ...locked(OW_ACTIVE)];
   note.innerHTML = 'The dashed line is the cut: above it goes to the <b>Gold League</b>, below it to the <b>Silver League</b>. ' +
-    '<span class="lock-key">Green rows</span> have locked a Gold League place: no more than three teammates can still finish level with or ahead of them, even if they lose every match they have left. ' +
+    '<span class="lock-key">Green rows</span> have locked a Gold League place: they have played all their matches and no more than three teammates can still finish with as many wins. ' +
     (lockedNames.length ? 'Locked so far: <b>' + lockedNames.map(esc).join(', ') + '</b>. ' : 'Nobody has locked a place yet. ') +
-    'The handbook does not say how ties on wins are broken, so a tie is counted against the player, and the order inside a tie (matches played, then game difference, then name) is only a placeholder until that is decided.';
+    'Ranking is by matches played, then match wins. Players level on both are listed by game difference, then name, as a placeholder.';
   document.getElementById('s1-tables').after(note);
 
   // grid
