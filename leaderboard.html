@@ -64,7 +64,7 @@ td.rk{color:var(--text3);text-align:right;font-family:var(--font-mono);font-size
 td.nm a{color:var(--text);text-decoration:none;font-weight:600;}
 td.nm a:hover{color:var(--amberL);}
 .merged{display:inline-block;margin-left:6px;font-size:10px;color:var(--text2);border:1px solid var(--border2);border-radius:10px;padding:0 6px;cursor:help;}
-td.nm{position:sticky;left:var(--rkw,40px);background:var(--surf);z-index:1;max-width:240px;overflow:hidden;text-overflow:ellipsis;}
+td.nm{position:sticky;left:var(--rkw,40px);background:var(--surf);z-index:1;}
 thead th.nm{position:sticky;left:var(--rkw,40px);z-index:2;}
 /* pinned header: both rows stay at the top of the table box; the second row sits under the first (--h1 is measured in render()) */
 thead tr.grp th{position:sticky;top:0;z-index:3;box-shadow:inset 0 -1px 0 var(--border2);}
@@ -97,7 +97,9 @@ thead th.fl{padding-left:4px;padding-right:4px;}
   .page-tabs::-webkit-scrollbar{display:none;}
   .page-tabs a{flex:none;padding:8px 10px;font-size:12px;white-space:nowrap;}
   th,td{padding:5px 6px;}
-  td.nm{max-width:130px;}
+  /* names show in full on a phone: a long one wraps, and the alt badge sits under it */
+  td.nm a{display:inline-block;vertical-align:middle;width:max-content;max-width:150px;white-space:normal;overflow-wrap:anywhere;line-height:1.25;}
+  td.nm .merged{display:table;margin:2px 0 0;}
   td.fl{font-size:11px;padding-left:2px;padding-right:2px;}
   thead th.fl{font-size:9px;padding-left:2px;padding-right:2px;}
   .rk2{font-size:9px;margin-left:3px;}
