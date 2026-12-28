@@ -119,7 +119,9 @@
         .map(x => { const party = x.players.length > 1, players = x.players.map(p => Object.assign({ id: p.profileId, name: p.name }, opt.player(p, party, () => fromProfile(p.profileId, party)))); return Object.assign({ since: x.queueingSince, party, players }, flags(players)); })
         .sort((a, b) => order(a, b) || Date.parse(a.since) - Date.parse(b.since));
     }
-    function draw() {
+    // a page with keepPlace() holds the reader's place while this list above it grows or shrinks
+    function draw() { if (window.keepPlace) window.keepPlace(paint); else paint(); }
+    function paint() {
       box.hidden = !enabled || !asked;
       if (box.hidden) { box.innerHTML = ''; return; }
       const found = foundRows(), rows = searchRows(new Set(found.flatMap(r => r.ids)));
