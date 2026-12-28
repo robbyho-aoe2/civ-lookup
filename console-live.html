@@ -196,6 +196,7 @@ html,body{overflow-anchor:none;}   /* keepPlace() holds the reading position its
 .p .nm a{color:inherit;text-decoration:none;}
 .p .nm a:hover{color:var(--amberL);}
 .p .cn{font-size:10px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.p .cn:has(.chl){display:flex;flex-wrap:wrap;align-items:center;column-gap:4px;row-gap:2px;}.p .cn .chl{margin-left:0;}   /* stream tags drop to their own line rather than being cut off */
 .p .rt{font-size:11px;color:var(--text2);font-variant-numeric:tabular-nums;}
 .rk{color:var(--gold);font-weight:700;font-size:.8em;margin-left:5px;cursor:help;}
 .p-add{flex:none;width:22px;height:22px;border-radius:50%;border:1px solid var(--border2);background:var(--surf2);color:var(--amberL);font:inherit;font-size:15px;line-height:1;font-weight:700;cursor:pointer;padding:0;}
@@ -499,7 +500,7 @@ function playerRow(p, canFollow, lb) {
   return `<div class="p${hit ? ' hit' : ''}${isMe ? ' me' : ''}">${hex}` +
     (p.civImageUrl ? (() => { const img = `<img class="civ" src="${esc(p.civImageUrl)}" alt="" title="${esc(p.civName || '')}" loading="lazy" onerror="this.style.visibility='hidden'">`;
       return p.civName ? `<a class="civa" href="index.html?civ=${encodeURIComponent(normCiv(p.civName))}" target="_blank" rel="noopener" title="Open the ${esc(p.civName)} card" aria-label="Open the ${esc(p.civName)} card">${img}</a>` : img; })() : '') +
-    `<span class="idc"><span class="nm">${platIcon(p.profileId)}<a href="player.html?id=${p.profileId}">${esc(p.name || '')}</a>${impTag(p.profileId)}${window.ChannelLinks ? ChannelLinks.html(p.profileId, p.name) : ''}</span><span class="cn">${civLink(p.civName)}</span></span>` +
+    `<span class="idc"><span class="nm">${platIcon(p.profileId)}<a href="player.html?id=${p.profileId}">${esc(p.name || '')}</a>${impTag(p.profileId)}</span><span class="cn">${civLink(p.civName)}${window.ChannelLinks ? ChannelLinks.html(p.profileId, p.name) : ''}</span></span>` +
     `<span class="rt">${p.rating != null && p.rating > 0 ? p.rating : ''}${rankTag(p.profileId, lb)}</span>` +
     (canFollow && p.profileId > 0 && !isFollowed(p.profileId) ? `<button class="p-add" type="button" data-id="${p.profileId}" data-name="${esc(p.name || '')}" title="Follow ${esc(p.name || '')}" aria-label="Follow ${esc(p.name || '')}">+</button>` : '') + `</div>`;
 }
@@ -619,7 +620,7 @@ function pbCounter(f, ownCiv) {
     case 'archers': return 'Skirmishers or cavalry';
     case 'infantry': return 'ranged units behind a wall or buildings';
     case 'elephants': return 'Monks or Halberdiers';
-    case 'gunpowder': return 'cavalry to catch the gunners, or Rams';
+    case 'gunpowder': return 'Skirmishers and Monks';   // not Rams: they do little against gunners
     case 'siege': return 'cavalry to catch the siege';
     case 'monks': return 'cavalry and Skirmishers';
     default: return 'early pressure, before they boom';
@@ -828,7 +829,7 @@ function keepPlace(draw) {
 }
 window.keepPlace = keepPlace;   // queue-list.js uses it too
 function render() { keepPlace(drawPage); }
-if (window.ChannelLinks) ChannelLinks.ready.then(() => queueRender());   // Twitch / YouTube icons once they are loaded
+if (window.ChannelLinks) { ChannelLinks.ready.then(() => queueRender()); ChannelLinks.watch(() => queueRender()); }   // Twitch / YouTube icons once they are loaded
 function drawPage() {
   if (renderHeld()) { if (!sugDeferred) { sugDeferred = true; releaseRender(500); } return; }   // someone is typing a suggestion or pressing a button: redraw right after
   // your own game is always listed, and always first, whatever the pills, map filter or sort order say
