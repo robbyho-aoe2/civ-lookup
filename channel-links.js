@@ -16,7 +16,7 @@
 .chl a.tw{background:#772ce8}.chl a.yt{background:#c4302b}.chl svg{width:10px;height:10px;fill:#fff}
 .chl.big a{width:auto;height:auto;padding:4px 10px;font:700 12px var(--font-body,system-ui),sans-serif;border-radius:6px}.chl.big{margin:2px 0 8px;gap:6px;display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center}
 .chl.big a.dc{background:#4752c4}
-.chl.big a.vf{background:transparent;border:1px solid var(--border2,#362E24);color:var(--text2,#8F8578)}`;
+.chl.big a.vf{background:none;padding:2px 4px;font-size:11px;font-weight:600;color:var(--text3,#5C544A)}.chl.big a.vf:hover{color:var(--text2,#8F8578)}`;
   document.head.appendChild(style);
 
   const ICON = {
@@ -51,8 +51,10 @@
       const p = players[pid] || {};
       // their Discord name opens their profile, where Add Friend is
       const dc = /^[a-z0-9._]{2,32}$/i.test(p.dc || '') && /^\d{15,22}$/.test(p.dcid || '') ? `<a class="dc" href="https://discord.com/users/${p.dcid}" target="_blank" rel="noopener" title="Open their Discord profile">Discord: ${esc(p.dc)}</a>` : '';
-      const inner = link(p, 'tw', true) + link(p, 'yt', true) + dc + (canVerify ? `<a class="vf" href="${VERIFY}${Number(pid)}">${p.verified ? 'Is this you? Edit links' : 'Is this you? Add your Twitch or YouTube'}</a>` : '');
-      el.innerHTML = inner ? `<div class="chl big">${inner}</div>` : '';
+      const inner = link(p, 'tw', true) + link(p, 'yt', true) + dc + '';
+      // a small pencil beside the links, or a few words when there are none yet
+      const edit = canVerify ? `<a class="vf" href="${VERIFY}${Number(pid)}" title="Is this you? Add or edit your links" aria-label="Is this you? Add or edit your links">${inner ? '✎' : '✎ Add links'}</a>` : '';
+      el.innerHTML = inner || edit ? `<div class="chl big">${inner}${edit}</div>` : '';
     },
   };
 })();
