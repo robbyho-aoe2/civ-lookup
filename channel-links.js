@@ -48,7 +48,7 @@
     hero(el, pid) {
       if (!el) return;
       const p = players[pid] || {};
-      const inner = link(p, 'tw', true) + link(p, 'yt', true) + (canVerify ? `<a class="vf" href="${VERIFY}${Number(pid)}">${p.verified ? 'Edit my links' : 'This is me: add my Twitch or YouTube'}</a>` : '');
+      const inner = link(p, 'tw', true) + link(p, 'yt', true) + (canVerify ? `<a class="vf" href="${VERIFY}${Number(pid)}">${p.verified ? 'Is this you? Edit links' : 'Is this you? Add your Twitch or YouTube'}</a>` : '');
       el.innerHTML = inner ? `<div class="chl big">${inner}</div>` : '';
     },
   };
