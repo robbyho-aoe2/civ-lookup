@@ -142,6 +142,7 @@ thead th.fl{padding-left:4px;padding-right:4px;}
   </div>
   <p class="note" id="note"></p>
   <div id="games"><div class="loading">Looking for games…</div></div>
+  <div id="pro" hidden></div>
   <p class="note">Updates every minute while this tab is open. Live games from <a href="https://www.aoe2companion.com" target="_blank" rel="noopener">AoE2 Companion</a>.</p>
 
   <div class="footer">
@@ -155,11 +156,18 @@ thead th.fl{padding-left:4px;padding-right:4px;}
 
 <script src="my-player.js?v=1"></script>
 <script src="live-games.js?v=1"></script>
+<script src="pro-view.js?v=1"></script>
 <script src="queue-list.js?v=3"></script>
 <script>
 (function () {
   const M = window.MyPlayer, L = window.LiveGames, $ = id => document.getElementById(id);
   let mode = location.hash === '#following' ? 'following' : location.hash === '#top' ? 'top' : 'near', kind = null, run = 0, last = 0;
+  // Pro view is a preview feature: it is the first choice for anyone with the preview on
+  const pro = !!(window.SiteMode && SiteMode.preview && window.ProView);
+  if (pro) {
+    $('modes').insertAdjacentHTML('afterbegin', '<button data-m="pro">Pro view</button>');
+    if (!location.hash || location.hash === '#pro') mode = 'pro';
+  }
   // who is searching for a ranked match right now: you and the players you follow
   const myIds = () => [...new Set((M.me() ? [M.me().id] : []).concat(M.follows().map(f => f.id)))];
   const queue = window.QueueList && QueueList.create($('queue'), {
@@ -178,6 +186,13 @@ thead th.fl{padding-left:4px;padding-right:4px;}
     document.querySelectorAll('#kinds button').forEach(b => b.classList.toggle('on', b.dataset.k === kind));
     $('kinds').style.display = mode === 'following' ? 'none' : '';
     document.querySelector('[data-m="following"]').textContent = following ? `Following (${following})` : 'Following';
+    const showPro = mode === 'pro';
+    $('pro').hidden = !showPro; box.hidden = showPro; $('note').hidden = showPro;
+    if (showPro) {
+      document.querySelectorAll('#kinds button').forEach(b => b.classList.toggle('on', b.dataset.k === (kind || 'one')));
+      $('upd').textContent = ''; ProView.show($('pro'), kind === 'team'); return;
+    }
+    if (pro) ProView.hide();
     if (!quiet) { box.innerHTML = '<div class="loading">Looking for games…</div>'; $('note').textContent = ''; }
     try {
       const { games, at, kind: shown } = await L.load(mode, kind);
@@ -192,7 +207,7 @@ thead th.fl{padding-left:4px;padding-right:4px;}
       $('upd').textContent = `${games.length} live · ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
     } catch (e) { if (n === run && !quiet) box.innerHTML = '<div class="error">Could not load live games. It will try again in a minute.</div>'; }
   }
-  $('modes').onclick = e => { const m = e.target.dataset.m; if (m && m !== mode) { mode = m; history.replaceState(null, '', m === 'near' ? location.pathname : '#' + m); refresh(); } };
+  $('modes').onclick = e => { const m = e.target.dataset.m; if (m && m !== mode) { mode = m; history.replaceState(null, '', m === 'near' && !pro ? location.pathname : '#' + m); refresh(); } };
   $('kinds').onclick = e => { const k = e.target.dataset.k; if (k && k !== kind) { kind = k; refresh(); } };
   M.mount($('mine'), { onChange: () => { if (queue) queue.refresh(); refresh(); } });
   if (queue) queue.set(true);
