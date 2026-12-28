@@ -1634,7 +1634,7 @@ function render(content, entry, player) {
   };
   // a console player's rating pills open the Leaderboard sorted by that ladder, with their row highlighted (PC-only players are not on it)
   const pill = (cls, l, inner) => entry.group === 'console'
-    ? `<a class="badge ${cls}" href="leaderboard.html?sort=${encodeURIComponent(l)}&id=${entry.profileId}" title="See ${escapeHtml(entry.name)} on the leaderboard, sorted by ${l}">${inner}</a>`
+    ? `<a class="badge ${cls}" href="leaderboard.html?sort=${encodeURIComponent(l)}&id=${entry.profileId}&active=1" title="See ${escapeHtml(entry.name)} on the leaderboard, sorted by ${l}">${inner}</a>`
     : `<span class="badge ${cls}">${inner}</span>`;
   const crossplayBadges = Object.entries(entry.peaks || {})
     .filter(([l, p]) => !shownLadders.has(l) && p && p.current != null)
