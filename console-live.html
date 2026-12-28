@@ -609,10 +609,10 @@ const PB_ALIAS = { Maya: 'Mayans', Inca: 'Incas', Indians: 'Hindustanis', Mayan:
 const pbName = c => (typeof CIV_PLAYBOOK !== 'undefined' && CIV_PLAYBOOK[c]) ? c : (PB_ALIAS[c] || c);
 const pbOf = c => (typeof CIV_PLAYBOOK !== 'undefined') ? CIV_PLAYBOOK[pbName(c)] : null;
 const PB_LOWER = new Set(['Cavalry', 'Infantry', 'Archer', 'Early', 'Little', 'Long-range', 'Fast', 'Cheap', 'Armored', 'Camels', 'Gunpowder', 'Towers', 'Slingers', 'Skirmishers', 'Elephants', 'Heavy', 'Pierce-armored', 'Counter-units', 'Relic-boosted', 'Archers', 'Knight', 'Fire']);
-const pbPhrase = t => { const w = (t || '').split(/[ ,(]/)[0]; return PB_LOWER.has(w) ? t.charAt(0).toLowerCase() + t.slice(1) : t; };
+const pbPhrase = t => { const w = (t || '').split(/[ ,(]/)[0]; return PB_LOWER.has(w) && !t.startsWith('Cavalry Archer') ? t.charAt(0).toLowerCase() + t.slice(1) : t; };   // Cavalry Archers is a unit name, keep its capital
 function pbCounter(f, ownCiv) {
   switch (f) {
-    case 'cavalry': return CAMEL_CIVS.includes(pbName(ownCiv)) ? 'Camel Riders and Pikes' : 'Pikes and Skirmishers';
+    case 'cavalry': return CAMEL_CIVS.includes(pbName(ownCiv)) ? 'Camel Riders and Pikes' : 'Pikes';   // no Skirmishers: they do not fight cavalry
     case 'cavarch': return 'Skirmishers, and fast cavalry to catch them';
     case 'archers': return 'Skirmishers or cavalry';
     case 'infantry': return 'ranged units behind a wall or buildings';
@@ -635,8 +635,13 @@ function pbDefend(ownCiv, theirCiv) {
 }
 // What 1600+ console players actually did with a civ on this map, from the weekly openings study (player-data, data/openings).
 const OPENINGS_URL = 'https://raw.githubusercontent.com/robbyho-aoe2/player-data/main/data/openings/summary.json';
-let openings = null;
-fetch(OPENINGS_URL).then(r => r.ok ? r.json() : null).then(j => { openings = j; if (j && tipsOpen.size) render(); }).catch(() => {});
+let openings = null, openingsBusy = false;
+function loadOpenings() {   // also called when the tips are opened, so one failed load does not hide the line for good
+  if (openings || openingsBusy) return;
+  openingsBusy = true;
+  fetch(OPENINGS_URL).then(r => r.ok ? r.json() : null).then(j => { openings = j; if (j && tipsOpen.size) render(); }).catch(() => {}).finally(() => { openingsBusy = false; });
+}
+loadOpenings();
 // This map if the civ has 8+ games on it, else the same kind of map (open, closed, nomad, water, hybrid), else nothing: other kinds of map would mislead.
 function openingHtml(civ, map) {
   const c = openings && (openings.civs[civ] || openings.civs[pbName(civ)]);
@@ -777,7 +782,7 @@ $('games').addEventListener('click', e => {
     return;
   }
   const t = e.target.closest('.g-tipsbtn');
-  if (t) { const id = Number(t.dataset.id); if (tipsOpen.has(id)) tipsOpen.delete(id); else tipsOpen.add(id); render(); return; }
+  if (t) { const id = Number(t.dataset.id); if (tipsOpen.has(id)) tipsOpen.delete(id); else { tipsOpen.add(id); loadOpenings(); } render(); return; }
   const b = e.target.closest('.g-scout'); if (!b) return;
   const id = Number(b.dataset.id);
   if (scoutOpen.has(id)) scoutOpen.delete(id); else scoutOpen.add(id);
