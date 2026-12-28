@@ -648,12 +648,12 @@ function openingHtml(civ, map) {
   if (!c) return '';
   const name = String(map || '').replace(/^QS /, '');
   const type = Object.keys(openings.mapTypes).find(t => openings.mapTypes[t].includes(name));
-  let v = c.maps[name], where = `on ${name}`;
-  if (!v || v.n < 8) { v = type && c.types[type]; where = `on ${type} maps`; }
+  let v = c.maps[name];
+  if (!v || v.n < 8) v = type && c.types[type];
   if (!v || v.n < 8) return '';
   const list = a => a.filter(x => x[1] >= 10).map(([l, n]) => `${l} ${n}%`).join(', ');
   const then = list(v.then);
-  return `<div class="g-real"><b>Top player strategies with ${esc(pbName(civ))} ${esc(where)}</b> (${v.n} games): ${esc(list(v.top))}.${then ? ` After Castle Age: ${esc(then)}.` : ''}</div>`;
+  return `<div class="g-real"><b>Top strategies:</b> ${esc(list(v.top))}.${then ? ` After Castle Age: ${esc(then)}.` : ''}</div>`;
 }
 function tipPanel(p, q, map) {
   const a = pbOf(p.civName), b = pbOf(q.civName), an = pbName(p.civName), bn = pbName(q.civName);
