@@ -353,6 +353,7 @@ html,body{overflow-anchor:none;}   /* keepPlace() holds the reading position its
   <div class="card">
     <div class="statusbar"><span id="status"><span class="dot"></span>Loading…</span></div>
     <div id="notice"></div>
+    <div id="stream-box" hidden></div>
     <div id="queue-box" hidden></div>
     <div class="ad-slot"><span class="ad-tag">Latest video</span><a class="ad-box" href="https://youtu.be/8urqXue5Za4" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/8urqXue5Za4/mqdefault.jpg" alt="" width="128" height="72"><b>13-1 on Michi: Can PC Players Stop This Console Tower and Trebuchet Strat?</b><span class="ad-cta">▶ Watch</span></a></div>
     <div id="active-wrap" hidden>
@@ -828,8 +829,9 @@ function keepPlace(draw) {
   }
 }
 window.keepPlace = keepPlace;   // queue-list.js uses it too
-function render() { keepPlace(drawPage); }
-if (window.ChannelLinks) { ChannelLinks.ready.then(() => queueRender()); ChannelLinks.watch(() => queueRender()); }   // Twitch / YouTube icons once they are loaded
+function render() { keepPlace(() => { drawPage(); if (window.drawStreams) window.drawStreams(); }); }
+if (window.ChannelLinks) { ChannelLinks.ready.then(() => queueRender()); ChannelLinks.watch(() => queueRender());
+  window.drawStreams = ChannelLinks.strip(document.getElementById('stream-box'), id => (byId.get(Number(id)) || {}).name); }   // Twitch / YouTube icons once they are loaded
 function drawPage() {
   if (renderHeld()) { if (!sugDeferred) { sugDeferred = true; releaseRender(500); } return; }   // someone is typing a suggestion or pressing a button: redraw right after
   // your own game is always listed, and always first, whatever the pills, map filter or sort order say
