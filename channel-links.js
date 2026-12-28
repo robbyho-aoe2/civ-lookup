@@ -15,6 +15,7 @@
 .chl a{display:inline-flex;align-items:center;justify-content:center;gap:5px;color:#fff;border-radius:4px;width:17px;height:15px;text-decoration:none}
 .chl a.tw{background:#772ce8}.chl a.yt{background:#c4302b}.chl svg{width:10px;height:10px;fill:#fff}
 .chl.big a{width:auto;height:auto;padding:4px 10px;font:700 12px var(--font-body,system-ui),sans-serif;border-radius:6px}.chl.big{margin:2px 0 8px;gap:6px;display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center}
+.chl.big button{border:0;border-radius:6px;padding:4px 10px;background:#4752c4;color:#fff;font:700 12px var(--font-body,system-ui),sans-serif;cursor:pointer;user-select:text}
 .chl.big a.vf{background:transparent;border:1px solid var(--border2,#362E24);color:var(--text2,#8F8578)}`;
   document.head.appendChild(style);
 
@@ -33,7 +34,7 @@
     Object.assign(players, (listed && listed.players) || {});
     if (!verified) return;
     canVerify = verified.on && (verified.public || /[?&]verify=1/.test(location.search));
-    for (const [pid, v] of Object.entries(verified.links || {})) players[pid] = { tw: v.tw || (players[pid] || {}).tw, yt: v.yt || (players[pid] || {}).yt, verified: true };
+    for (const [pid, v] of Object.entries(verified.links || {})) players[pid] = { tw: v.tw || (players[pid] || {}).tw, yt: v.yt || (players[pid] || {}).yt, dc: v.dc, verified: true };
   });
 
   window.ChannelLinks = {
@@ -48,8 +49,11 @@
     hero(el, pid) {
       if (!el) return;
       const p = players[pid] || {};
-      const inner = link(p, 'tw', true) + link(p, 'yt', true) + (canVerify ? `<a class="vf" href="${VERIFY}${Number(pid)}">${p.verified ? 'Is this you? Edit links' : 'Is this you? Add your Twitch or YouTube'}</a>` : '');
+      const dc = /^[a-z0-9._]{2,32}$/i.test(p.dc || '') ? `<button type="button" data-dc="${esc(p.dc)}" title="Tap to copy this Discord name">Discord: ${esc(p.dc)}</button>` : '';
+      const inner = link(p, 'tw', true) + link(p, 'yt', true) + dc + (canVerify ? `<a class="vf" href="${VERIFY}${Number(pid)}">${p.verified ? 'Is this you? Edit links' : 'Is this you? Add your Twitch or YouTube'}</a>` : '');
       el.innerHTML = inner ? `<div class="chl big">${inner}</div>` : '';
+      const copy = el.querySelector('button[data-dc]');
+      if (copy) copy.onclick = () => navigator.clipboard.writeText(copy.dataset.dc).then(() => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Discord: ' + copy.dataset.dc; }, 1500); }).catch(() => {});
     },
   };
 })();
