@@ -120,6 +120,7 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 .g-tip h4 .cf.H{color:var(--green);border-color:var(--greenBd);}
 .g-tip b{color:var(--text);font-weight:600;}
 .g-tip div+div{margin-top:4px;}
+html,body{overflow-anchor:none;}   /* keepPlace() holds the reading position itself */
 .g-tipnote{grid-column:1/-1;font-size:10.5px;color:var(--text3);}
 .g-tips.one{grid-template-columns:1fr;}
 .my-tips{margin:8px 0;}
@@ -377,7 +378,7 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 </div>
 
 <script src="scout.js?v=18"></script>
-<script src="queue-list.js?v=3"></script>
+<script src="queue-list.js?v=4"></script>
 <script>
 // Self-contained per this site's convention. A tracked list of console players (data/console-roster.json) decides
 // who to watch from the rating filter; aoe2companion's live socket is then asked only for those players' games and
@@ -738,7 +739,7 @@ const byClosest = (a, b) => (a.gap === b.gap ? 0 : a.gap - b.gap) || b.avg - a.a
 function gameCard(m) {
   const pl = matchPlayers(m), size = groupTeams(pl).map(t => t.length).join('v'), avg = avgRating(pl);
   const mine = !!(getMe() && pl.some(p => p.profileId === getMe().id));
-  return `<div class="game${mine ? ' mine' : ''}" data-started="${esc(m.started)}"><div class="g-info">${m.mapImageUrl ? `<img class="g-map" src="${esc(m.mapImageUrl)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<div class="g-map"></div>'}` +
+  return `<div class="game${mine ? ' mine' : ''}" data-mid="${m.matchId}" data-started="${esc(m.started)}"><div class="g-info">${m.mapImageUrl ? `<img class="g-map" src="${esc(m.mapImageUrl)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<div class="g-map"></div>'}` +
     `<div class="g-title"><b>${esc(m.mapName || 'Unknown map')}</b><span>${esc(size)}${avg ? ' · avg ' + avg : ''}</span><span class="g-badge">${esc(ladderLabel(m))}</span>` +
     (mine ? '<span class="g-badge g-mine">Your game</span>' : '') +
     `<span><span class="g-timer">${clock(Date.now() - Date.parse(m.started))}</span> into the game</span>` +
@@ -752,7 +753,7 @@ function lobbyPlayers(id) {
 function lobbyCard(id) {
   const info = lobbyInfo.get(id) || {}, pl = lobbyPlayers(id), avg = avgRating(pl);
   const total = info.totalSlotCount != null ? info.totalSlotCount - (info.blockedSlotCount || 0) : null;
-  return `<div class="game lobby"><div class="g-info">${info.mapImageUrl ? `<img class="g-map" src="${esc(info.mapImageUrl)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<div class="g-map"></div>'}` +
+  return `<div class="game lobby" data-mid="${id}"><div class="g-info">${info.mapImageUrl ? `<img class="g-map" src="${esc(info.mapImageUrl)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<div class="g-map"></div>'}` +
     `<div class="g-title"><b title="${esc(info.name || '')}">${esc(info.name || 'Lobby')}</b><span>${esc(info.mapName || '')}${avg ? ' · avg ' + avg : ''}</span>` +
     `<span class="g-badge">Lobby · ${pl.length}${total ? '/' + total : ''} players</span>` +
     `<span>${esc(info.gameModeName || '')}${info.server ? ' · ' + esc(info.server) : ''}</span></div></div>${sidesHtml(pl, info.leaderboardId)}</div>`;
@@ -809,7 +810,24 @@ document.addEventListener('mouseup', () => { ptrUntil = 0; releaseRender(80); },
 window.addEventListener('blur', () => { ptrUntil = 0; });
 let renderQueued = false;
 function queueRender() { if (renderQueued) return; renderQueued = true; setTimeout(() => { renderQueued = false; render(); }, 250); }
-function render() {
+// Keep the game being read where it is on screen when games or queued players are added or removed above it.
+// That is a card with its tips or scouting report open, or, once scrolled down into the list, whatever cards are showing.
+function keepPlace(draw) {
+  const seen = [...document.querySelectorAll('.game[data-mid]')].map(c => ({ c, r: c.getBoundingClientRect() })).filter(x => x.r.bottom > 60 && x.r.top < innerHeight - 60);
+  const open = seen.filter(x => tipsOpen.has(Number(x.c.dataset.mid)) || scoutOpen.has(Number(x.c.dataset.mid)));
+  const held = (open.length ? open : $('games').getBoundingClientRect().top < 0 ? seen : []).map(x => ({ id: x.c.dataset.mid, top: x.r.top }));
+  draw();
+  for (const h of held) {   // if the first one has gone (its game ended), hold the next
+    const c = document.querySelector(`.game[data-mid="${h.id}"]`);
+    if (!c) continue;
+    const moved = c.getBoundingClientRect().top - h.top;
+    if (Math.abs(moved) > 1) scrollBy({ top: moved, behavior: 'instant' });
+    break;
+  }
+}
+window.keepPlace = keepPlace;   // queue-list.js uses it too
+function render() { keepPlace(drawPage); }
+function drawPage() {
   if (renderHeld()) { if (!sugDeferred) { sugDeferred = true; releaseRender(500); } return; }   // someone is typing a suggestion or pressing a button: redraw right after
   // your own game is always listed, and always first, whatever the pills, map filter or sort order say
   const meId = (getMe() || {}).id, isMine = m => !!meId && matchPlayers(m).some(p => p.profileId === meId);
@@ -1156,7 +1174,7 @@ function recentCard(m) {
   const pl = matchPlayers(m), size = groupTeams(pl).map(t => t.length).join('v'), avg = avgRating(pl);
   const fin = Date.parse(m.finished), st = Date.parse(m.started), mins = Math.max(0, Math.round((Date.now() - fin) / 60000));
   const when = mins < 1 ? 'just now' : mins < 60 ? mins + ' min ago' : Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm ago';
-  return `<div class="game"><div class="g-info">${m.mapImageUrl ? `<img class="g-map" src="${esc(m.mapImageUrl)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<div class="g-map"></div>'}` +
+  return `<div class="game" data-mid="${m.matchId}"><div class="g-info">${m.mapImageUrl ? `<img class="g-map" src="${esc(m.mapImageUrl)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<div class="g-map"></div>'}` +
     `<div class="g-title"><b>${esc(m.mapName || 'Unknown map')}</b><span>${esc(size)}${avg ? ' · avg ' + avg : ''}</span><span class="g-badge">${esc(ladderLabel(m))}</span>` +
     `<span class="g-fin">Finished ${when}${st && fin > st ? ' · played ' + clock(fin - st) : ''}</span>` +
     `<span class="g-links"><a href="match.html?id=${m.matchId}" target="_blank" rel="noopener">↗ Match page</a></span></div></div>${recentSides(pl, m.leaderboardId)}${cardOdds(m, pl)}${chatLine(m)}</div>`;
