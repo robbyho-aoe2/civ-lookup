@@ -653,7 +653,7 @@ function openingHtml(civ, map) {
   if (!v || v.n < 8) return '';
   const list = a => a.filter(x => x[1] >= 10).map(([l, n]) => `${l} ${n}%`).join(', ');
   const then = list(v.then);
-  return `<div class="g-real"><b>Top players ${esc(where)}</b> (${v.n} games): ${esc(list(v.top))}.${then ? ` After Castle Age: ${esc(then)}.` : ''}</div>`;
+  return `<div class="g-real"><b>Top player strategies with ${esc(pbName(civ))} ${esc(where)}</b> (${v.n} games): ${esc(list(v.top))}.${then ? ` After Castle Age: ${esc(then)}.` : ''}</div>`;
 }
 function tipPanel(p, q, map) {
   const a = pbOf(p.civName), b = pbOf(q.civName), an = pbName(p.civName), bn = pbName(q.civName);
