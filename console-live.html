@@ -120,6 +120,10 @@ input[type=number]:focus,select:focus{border-color:var(--amber);}
 .g-tip h4 .cf.H{color:var(--green);border-color:var(--greenBd);}
 .g-tip b{color:var(--text);font-weight:600;}
 .g-tip div+div{margin-top:4px;}
+.g-tipwide{grid-column:1/-1;}
+.g-tp{border-left:3px solid var(--border2);padding-left:8px;}
+.g-tp+.g-tp{margin-top:10px!important;}
+.g-tp .g-tpn{color:var(--text3);font-size:11px;}
 html,body{overflow-anchor:none;}   /* keepPlace() holds the reading position itself */
 .g-tipnote{grid-column:1/-1;font-size:10.5px;color:var(--text3);}
 .g-tips.one{grid-template-columns:1fr;}
@@ -563,7 +567,7 @@ const myTipsOpen = new Set();   // matchIds
 function teamTipPanel(p, opps, map) {
   const a = pbOf(p.civName), foes = [...new Map(opps.map(q => [pbName(q.civName), q])).values()];
   const fc = FAST_CASTLE_MAPS.some(n => (map || '').toLowerCase().includes(n.toLowerCase()));
-  return `<div class="g-tip"><h4>Playing ${esc(pbName(p.civName))}</h4><div><b>Open:</b> ${esc(a.o)}</div>` +
+  return `<div class="g-tip"><h4>Playing ${esc(pbName(p.civName))}</h4><div><b>Open:</b> ${esc(a.o)}</div>` + openingHtml(p.civName, map, teamOpenings) +
     (fc ? `<div><b>Safe map, a Fast Castle works:</b> skip Feudal units and go up.</div>` : '') + mapTipsHtml(map) +
     foes.map(q => `<div><b>Defend:</b> ${pbDefend(p.civName, q.civName)}</div>`).join('') + `</div>`;
 }
@@ -574,7 +578,7 @@ function myTips({ m, pl, mine }) {
   const open = myTipsOpen.has(m.matchId), duel = pl.length === 2;
   return `<div class="g-tipsrow my-tips"><button type="button" class="g-tipsbtn" data-id="${m.matchId}">${open ? 'Hide tips' : 'How to play this matchup'}</button></div>` +
     (open ? `<div class="g-tips my-tips${duel ? '' : ' one'}">${duel ? tipPanel(mine, opps[0], m.mapName) + tipPanel(opps[0], mine, m.mapName) : teamTipPanel(mine, opps, m.mapName)}` +
-      `<div class="g-tipnote">Rules of thumb from each civ's strengths, not a build order.${duel ? '' : ' Openings come from 1v1 games, so adjust for your team and map.'}</div></div>` : '');
+      `<div class="g-tipnote">Rules of thumb from each civ's strengths, not a build order.${duel ? '' : ' Top strategies are from team games; the rest is from 1v1, so adjust for your team.'}</div></div>` : '');
 }
 function scoutCard() {
   const g = myLiveGame();
@@ -639,19 +643,23 @@ function pbDefend(ownCiv, theirCiv) {
 }
 // What 1600+ console players actually did with a civ on this map, from the weekly openings study (player-data, data/openings).
 const OPENINGS_URL = 'https://raw.githubusercontent.com/robbyho-aoe2/player-data/main/data/openings/summary.json';
-let openings = null, openingsBusy = false;
+let openings = null, teamOpenings = null, openingsBusy = false;   // teamOpenings: the same study for team games averaging 1200+
 function loadOpenings() {   // also called when the tips are opened, so one failed load does not hide the line for good
-  if (openings || openingsBusy) return;
+  if ((openings && teamOpenings) || openingsBusy) return;
   openingsBusy = true;
-  fetch(OPENINGS_URL).then(r => r.ok ? r.json() : null).then(j => { openings = j; if (j && tipsOpen.size) render(); }).catch(() => {}).finally(() => { openingsBusy = false; });
+  const get = url => fetch(url).then(r => r.ok ? r.json() : null).catch(() => null);
+  Promise.all([openings || get(OPENINGS_URL), teamOpenings || get(OPENINGS_URL.replace('summary.json', 'summary-team.json'))]).then(([one, team]) => {
+    openings = one; teamOpenings = team;
+    if (tipsOpen.size) render();
+    if (myTipsOpen.size) renderScout();
+  }).finally(() => { openingsBusy = false; });
 }
-loadOpenings();
 // This map if the civ has 8+ games on it, else the same kind of map (open, closed, nomad, water, hybrid), else nothing: other kinds of map would mislead.
-function openingHtml(civ, map) {
-  const c = openings && (openings.civs[civ] || openings.civs[pbName(civ)]);
+function openingHtml(civ, map, study = openings) {
+  const c = study && (study.civs[civ] || study.civs[pbName(civ)]);
   if (!c) return '';
   const name = String(map || '').replace(/^QS /, '');
-  const type = Object.keys(openings.mapTypes).find(t => openings.mapTypes[t].includes(name));
+  const type = Object.keys(study.mapTypes).find(t => study.mapTypes[t].includes(name));
   let v = c.maps[name];
   if (!v || v.n < 8) v = type && c.types[type];
   if (!v || v.n < 8) return '';
@@ -710,9 +718,22 @@ async function sugSend(id) {
   } catch (e) { st.sending = false; st.msg = 'Could not reach the server, try again.'; st.bad = true; }
   render();
 }
+// Team games: one box per team, each player's civ, what it is strong at, and what it usually does in team games on this kind of map.
+function teamCardTips(m, teams) {
+  const known = teams.every(t => t.length && t.every(p => p.civName && pbOf(p.civName)));
+  if (!known) return '';
+  const open = tipsOpen.has(m.matchId), map = m.mapName || '';
+  const player = p => `<div class="g-tp" style="border-left-color:${/^#[0-9a-f]{6}$/i.test(p.colorHex || '') ? p.colorHex : 'var(--border2)'}"><div><b>${esc(pbName(p.civName))}</b> <span class="g-tpn">${esc(p.name || '')}</span></div>` +
+    `<div>${esc(pbOf(p.civName).t)}</div>${openingHtml(p.civName, map, teamOpenings)}</div>`;
+  const general = (FAST_CASTLE_MAPS.some(n => map.toLowerCase().includes(n.toLowerCase())) ? `<div><b>Safe map, a Fast Castle works:</b> skip Feudal units and go up.</div>` : '') + mapTipsHtml(map);
+  return `<div class="g-tipsrow"><button type="button" class="g-tipsbtn" data-id="${m.matchId}">${open ? 'Hide tips' : 'How to play this matchup'}</button></div>` +
+    (open ? `<div class="g-tips">${general ? `<div class="g-tip g-tipwide">${general}</div>` : ''}${teams.map(t => `<div class="g-tip">${t.map(player).join('')}</div>`).join('')}` +
+      `<div class="g-tipnote">Each civ's strength, and what players did with it in console team games averaging 1200+ (shown only where there are enough games).</div></div>` : '');
+}
 function cardTips(m, pl) {
   const teams = groupTeams(pl);
-  if (teams.length !== 2 || teams[0].length !== 1 || teams[1].length !== 1) return '';
+  if (teams.length !== 2) return '';
+  if (teams[0].length !== 1 || teams[1].length !== 1) return teamCardTips(m, teams);
   const [p, q] = [teams[0][0], teams[1][0]];
   if (!p.civName || !q.civName || !pbOf(p.civName) || !pbOf(q.civName)) return '';
   const open = tipsOpen.has(m.matchId);
@@ -765,7 +786,7 @@ function lobbyCard(id) {
 // ---- rendering ----
 $('scout').addEventListener('click', e => {
   const t = e.target.closest('.g-tipsbtn'); if (!t) return;
-  const id = Number(t.dataset.id); if (myTipsOpen.has(id)) myTipsOpen.delete(id); else myTipsOpen.add(id);
+  const id = Number(t.dataset.id); if (myTipsOpen.has(id)) myTipsOpen.delete(id); else { myTipsOpen.add(id); loadOpenings(); }
   renderScout();
 });
 $('games').addEventListener('click', e => {
