@@ -31,8 +31,9 @@ const line = ({ bo, m }) => {
   return decided(m, bo) ? `**${md(w)}** beat ${md(l)} ${hi}-${lo}` : `${md(a)} ${ga}-${gb} ${md(b)} (in progress)`;
 };
 
-// Same order as the tables on the page: match wins, matches played, game difference, name.
-function table(players, matches, bo) {
+// Same order as the tables on the page. Stage 1 (qualifying): matches played, match wins. Leagues: match wins, matches played.
+// Then game difference and name in both.
+function table(players, matches, bo, stage1) {
   const s = new Map(players.map(n => [n, { n, w: 0, l: 0, gw: 0, gl: 0, played: 0 }]));
   matches.forEach(m => {
     // Each side is counted on its own: in Stage 1 the two players sit in different tables.
@@ -43,7 +44,7 @@ function table(players, matches, bo) {
       if (decided(m, bo)) { p.played++; if (mine > theirs) p.w++; else p.l++; }
     });
   });
-  return [...s.values()].sort((x, y) => y.w - x.w || y.played - x.played || (y.gw - y.gl) - (x.gw - x.gl) || x.n.localeCompare(y.n));
+  return [...s.values()].sort((x, y) => (stage1 ? y.played - x.played || y.w - x.w : y.w - x.w || y.played - x.played) || (y.gw - y.gl) - (x.gw - x.gl) || x.n.localeCompare(y.n));
 }
 
 function block(title, rows, { cut, locked = new Set() } = {}) {
@@ -56,8 +57,8 @@ function block(title, rows, { cut, locked = new Set() } = {}) {
   return `**${title}**\n\`\`\`\n${out.join('\n')}\n\`\`\``;
 }
 
-// A Gold League place is safe once at most 3 teammates can still finish level or ahead (8 matches each), as on the page.
-const lockedSet = rows => new Set(rows.filter(r => rows.filter(o => o !== r && o.w + (8 - o.played) >= r.w).length <= 3).map(r => r.n));
+// A Gold League place is safe once all 8 matches are played and at most 3 teammates can still finish with as many wins, as on the page.
+const lockedSet = rows => new Set(rows.filter(r => r.played >= 8 && rows.filter(o => o !== r && o.w + (8 - o.played) >= r.w).length <= 3).map(r => r.n));
 
 // ---------------------------------------------------------------- the picture
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -108,7 +109,7 @@ function picture(d) {
   const total = stage1 ? d.NEW_WORLD.length * d.OW_ACTIVE.length : secs.reduce((a, s) => a + s.players.length * (s.players.length - 1) / 2, 0);
   const played = secs.slice(0, stage1 ? 1 : secs.length).reduce((a, s) => a + s.matches.filter(m => decided(m, s.bo)).length, 0);
   const body = secs.map(sec => {
-    const rows = table(sec.players, sec.matches, sec.bo);
+    const rows = table(sec.players, sec.matches, sec.bo, sec.locks);
     const locked = sec.locks ? lockedSet(rows) : new Set();
     return `<section class="${sec.side}"><h2>${esc(sec.title)}</h2>
       <div class="cols"><span></span><span>Matches</span><span>Games</span><span>Left</span></div>
@@ -163,7 +164,7 @@ function picture(d) {
   <div class="bar"><i style="width:${total ? Math.round(100 * played / total) : 0}%"></i></div>
   ${body}
   ${finals.length ? `<section class="nw"><h2>Finals</h2>${finals.map(([label, m]) => `<div class="final">${label}: <b>${esc(m[0])}</b> ${m[2]}–${m[3]} <b>${esc(m[1])}</b></div>`).join('')}</section>` : ''}
-  <div class="legend"><span><i style="background:#4ade80"></i>Won</span><span><i style="background:#f87171"></i>Lost</span><span><i style="background:#3A3128"></i>Still to play</span></div>
+  <div class="legend">${stage1 ? '<span>Ranked by matches played, then wins</span>' : ''}<span><i style="background:#4ade80"></i>Won</span><span><i style="background:#f87171"></i>Lost</span><span><i style="background:#3A3128"></i>Still to play</span></div>
   <div class="url">aoe2autoscout.com/clash.html</div>
 </div>
 </body></html>`;
@@ -233,10 +234,10 @@ function message(d, fresh) {
     if (d.FINAL) parts.push('**Grand Final**\n' + line({ bo: 7, m: d.FINAL }));
   } else {
     [['Team Mesoamerica', d.NEW_WORLD], ['Team Europe', d.OW_ACTIVE]].forEach(([name, list]) => {
-      const rows = table(list, d.STAGE1, 3);
+      const rows = table(list, d.STAGE1, 3, true);
       parts.push(block(name, rows, { cut: 4, locked: lockedSet(rows) }));
     });
-    parts.push('Top four of each side go to the Gold League. ✓ = Gold League place locked.');
+    parts.push('Top four of each side go to the Gold League, ranked by matches played, then wins. ✓ = Gold League place locked.');
   }
   parts.push('<https://aoe2autoscout.com/clash.html>');
   return parts.join('\n\n');
