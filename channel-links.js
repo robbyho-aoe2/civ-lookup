@@ -15,6 +15,9 @@
 .chl a{display:inline-flex;align-items:center;justify-content:center;gap:5px;color:#fff;border-radius:4px;width:17px;height:15px;text-decoration:none}
 .chl a.tw{background:#772ce8}.chl a.yt{background:#c4302b}.chl svg{width:10px;height:10px;fill:#fff}
 .chl a.live{width:auto;padding:0 4px;gap:3px;background:#d92d20}.chl a b{font:800 9px/1 var(--font-body,system-ui),sans-serif;letter-spacing:.05em}
+.cstream{margin:0 0 12px}.cstream .cs-h{font:800 11px var(--font-body,system-ui),sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#f87171;margin-bottom:6px}
+.cstream .cs-row{display:flex;flex-wrap:wrap;gap:6px}.cstream a{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border2,#362E24);border-radius:8px;background:var(--surf2,#1F1A15);padding:6px 10px;color:var(--text,#EDE8DD);font:700 12px var(--font-body,system-ui),sans-serif;text-decoration:none}
+.cstream .cs-i{display:inline-flex;align-items:center;justify-content:center;width:17px;height:15px;border-radius:4px;background:#772ce8}.cstream .cs-i.yt{background:#c4302b}.cstream .cs-i svg{width:10px;height:10px;fill:#fff}.cstream small{color:var(--text2,#8F8578);font-weight:600}
 .chl.big a{width:auto;height:auto;padding:4px 10px;font:700 12px var(--font-body,system-ui),sans-serif;border-radius:6px}.chl.big{margin:2px 0 8px;gap:6px;display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center}
 .chl.big a.dc{background:#4752c4}
 .chl.big a.vf{background:none;padding:2px 4px;font-size:11px;font-weight:600;color:var(--text3,#5C544A)}.chl.big a.vf:hover{color:var(--text2,#8F8578)}`;
@@ -25,7 +28,7 @@
     yt: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
   };
   let live = {}, liveKey = '';   // who is streaming right now (the worker's /live)
-  const watchers = [];
+  const watchers = [], strips = [];   // strips redraw on every look, so their viewer counts stay current
   const link = (p, kind, big, name, now) => {
     let url = kind === 'tw' ? (twOk(p.tw) ? 'https://www.twitch.tv/' + p.tw : '') : (ytOk(p.yt) ? p.yt : '');
     if (!url) return '';
@@ -43,6 +46,7 @@
     live = d.live || {};
     const key = Object.entries(live).map(([pid, v]) => pid + (v.tw ? 't' : '') + (v.yt ? v.yt.id : '')).sort().join();
     if (key !== liveKey) { liveKey = key; watchers.forEach(f => f()); }
+    strips.forEach(f => (window.keepPlace || (g => g()))(f));
   }
 
   const ready = Promise.all([json('channel-links.json?v=' + new Date().toISOString().slice(0, 13)), json(WORKER + '/links')]).then(([listed, verified]) => {
@@ -58,6 +62,24 @@
   window.ChannelLinks = {
     ready,
     watch(fn) { watchers.push(fn); },   // called when someone starts or stops streaming
+    // the "Streaming now" row: one button per live stream, most watched first. Returns a function that redraws it.
+    strip(el, nameOf) {
+      let was = '';
+      const paint = () => {
+        const list = [];
+        for (const [pid, n] of Object.entries(live)) for (const kind of ['tw', 'yt']) {
+          const p = players[pid] || {}, now = n[kind]; if (!now) continue;
+          const url = kind === 'tw' ? (twOk(p.tw) ? 'https://www.twitch.tv/' + p.tw : '') : (/^[A-Za-z0-9_-]{11}$/.test(now.id || '') ? 'https://www.youtube.com/watch?v=' + now.id : '');
+          if (url) list.push({ kind, url, viewers: Number(now.viewers) || 0, name: (nameOf && nameOf(pid)) || now.name || p.tw || 'A player' });
+        }
+        list.sort((a, b) => b.viewers - a.viewers);
+        const html = list.length ? '<div class="cstream"><div class="cs-h">\u25cf Streaming now</div><div class="cs-row">' + list.map(s =>
+          `<a href="${esc(s.url)}" target="_blank" rel="noopener"><span class="cs-i ${s.kind}">${ICON[s.kind]}</span>${esc(s.name)}${s.viewers ? `<small>${s.viewers} watching</small>` : ''}</a>`).join('') + '</div></div>' : '';
+        if (html !== was) { was = html; el.innerHTML = html; el.hidden = !html; }
+      };
+      strips.push(paint); paint();
+      return paint;
+    },
     // small icons for a name in a list
     html(pid, name) {
       const p = players[pid]; if (!p) return '';
