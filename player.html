@@ -339,6 +339,7 @@ svg{display:block;width:100%;height:auto;overflow:visible;}
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script src="pwa.js?v=312" defer></script>
 <script src="imposters.js?v=22"></script>
+<script src="channel-links.js?v=1"></script>
 <script src="player-builds.js?v=1"></script>
 <script src="wrapped.js?v=1" defer></script>
 <meta name="description" content="Player Spotlight: ratings, civs, maps, recent games and head-to-heads for any Age of Empires II player.">
@@ -1490,6 +1491,7 @@ function render(content, entry, player) {
       <div class="player-hero">
         <div>
           <div class="player-name">${entry.countryIcon ? `<span class="country-flag" data-country="${escapeHtml(entry.countryName || '')}">${entry.countryIcon}</span> ` : ''}${escapeHtml(entry.name)}${typeof impTag === 'function' ? impTag(entry.profileId) : ''}</div>
+          <div id="chl-hero"></div>
           <div class="player-badges" id="player-badges"></div>
         </div>
         ${updatedNoteHtml}
@@ -1616,6 +1618,7 @@ function render(content, entry, player) {
   attachPlayerBuildsLink(entry);
   attachMyPlayerButton(entry);
   attachFollowButton(entry);
+  if (window.ChannelLinks) { const heroEl = document.getElementById('chl-hero'); ChannelLinks.ready.then(() => ChannelLinks.hero(heroEl, entry.profileId)); }
   const badgesEl = document.getElementById('player-badges');
   const shownLadders = new Set(Object.keys(entry.ratings || {}));
   // entry.ratings is restricted to the player's own group's ladders (e.g.
