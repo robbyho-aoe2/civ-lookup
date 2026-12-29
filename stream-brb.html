@@ -15,6 +15,7 @@
   is in the ranked queue, transparent otherwise. Put it above the game and below the camera, chat and banner sources.
   ?queue=1&force=1 keeps it on screen for checking the layout; &force=found shows the match-found screen for the latest match.
   When the search finds a game it shows who is in it (stream-found.js) until the game starts.
+  After a game it shows the result for 45 seconds (stream-result.js); &force=result keeps the last one up.
   Self-contained, like the rest of this site.
 -->
 <style>
@@ -175,9 +176,11 @@
   </div>
   <div id="found"></div>
 </div>
+<div id="result"></div>
 <script src="queue-list.js?v=4"></script>
 <script src="stream-odds.js?v=1"></script>
 <script src="stream-found.js?v=3"></script>
+<script src="stream-result.js?v=1"></script>
 <script>
 // ---------------------------------------------------------------- config
 const API = 'https://data.aoe2companion.com/api';
@@ -405,8 +408,10 @@ function setupQueueMode() {
   heads[1].innerHTML = 'Top live team games';
   if (window.StreamOdds) StreamOdds.load(() => render());
   if (Q.get('force') === 'found') return previewFound();
+  if (Q.get('force') === 'result') { $('root').classList.add('away'); return MatchResult.start($('result'), ME, true); }
   if (DEMO || Q.has('force')) { $('mytime').textContent = '1:23'; return; }
   $('root').classList.add('away');
+  if (window.MatchResult) MatchResult.start($('result'), ME);
   const mine = new Map();   // search id -> when it began (more than one only if a leave message was missed)
   let ws = null, tries = 0, checked = 0;
   let found = null, drawn = null;   // the game the search found: { id, data, at, keep, start }
@@ -424,6 +429,7 @@ function setupQueueMode() {
     root.classList.toggle('away', !(searching || found));
     // what is on screen only changes while something is shown, so a fade-out keeps the last picture
     if (found) {
+      if (window.MatchResult) MatchResult.hide();
       root.classList.add('found');
       if (drawn !== found.data && window.MatchFound) { drawn = found.data; MatchFound.show($('found'), found.data, ME); }
       if (window.MatchFound) MatchFound.countdown(found.start);
