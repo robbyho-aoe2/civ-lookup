@@ -50,7 +50,7 @@
   }
 
   // box: where to draw. opt.ids(): ids to ask for, or null for the whole queue. opt.keep(player): list this player's party?
-  // opt.player(player, party, lookUp): { text, icon, mine, near }. party: in a group, so it is a team search. lookUp() is the rating
+  // opt.player(player, party, lookUp): { text, icon, mine, near, tag }. tag: ready-made HTML after the text (a rank). party: in a group, so it is a team search. lookUp() is the rating
   // line from the player's profile. opt.note(): line under the heading. opt.empty(): text when nobody is searching.
   // opt.max: most cards to draw (found games first). opt.perCard: most names on a card, the rest counted as "+2".
   // opt.plain: team ratings as a bare number, for narrow cards that already say it is a team game.
@@ -89,7 +89,7 @@
       const con = 'rm_1v1_console' in l || 'rm_team_console' in l;
       return ratingText(l[(party ? 'rm_team' : 'rm_1v1') + (con ? '_console' : '')], party);
     }
-    const playerLine = (p, split) => `<div class="q-p${split ? ' split' : ''}">${p.icon || ''}<a href="player.html?id=${Number(p.id)}">${esc(p.name)}</a><em>${esc(p.text || '')}</em></div>`;
+    const playerLine = (p, split) => `<div class="q-p${split ? ' split' : ''}">${p.icon || ''}<a href="player.html?id=${Number(p.id)}">${esc(p.name)}</a><em>${esc(p.text || '')}${p.tag || ''}</em></div>`;
     const flags = players => ({ mine: players.some(p => p.mine), near: players.some(p => p.near) });
     function cardLines(players, sides) {
       const shown = players.slice(0, opt.perCard || players.length), more = players.length - shown.length;
