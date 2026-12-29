@@ -273,31 +273,29 @@ function standingsTable(rows) {
 
 // This week's game. Set CCL_GAME to null (or let `until` pass) to hide the card.
 // split: false means no automatic teams (the organizer sets them); lobbyNote is a line under the player chips.
-// Dec 23 Diplomacy FFA, final result. ffa rows are [place, name, id, pts].
+// Dec 29, the last game before the playoffs. After the game, fill in result and ffa (see the Dec 23 card in the history).
 const CCL_GAME = {
-  title: 'Diplomacy FFA',
-  when: 'Dec 23',
-  setup: '7-player free-for-all · Diplomacy · Swirling River',
-  story: 'Every player for themselves, with diplomacy open. Friends can be made, and unmade.',
+  title: 'All Bulgarian FFA',
+  when: 'Dec 29 \u00b7 6:00 PM ET',
+  setup: '8-player free-for-all \u00b7 All Bulgarians \u00b7 Sudden death',
+  story: 'The final game of the season before the playoffs. Everyone plays Bulgarians, and it is sudden death.',
   split: false,
-  size: 7,
-  match: 'match.html?id=529826823',
-  result: { headline: 'ryanp1001 wins', detail: 'Placement points, plus 1 for a finished wonder: ryanp1001, GOAT Gobz, BombEater3, NotATheist and Seth41737spare.' },
-  ffa: [
-    [1, 'ryanp1001', 13885770, 8],
-    [2, 'ManBearPig1511', 8764015, 6],
-    [3, 'GOAT Gobz', 8154765, 6],
-    [4, 'BombEater3', 24050143, 5],
-    [5, 'NotATheist', 14602117, 4],
-    [6, 'OleCrookedWoody', 3452279, 2],
-    [7, 'Seth41737spare', 16829189, 2],
-  ],
+  size: 8,
+  lobbyNote: '7 of 8 are in. MoraMora48 is a maybe for the last spot, and would give it up to a player placed 8th to 10th.',
   sides: [
-    { name: 'Points', accent: '#3F9B72', who: 'Placement points for a 7-player FFA.',
-      head: ['Place', 'Points'], rows: [['1st', '7'], ['2nd', '6'], ['3rd', '5'], ['4th', '4'], ['5th', '3'], ['6th', '2'], ['7th', '1']], note: 'Plus 1 point for finishing a wonder.' },
+    { name: 'The game', civ: 'bulgarians', accent: '#D4A24C', who: 'All players are Bulgarians.',
+      head: ['Detail', 'Info'], rows: [['Mode', 'FFA sudden death'], ['Civ', 'Bulgarians'], ['Players', '7 of 8'], ['Start', '6:00 PM ET']],
+      note: 'Post IN by 12 PM ET on game day. No-shows lose 1 point.' },
+    { name: 'Points', accent: '#3F9B72', who: 'Placement points in an 8-player FFA.',
+      head: ['Place', 'Points'], rows: [['1st', '8'], ['2nd', '7'], ['3rd', '6'], ['4th', '5'], ['5th', '4'], ['6th', '3'], ['7th', '2'], ['8th', '1']],
+      note: 'If the eighth spot is not filled, the points scale to the number of players. Plus 1 point for finishing a wonder.' },
   ],
-  players: [],
-  tag: 'Seven played.',
+  players: [
+    { name: 'NotATheist', id: 14602117 }, { name: 'Balinthusa', id: 16314476 }, { name: 'BombEater3', id: 24050143 },
+    { name: 'Seth41737spare', id: 16829189 }, { name: 'ManBearPig1511', id: 8764015 }, { name: 'SammyDiamonds', id: 22753596 },
+    { name: 'D0cTOrSniper', id: 13323926 },
+  ],
+  tag: 'Last game before the playoffs.',
 };
 // Only one game this week.
 const CCL_GAME2 = null;
