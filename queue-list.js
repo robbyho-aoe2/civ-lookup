@@ -129,7 +129,7 @@
       const foundHtml = found.slice(0, max).map(r => `<div class="q-row found${r.mine ? ' mine' : ''}"><div class="q-who">` +
         cardLines(r.players, true) +
         `</div><div class="q-side"><span class="q-found">Game found</span><span class="q-tag">${esc([r.map, r.team ? 'Team game' : '1v1'].filter(Boolean).join(' · '))}</span></div></div>`).join('');
-      const searchHtml = rows.slice(0, Math.max(0, max - found.length)).map(r => `<div class="q-row${r.mine ? ' mine' : r.near ? ' near' : ''}"><div class="q-who">` +
+      const searchHtml = rows.slice(0, Math.max(0, max - found.length)).map(r => `<div class="q-row${r.party ? ' party' : ''}${r.mine ? ' mine' : r.near ? ' near' : ''}"><div class="q-who">` +
         cardLines(r.players) +
         `</div><div class="q-side"><span class="q-time" data-since="${esc(r.since)}" title="Time in the queue">${waited(r.since)}</span>${r.party ? '<span class="q-tag">Team search</span>' : ''}</div></div>`).join('');
       box.innerHTML = `<div class="q-title">In queue now${live ? ` (${rows.length})` : ''}</div><div class="q-note">${esc(opt.note())}</div>` + (
