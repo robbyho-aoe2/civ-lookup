@@ -8,6 +8,7 @@
   OBS Browser Source, 620 x 96, transparent. Shows this session's wins and losses, and who is being played.
   A session is the run of ranked games with less than 3 hours between them, ending within the last 3 hours.
   ?id=<profile id>   ?name=<name on the left>   ?demo=1 (made-up figures)   ?all=1 (count unranked games too)
+  ?event=<title>&detail=<line under it>   a CCL event banner instead of the record and opponents
 -->
 <style>
   html, body { margin: 0; width: 620px; height: 96px; overflow: hidden; background: transparent;
@@ -26,6 +27,10 @@
   #brand .me { color: #5FE0A0; } #brand .opp { color: #FF7A70; }
   #brand .ob { width: 200px; height: 7px; border-radius: 4px; overflow: hidden; background: #FF7A70; }
   #brand .ob i { display: block; height: 100%; background: #5FE0A0; }
+  #bar.event { display: flex; }
+  #bar.event .side { flex: 1; }
+  #bar.event .tag { display: flex; align-items: center; padding: 0 22px; font-size: 32px; font-weight: 900; letter-spacing: .06em; background: #40C4B6; color: #0A1014; }
+  #bar.event .sub { font-size: 15px; }
 </style>
 </head>
 <body>
@@ -44,6 +49,14 @@
   const GAP = 3 * 3600e3;
   const $ = id => document.getElementById(id);
   $('me').textContent = NAME;
+  const EVENT = q.get('event');
+  if (EVENT) {
+    $('bar').className = 'event';
+    $('bar').innerHTML = '<div class="tag">CCL</div><div class="side"><div class="name"></div><div class="sub"></div></div>';
+    $('bar').querySelector('.name').textContent = EVENT;
+    $('bar').querySelector('.sub').textContent = q.get('detail') || '';
+    $('brand').textContent = 'CONSOLE CONQUEST LEAGUE';
+  }
 
   const sideOf = m => (m.teams || []).find(t => t.players.some(p => p.profileId === ID));
   const ranked = m => q.get('all') === '1' || /^(rm|ew|ror)_/.test(m.leaderboardId || '');
@@ -92,7 +105,8 @@
     setTimeout(load, ok ? 45000 : 8000);                           // Companion is sometimes slow to answer: try again soon
   }
 
-  if (q.get('demo') === '1') {
+  if (EVENT) { /* a fixed banner: nothing to load */ }
+  else if (q.get('demo') === '1') {
     $('w').textContent = 5; $('l').textContent = 3; $('rating').textContent = '1390 RM Team Console';
     $('them').textContent = 'Opponents'; $('status').textContent = 'K1NGSTON9404, lFerdovvs, Just Jakuu';
     odds(54);
