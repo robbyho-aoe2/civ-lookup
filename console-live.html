@@ -248,7 +248,7 @@ html,body{overflow-anchor:none;}   /* keepPlace() holds the reading position its
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script src="pwa.js?v=312" defer></script>
 <script src="imposters.js?v=22"></script>
-<script src="ranks.js?v=1"></script>
+<script src="ranks.js?v=2"></script>
 <script src="channel-links.js?v=1"></script>
 <script src="civ-playbook.js?v=1"></script>
 <script src="civ-castle.js?v=2"></script>
@@ -491,29 +491,22 @@ const mapOk = group => !cfg.map || cfg.map === 'all' || cfg.map === group;
 const isConsoleLb = m => /console/.test(m.leaderboardId || '');
 // ---- ladder ranks: a gold #N after the rating for the top 200. Console ladders: places among active players (ranks.js). PC: the game's ladder ----
 const RANK_LADDERS = { rm_1v1_console: '1v1 Console', rm_team_console: 'Team Console', rm_1v1: '1v1 PC', rm_team: 'Team PC' };
-const PC_LADDERS = ['rm_1v1', 'rm_team'], RANK_KEY = 'autoscout-cl-ranks-2', RANK_TOP = 200, RANK_TTL = 20 * 60000;
+const PC_LADDERS = ['rm_1v1', 'rm_team'];
 let ranks = {};   // ladder -> Map(profileId -> rank)
-function rankTag(id, lb) {
+const pcAsked = new Set();
+const PC_FLOOR = { rm_1v1: 2000, rm_team: 1700 };   // comfortably below the 200th rating: nobody lower has a #N to show
+function needPcRanks(lb, rating) {   // PC ranks are only asked for once a PC rating that could be top 200 is drawn
+  if (!(rating >= PC_FLOOR[lb]) || pcAsked.has(lb) || !window.SiteRanks) return;
+  pcAsked.add(lb);
+  SiteRanks.pc(lb).then(m => { if (m.size) { ranks[lb] = m; render(); } }).catch(() => {});
+}
+function rankTag(id, lb, rating) {
+  if (PC_LADDERS.includes(lb)) needPcRanks(lb, rating);
   const r = ranks[lb] && ranks[lb].get(Number(id));
   return r ? `<span class="rk" title="#${r} ${PC_LADDERS.includes(lb) ? `on the ${RANK_LADDERS[lb]} ladder` : `among active ${RANK_LADDERS[lb]} players`}">#${r}</span>` : '';
 }
-async function loadRanks() {
-  const ours = window.SiteRanks ? SiteRanks.load() : Promise.resolve({});
-  let data = null;
-  try { const c = JSON.parse(localStorage.getItem(RANK_KEY) || 'null'); if (c && c.d && Date.now() - c.t < RANK_TTL) data = c.d; } catch (e) {}
-  if (!data) {
-    data = {};
-    await Promise.all(PC_LADDERS.map(async lb => {
-      const rows = [];
-      for (const page of [1, 2]) {   // the API serves 100 a page
-        try { const j = await (await fetch(`${API}/leaderboards/${lb}?page=${page}&perPage=100`)).json(); (j.players || []).forEach(p => rows.push([p.profileId, p.rank])); } catch (e) { break; }
-      }
-      if (rows.length) data[lb] = rows;
-    }));
-    if (Object.keys(data).length === PC_LADDERS.length) { try { localStorage.setItem(RANK_KEY, JSON.stringify({ t: Date.now(), d: data })); } catch (e) {} }
-  }
-  Object.keys(data).forEach(lb => { ranks[lb] = new Map(data[lb].filter(r => r[1] <= RANK_TOP).map(r => [Number(r[0]), r[1]])); });
-  const site = await ours;
+async function loadRanks() {   // the console ladders, from our own list
+  const site = window.SiteRanks ? await SiteRanks.load() : {};
   ['rm_1v1_console', 'rm_team_console'].forEach(lb => { if (site[RANK_LADDERS[lb]]) ranks[lb] = site[RANK_LADDERS[lb]]; });
 }
 
@@ -525,7 +518,7 @@ function playerRow(p, canFollow, lb) {
     (p.civImageUrl ? (() => { const img = `<img class="civ" src="${esc(p.civImageUrl)}" alt="" title="${esc(p.civName || '')}" loading="lazy" onerror="this.style.visibility='hidden'">`;
       return p.civName ? `<a class="civa" href="index.html?civ=${encodeURIComponent(normCiv(p.civName))}" target="_blank" rel="noopener" title="Open the ${esc(p.civName)} card" aria-label="Open the ${esc(p.civName)} card">${img}</a>` : img; })() : '') +
     `<span class="idc"><span class="nm">${platIcon(p.profileId)}<a href="player.html?id=${p.profileId}">${esc(p.name || '')}</a>${impTag(p.profileId)}</span><span class="cn">${civLink(p.civName)}${window.ChannelLinks ? ChannelLinks.html(p.profileId, p.name) : ''}</span></span>` +
-    `<span class="rt">${p.rating != null && p.rating > 0 ? p.rating : ''}${rankTag(p.profileId, lb)}</span>` +
+    `<span class="rt">${p.rating != null && p.rating > 0 ? p.rating : ''}${rankTag(p.profileId, lb, p.rating)}</span>` +
     (canFollow && p.profileId > 0 && !isFollowed(p.profileId) ? `<button class="p-add" type="button" data-id="${p.profileId}" data-name="${esc(p.name || '')}" title="Follow ${esc(p.name || '')}" aria-label="Follow ${esc(p.name || '')}">+</button>` : '') + `</div>`;
 }
 function sidesHtml(players, lb) {
