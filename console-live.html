@@ -386,7 +386,7 @@ html,body{overflow-anchor:none;}   /* keepPlace() holds the reading position its
 </div>
 
 <script src="scout.js?v=18"></script>
-<script src="queue-list.js?v=4"></script>
+<script src="queue-list.js?v=5"></script>
 <script>
 // Self-contained per this site's convention. A tracked list of console players (data/console-roster.json) decides
 // who to watch from the rating filter; aoe2companion's live socket is then asked only for those players' games and
@@ -995,6 +995,7 @@ const queueList = window.QueueList && QueueList.create($('queue-box'), {
       icon: platIcon(p.profileId), mine: p.profileId === queueMe(),
       near: !!(ranged && v > 0 && v >= (party ? cfg.minT : cfg.min1) && v <= (party ? cfg.maxT : cfg.max1)),
       text: r ? QueueList.ratingText(v, party) : lookUp(),
+      tag: rankTag(p.profileId, party ? 'rm_team_console' : 'rm_1v1_console'),   // the gold #N of the rating shown
     };
   },
   note: () => (cfg.preset === 'followed' ? 'Players you follow who are searching for a ranked match.'
@@ -1582,7 +1583,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && cf
     if (cfg.preset !== 'followed') { $('status').innerHTML = '<span class="dot wait"></span>Could not load the console player list.'; return; }
   }
   recompute(); connect(); paintMe(); renderFollowing();
-  loadRanks().then(() => { render(); renderActive(); }).catch(() => {});   // gold #N for the top 200 on each ladder
+  loadRanks().then(() => { render(); renderActive(); if (queueList) queueList.refresh(); }).catch(() => {});   // gold #N for the top 200 on each ladder
   if (cfg.preset === 'followed') { fetchLast(); runSuggestions(true); }
 })();
 </script>
