@@ -1,6 +1,7 @@
 // The gold "#N" on the console ladders: a player's place among active players, counted the way leaderboard.html counts it with
 // "Active players only" ticked. That means a ranked game on that ladder in the last 30 days, a player's alts counted once (as
-// their highest-rated account) and imposter accounts left out. Load after imposters.js. PC ladders keep the game's own ranks.
+// their highest-rated account) and imposter accounts left out. Load after imposters.js. PC ladders keep the game's own ranks, from
+// AoE2 Companion, and are only asked for (SiteRanks.pc) once a PC rating is actually on screen.
 window.SiteRanks = (function () {
   const RATINGS = 'https://aoe2-quiz-scores.robbyho.workers.dev/ratings';
   const ROSTER = 'https://raw.githubusercontent.com/robbyho-aoe2/player-data/main/data/console-roster.json';   // the tracked console players
@@ -45,5 +46,29 @@ window.SiteRanks = (function () {
     })().catch(() => { pending = null; return {}; }));
   }
 
-  return { load };
+  // PC ladder ('rm_1v1' or 'rm_team') -> Map(profile id -> rank) for the top 200; asked for once a page, cached 20 minutes
+  const API = 'https://data.aoe2companion.com/api';
+  const pcPending = {};
+  function pc(lb) {
+    return pcPending[lb] || (pcPending[lb] = (async () => {
+      const key = 'autoscout-pc-ranks-' + lb;
+      let rows = null;
+      try { const c = JSON.parse(localStorage.getItem(key) || 'null'); if (c && c.d && Date.now() - c.t < TTL) rows = c.d; } catch (e) {}
+      if (!rows) {
+        rows = [];
+        let whole = true;
+        for (const page of [1, 2]) {   // the API serves 100 a page
+          try {
+            const res = await fetch(`${API}/leaderboards/${lb}?page=${page}&perPage=100`);
+            if (!res.ok) { whole = false; break; }
+            ((await res.json()).players || []).forEach(p => rows.push([p.profileId, p.rank]));
+          } catch (e) { whole = false; break; }
+        }
+        if (whole && rows.length) { try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), d: rows })); } catch (e) {} }
+      }
+      return new Map(rows.filter(r => r[1] <= TOP).map(r => [Number(r[0]), r[1]]));
+    })());
+  }
+
+  return { load, pc };
 })();
