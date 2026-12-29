@@ -147,6 +147,8 @@ html,body{overflow-anchor:none;}   /* keepPlace() holds the reading position its
 .g-pill.sel{background:var(--amberBg);border-color:var(--amberL);color:var(--amberL);font-weight:700;}
 @media (max-width:640px){.g-tips{grid-template-columns:1fr;}}
 .g-scoutrow{grid-column:1/-1;}
+.g-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;}
+.game>*{min-width:0;}   /* a long name on the odds bar must not push the card's contents past its edge */
 .g-scout{font:inherit;font-size:11px;font-weight:700;padding:3px 11px;border-radius:20px;border:1px solid var(--border2);background:var(--surf);color:var(--amberL);cursor:pointer;}
 .g-scout:hover{border-color:var(--amber);}
 .g-scout-body{grid-column:1/-1;border-top:1px solid var(--border2);padding-top:9px;}
@@ -729,32 +731,37 @@ async function sugSend(id) {
 // Team games: one box per team, each player's civ, what it is strong at, and what it usually does in team games on this kind of map.
 function teamCardTips(m, teams) {
   const known = teams.every(t => t.length && t.every(p => p.civName && pbOf(p.civName)));
-  if (!known) return '';
+  if (!known) return ['', ''];
   const open = tipsOpen.has(m.matchId), map = m.mapName || '';
   const player = p => `<div class="g-tp" style="border-left-color:${/^#[0-9a-f]{6}$/i.test(p.colorHex || '') ? p.colorHex : 'var(--border2)'}"><div><b>${esc(pbName(p.civName))}</b> <span class="g-tpn">${esc(p.name || '')}</span></div>` +
     `<div>${esc(pbOf(p.civName).t)}</div>${openingHtml(p.civName, map, teamOpenings)}</div>`;
   const general = (FAST_CASTLE_MAPS.some(n => map.toLowerCase().includes(n.toLowerCase())) ? `<div><b>Safe map, a Fast Castle works:</b> skip Feudal units and go up.</div>` : '') + mapTipsHtml(map);
-  return `<div class="g-tipsrow"><button type="button" class="g-tipsbtn" data-id="${m.matchId}">${open ? 'Hide tips' : 'How to play this matchup'}</button></div>` +
-    (open ? `<div class="g-tips">${general ? `<div class="g-tip g-tipwide">${general}</div>` : ''}${teams.map(t => `<div class="g-tip">${t.map(player).join('')}</div>`).join('')}` +
-      `<div class="g-tipnote">Each civ's strength, and what players did with it in console team games averaging 1200+ (shown only where there are enough games).</div></div>` : '');
+  return [`<button type="button" class="g-tipsbtn" data-id="${m.matchId}">${open ? 'Hide tips' : 'How to play this matchup'}</button>`,
+    open ? `<div class="g-tips">${general ? `<div class="g-tip g-tipwide">${general}</div>` : ''}${teams.map(t => `<div class="g-tip">${t.map(player).join('')}</div>`).join('')}` +
+      `<div class="g-tipnote">Each civ's strength, and what players did with it in console team games averaging 1200+ (shown only where there are enough games).</div></div>` : ''];
 }
 function cardTips(m, pl) {
   const teams = groupTeams(pl);
-  if (teams.length !== 2) return '';
+  if (teams.length !== 2) return ['', ''];
   if (teams[0].length !== 1 || teams[1].length !== 1) return teamCardTips(m, teams);
   const [p, q] = [teams[0][0], teams[1][0]];
-  if (!p.civName || !q.civName || !pbOf(p.civName) || !pbOf(q.civName)) return '';
+  if (!p.civName || !q.civName || !pbOf(p.civName) || !pbOf(q.civName)) return ['', ''];
   const open = tipsOpen.has(m.matchId);
-  return `<div class="g-tipsrow"><button type="button" class="g-tipsbtn" data-id="${m.matchId}">${open ? 'Hide tips' : 'How to play this matchup'}</button></div>` +
-    (open ? `<div class="g-tips">${tipPanel(p, q, m.mapName)}${tipPanel(q, p, m.mapName)}<div class="g-tipnote">Rules of thumb from each civ's strengths, not a build order. Tap a civ icon for its full card.</div>${sugBox(m, p, q)}</div>` : '');
+  return [`<button type="button" class="g-tipsbtn" data-id="${m.matchId}">${open ? 'Hide tips' : 'How to play this matchup'}</button>`,
+    open ? `<div class="g-tips">${tipPanel(p, q, m.mapName)}${tipPanel(q, p, m.mapName)}<div class="g-tipnote">Rules of thumb from each civ's strengths, not a build order. Tap a civ icon for its full card.</div>${sugBox(m, p, q)}</div>` : ''];
 }
 const scoutOpen = new Set();   // matchIds whose full report is open
 function cardScout(m, pl) {
   const teams = groupTeams(pl);
-  if (teams.length !== 2 || !teams.every(t => t.length) || !(m.leaderboardId === 'rm_1v1_console' || m.leaderboardId === 'rm_team_console')) return '';
+  if (teams.length !== 2 || !teams.every(t => t.length) || !(m.leaderboardId === 'rm_1v1_console' || m.leaderboardId === 'rm_team_console')) return ['', ''];
   const open = scoutOpen.has(m.matchId);
   const me = getMe(), mine = (me && pl.find(p => p.profileId === me.id)) || teams[0][0];
-  return `<div class="g-scoutrow"><button type="button" class="g-scout" data-id="${m.matchId}">${open ? 'Hide scouting report' : 'Scout this game'}</button></div>` + (open ? scoutReport({ m, pl, mine }, false) : '');
+  return [`<button type="button" class="g-scout" data-id="${m.matchId}">${open ? 'Hide scouting report' : 'Scout this game'}</button>`, open ? scoutReport({ m, pl, mine }, false) : ''];
+}
+// the two buttons side by side, then whatever is open, full width
+function cardActions(m, pl) {
+  const [tipBtn, tipBody] = cardTips(m, pl), [scoutBtn, scoutBody] = cardScout(m, pl);
+  return (tipBtn || scoutBtn ? `<div class="g-actions">${tipBtn}${scoutBtn}</div>` : '') + tipBody + scoutBody;
 }
 function renderScout() {
   const el = $('scout'); if (!el) return;
@@ -775,7 +782,7 @@ function gameCard(m) {
     `<div class="g-title"><b>${esc(m.mapName || 'Unknown map')}</b><span>${esc(size)}${avg ? ' · avg ' + avg : ''}</span><span class="g-badge">${esc(ladderLabel(m))}</span>` +
     (mine ? '<span class="g-badge g-mine">Your game</span>' : '') +
     `<span><span class="g-timer">${clock(Date.now() - Date.parse(m.started))}</span> into the game</span>` +
-    `<span class="g-links"><a href="match.html?id=${m.matchId}" target="_blank" rel="noopener">↗ Match page</a><a class="g-spec" href="aoe2de://1/${m.matchId}" title="Opens the game to spectate in Age of Empires II on a PC where it is installed (the same link Insights uses)">▶ Spectate on PC</a></span></div></div>${sidesHtml(pl, m.leaderboardId)}${cardOdds(m, pl)}${h2hHtml(m, pl)}${cardTips(m, pl)}${cardScout(m, pl)}</div>`;
+    `<span class="g-links"><a href="match.html?id=${m.matchId}" target="_blank" rel="noopener">↗ Match page</a><a class="g-spec" href="aoe2de://1/${m.matchId}" title="Opens the game to spectate in Age of Empires II on a PC where it is installed (the same link Insights uses)">▶ Spectate on PC</a></span></div></div>${sidesHtml(pl, m.leaderboardId)}${cardOdds(m, pl)}${h2hHtml(m, pl)}${cardActions(m, pl)}</div>`;
 }
 function lobbyPlayers(id) {
   const info = lobbyInfo.get(id);
