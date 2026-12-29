@@ -339,6 +339,7 @@ svg{display:block;width:100%;height:auto;overflow:visible;}
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script src="pwa.js?v=312" defer></script>
 <script src="imposters.js?v=22"></script>
+<script src="ranks.js?v=1"></script>
 <script src="channel-links.js?v=1"></script>
 <script src="player-builds.js?v=1"></script>
 <script src="wrapped.js?v=1" defer></script>
@@ -515,29 +516,31 @@ const LADDER_MAP = {
 };
 const PROFILE_LADDER_MAP = { rm_1v1_console: '1v1 Console', rm_team_console: 'Team Console', rm_1v1: '1v1 PC', rm_team: 'Team PC' };
 
-// ---- ladder ranks: top 200 on each ranked ladder, shown as a gold #N after the rating (shares Console Live's 20 minute cache) ----
-const RANK_KEY = 'autoscout-cl-ranks-1', RANK_TOP = 200, RANK_TTL = 20 * 60000;
+// ---- ladder ranks: a gold #N after the rating for the top 200. Console ladders: places among active players (ranks.js). PC: the game's ladder ----
+const PC_LADDERS = ['rm_1v1', 'rm_team'], RANK_KEY = 'autoscout-cl-ranks-2', RANK_TOP = 200, RANK_TTL = 20 * 60000;
 let LADDER_RANKS = {};   // '1v1 Console' -> Map(profileId -> rank)
 const rankTagHtml = (ladder, id) => {
   const r = LADDER_RANKS[ladder] && LADDER_RANKS[ladder].get(Number(id));
-  return r ? `<span class="rk" title="Currently #${r} on the ${ladder} ladder">#${r}</span>` : '';
+  return r ? `<span class="rk" title="Currently #${r} ${/PC/.test(ladder) ? `on the ${ladder} ladder` : `among active ${ladder} players`}">#${r}</span>` : '';
 };
 function paintRanks() { document.querySelectorAll('.rk-slot').forEach(sl => { sl.innerHTML = rankTagHtml(sl.dataset.ladder, sl.dataset.pid); }); }
 async function loadLadderRanks() {
+  const ours = window.SiteRanks ? SiteRanks.load() : Promise.resolve({});
   let data = null;
   try { const c = JSON.parse(localStorage.getItem(RANK_KEY) || 'null'); if (c && c.d && Date.now() - c.t < RANK_TTL) data = c.d; } catch (e) {}
   if (!data) {
     data = {};
-    await Promise.all(Object.keys(PROFILE_LADDER_MAP).map(async lb => {
+    await Promise.all(PC_LADDERS.map(async lb => {
       const rows = [];
       for (const page of [1, 2]) {   // the API serves 100 a page
         try { const res = await apiFetch(`${API}/leaderboards/${lb}?page=${page}&perPage=100`); if (!res.ok) break; const j = await res.json(); (j.players || []).forEach(p => rows.push([p.profileId, p.rank])); } catch (e) { break; }
       }
       if (rows.length) data[lb] = rows;
     }));
-    if (Object.keys(data).length === Object.keys(PROFILE_LADDER_MAP).length) { try { localStorage.setItem(RANK_KEY, JSON.stringify({ t: Date.now(), d: data })); } catch (e) {} }
+    if (Object.keys(data).length === PC_LADDERS.length) { try { localStorage.setItem(RANK_KEY, JSON.stringify({ t: Date.now(), d: data })); } catch (e) {} }
   }
   Object.keys(data).forEach(lb => { if (PROFILE_LADDER_MAP[lb]) LADDER_RANKS[PROFILE_LADDER_MAP[lb]] = new Map(data[lb].filter(r => r[1] <= RANK_TOP).map(r => [Number(r[0]), r[1]])); });
+  Object.assign(LADDER_RANKS, await ours);
   paintRanks();
 }
 loadLadderRanks().catch(() => {});
