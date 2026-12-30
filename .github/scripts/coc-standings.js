@@ -31,7 +31,7 @@ const line = ({ bo, m }) => {
   return decided(m, bo) ? `**${md(w)}** beat ${md(l)} ${hi}-${lo}` : `${md(a)} ${ga}-${gb} ${md(b)} (in progress)`;
 };
 
-// Same order as the tables on the page. Stage 1 (qualifying): matches played, match wins. Leagues: match wins, matches played.
+// Same order as the tables on the page. Stage 1 (qualifying): matches played, match wins, games won. Leagues: match wins, matches played.
 // Then game difference and name in both.
 function table(players, matches, bo, stage1) {
   const s = new Map(players.map(n => [n, { n, w: 0, l: 0, gw: 0, gl: 0, played: 0 }]));
@@ -44,7 +44,7 @@ function table(players, matches, bo, stage1) {
       if (decided(m, bo)) { p.played++; if (mine > theirs) p.w++; else p.l++; }
     });
   });
-  return [...s.values()].sort((x, y) => (stage1 ? y.played - x.played || y.w - x.w : y.w - x.w || y.played - x.played) || (y.gw - y.gl) - (x.gw - x.gl) || x.n.localeCompare(y.n));
+  return [...s.values()].sort((x, y) => (stage1 ? y.played - x.played || y.w - x.w || y.gw - x.gw : y.w - x.w || y.played - x.played) || (y.gw - y.gl) - (x.gw - x.gl) || x.n.localeCompare(y.n));
 }
 
 function block(title, rows, { cut, locked = new Set() } = {}) {
@@ -164,7 +164,7 @@ function picture(d) {
   <div class="bar"><i style="width:${total ? Math.round(100 * played / total) : 0}%"></i></div>
   ${body}
   ${finals.length ? `<section class="nw"><h2>Finals</h2>${finals.map(([label, m]) => `<div class="final">${label}: <b>${esc(m[0])}</b> ${m[2]}–${m[3]} <b>${esc(m[1])}</b></div>`).join('')}</section>` : ''}
-  <div class="legend">${stage1 ? '<span>Ranked by matches played, then wins</span>' : ''}<span><i style="background:#4ade80"></i>Won</span><span><i style="background:#f87171"></i>Lost</span><span><i style="background:#3A3128"></i>Still to play</span></div>
+  <div class="legend">${stage1 ? '<span>Ranked by matches played, then wins, then games won</span>' : ''}<span><i style="background:#4ade80"></i>Won</span><span><i style="background:#f87171"></i>Lost</span><span><i style="background:#3A3128"></i>Still to play</span></div>
   <div class="url">aoe2autoscout.com/clash.html</div>
 </div>
 </body></html>`;
@@ -237,7 +237,7 @@ function message(d, fresh) {
       const rows = table(list, d.STAGE1, 3, true);
       parts.push(block(name, rows, { cut: 4, locked: lockedSet(rows) }));
     });
-    parts.push('Top four of each side go to the Gold League, ranked by matches played, then wins. ✓ = Gold League place locked.');
+    parts.push('Top four of each side go to the Gold League, ranked by matches played, then wins, then games won. ✓ = Gold League place locked.');
   }
   parts.push('<https://aoe2autoscout.com/clash.html>');
   return parts.join('\n\n');
