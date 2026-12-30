@@ -6,6 +6,7 @@
   const MAX_WAIT = 30 * 60000;                       // older entries are dropped, in case the message saying they left was missed
   const API = 'https://data.aoe2companion.com/api';
   const MAX_FOUND = 4 * 60000;                       // a found game normally starts within two minutes
+  const MAX_AGAIN = 3 * 60000;                       // how long the players of a cancelled game stay listed
   const RETRY = [1000, 2000, 5000, 10000, 30000];
   const ratingText = (value, party) => (value > 0 ? (party ? 'Team ' : '1v1 ') + value : party ? 'no team rating' : 'no 1v1 rating');
 
@@ -78,7 +79,13 @@
     function take(e) {
       const d = e.data || {};
       if (!d.id) return;
-      if (e.type === 'queueingRemoved') { entries.delete(d.id); return; }
+      if (e.type === 'queueingRemoved') {
+        // a cancelled game (someone dodged): the others go back into the queue, but the feed rarely says so, so keep them listed a while
+        const was = entries.get(d.id);
+        if (was && was.status === 'matched' && d.reason === 'cancelled') entries.set(d.id, Object.assign(was, { status: 'cancelled', seen: Date.now() }));
+        else entries.delete(d.id);
+        return;
+      }
       const next = Object.assign({ seen: Date.now() }, entries.get(d.id), d);
       // 'queueing' is a search; 'matched' is the game it found, sent under its own id and removed when that game starts or is cancelled
       if (next.status === 'queueing' || next.status === 'matched') entries.set(d.id, next); else entries.delete(d.id);
@@ -116,7 +123,20 @@
       return [...entries.values()]
         .filter(x => x.status === 'matched' && Date.now() - x.seen < MAX_FOUND && (x.players || []).some(p => opt.keep(p))
           && !games.ids.has(Number(x.matchId || String(x.id).slice(2))))
-        .map(x => {
+        .map(gameRow)
+        .sort((a, b) => order(a, b) || b.at - a.at);
+    }
+    // cancelled games: whoever has not turned up again since, in a search, another game or one that has started
+    function cancelledRows(games) {
+      const back = new Set([...entries.values()].filter(x => x.status !== 'cancelled').flatMap(x => (x.players || []).map(p => p.profileId)));
+      return [...entries.values()]
+        .filter(x => x.status === 'cancelled' && Date.now() - x.seen < MAX_AGAIN)
+        .map(x => Object.assign({}, x, { players: (x.players || []).filter(p => !back.has(p.profileId) && !games.since([p], x.seen)) }))
+        .filter(x => x.players.some(p => opt.keep(p)))
+        .map(gameRow)
+        .sort((a, b) => order(a, b) || b.at - a.at);
+    }
+    function gameRow(x) {
           const team = x.players.length > 2 || /team/.test(x.leaderboard || '');
           const players = x.players.filter(p => !opt.perCard || x.players.length === 2 || opt.keep(p)).sort((a, b) => a.team - b.team).map(p => {
             const base = opt.player(p, team, () => '');   // the game carries its own ratings, so no profile look-up here
@@ -124,8 +144,6 @@
             return Object.assign({ id: p.profileId, name: p.name, side: p.team }, base, { text });
           });
           return Object.assign({ map: x.mapName, team, players, ids: x.players.map(p => p.profileId), at: x.seen }, flags(players));
-        })
-        .sort((a, b) => order(a, b) || b.at - a.at);
     }
     function searchRows(taken, games) {
       return [...entries.values()]
@@ -140,18 +158,21 @@
     function paint() {
       box.hidden = !enabled || !asked;
       if (box.hidden) { box.innerHTML = ''; return; }
-      const games = begun(), found = foundRows(games), rows = searchRows(new Set(found.flatMap(r => r.ids)), games);
+      const games = begun(), found = foundRows(games), rows = searchRows(new Set(found.flatMap(r => r.ids)), games), again = cancelledRows(games);
       const max = opt.max || Infinity;
       const foundHtml = found.slice(0, max).map(r => `<div class="q-row found${r.mine ? ' mine' : ''}"><div class="q-who">` +
         cardLines(r.players, true) +
         `</div><div class="q-side"><span class="q-found">Game found</span><span class="q-tag">${esc([r.map, r.team ? 'Team game' : '1v1'].filter(Boolean).join(' · '))}</span></div></div>`).join('');
-      const searchHtml = rows.slice(0, Math.max(0, max - found.length)).map(r => `<div class="q-row${r.party ? ' party' : ''}${r.mine ? ' mine' : r.near ? ' near' : ''}"><div class="q-who">` +
+      const againHtml = again.slice(0, Math.max(0, max - found.length)).map(r => `<div class="q-row cancelled${r.mine ? ' mine' : ''}"><div class="q-who">` +
+        cardLines(r.players, true) +
+        `</div><div class="q-side"><span class="q-tag">Game cancelled</span><span class="q-time" data-since="${new Date(r.at).toISOString()}" title="Time since the game was cancelled">${waited(new Date(r.at).toISOString())}</span><span class="q-tag">May be searching</span></div></div>`).join('');
+      const searchHtml = rows.slice(0, Math.max(0, max - found.length - again.length)).map(r => `<div class="q-row${r.party ? ' party' : ''}${r.mine ? ' mine' : r.near ? ' near' : ''}"><div class="q-who">` +
         cardLines(r.players) +
         `</div><div class="q-side"><span class="q-time" data-since="${esc(r.since)}" title="Time in the queue">${waited(r.since)}</span>${r.party ? '<span class="q-tag">Team search</span>' : ''}</div></div>`).join('');
       box.innerHTML = `<div class="q-title">In queue now${live ? ` (${rows.length})` : ''}</div><div class="q-note">${esc(opt.note())}</div>` + (
         !live ? '<div class="q-empty">Connecting to the queue…</div>'
-        : !rows.length && !found.length ? `<div class="q-empty">${esc(opt.empty())}</div>`
-        : `<div class="q-list">${foundHtml}${searchHtml}</div>`);
+        : !rows.length && !found.length && !again.length ? `<div class="q-empty">${esc(opt.empty())}</div>`
+        : `<div class="q-list">${foundHtml}${againHtml}${searchHtml}</div>`);
       if (window.tagImposters) window.tagImposters(box);
     }
 
