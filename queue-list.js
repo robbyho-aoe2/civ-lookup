@@ -97,13 +97,13 @@
     }
     const order = (a, b) => b.mine - a.mine || b.near - a.near;
 
-    // games that were just found: both players of a 1v1, otherwise the listed players of the game, grouped by side
+    // games that were just found: everyone in the game, grouped by side (narrow cards with a name limit keep to the listed players)
     function foundRows() {
       return [...entries.values()]
         .filter(x => x.status === 'matched' && Date.now() - x.seen < MAX_FOUND && (x.players || []).some(p => opt.keep(p)))
         .map(x => {
           const team = x.players.length > 2 || /team/.test(x.leaderboard || '');
-          const players = x.players.filter(p => x.players.length === 2 || opt.keep(p)).sort((a, b) => a.team - b.team).map(p => {
+          const players = x.players.filter(p => !opt.perCard || x.players.length === 2 || opt.keep(p)).sort((a, b) => a.team - b.team).map(p => {
             const base = opt.player(p, team, () => '');   // the game carries its own ratings, so no profile look-up here
             const text = p.rating > 0 ? (base.mine && /^you/.test(base.text || '') ? 'you · ' : '') + (team && opt.plain ? p.rating : ratingText(p.rating, team)) : base.text;
             return Object.assign({ id: p.profileId, name: p.name, side: p.team }, base, { text });
