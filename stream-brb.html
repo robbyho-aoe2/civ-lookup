@@ -177,7 +177,7 @@
   <div id="found"></div>
 </div>
 <div id="result"></div>
-<script src="queue-list.js?v=8"></script>
+<script src="queue-list.js?v=9"></script>
 <script src="stream-odds.js?v=1"></script>
 <script src="stream-found.js?v=3"></script>
 <script src="stream-result.js?v=1"></script>
@@ -445,7 +445,8 @@ function setupQueueMode() {
     const d = e.data || {};
     if (!d.id) return;
     if (e.type === 'queueingRemoved') {
-      if (found && found.id === d.id) found = null;
+      // a cancelled game (someone dodged) puts the player back in the queue, which the feed rarely says: keep searching on screen
+      if (found && found.id === d.id) { if (d.reason === 'cancelled') mine.set('again', Date.now()); found = null; }
       else if (mine.has(d.id)) { if (d.reason === 'matched' && !found) awaited = { since: mine.get(d.id), at: Date.now(), asked: 0 }; mine.delete(d.id); }
       return;
     }
@@ -463,7 +464,7 @@ function setupQueueMode() {
       else found = { id: d.id, data, at: Date.now(), keep: 3 * 60000, start: (Date.parse(d.matchedAt) || Date.now()) + LOBBY + LOAD };
       return;
     }
-    if (d.status === 'queueing' && me) { mine.set(d.id, Date.parse(d.queueingSince) || Date.now()); found = null; awaited = null; }
+    if (d.status === 'queueing' && me) { mine.delete('again'); mine.set(d.id, Date.parse(d.queueingSince) || Date.now()); found = null; awaited = null; }
   }
   function open() {
     try { ws = new WebSocket(`${SOCKET}?handler=queueing&profile_ids=${ME}`); } catch (e) { return retry(); }
@@ -513,7 +514,10 @@ function setupQueueMode() {
       paint();
     } catch (e) {}
   }
-  setInterval(() => { paint(); check(); lookUp(); civs(); }, 1000);
+  setInterval(() => {
+    if (mine.has('again') && Date.now() - mine.get('again') > 3 * 60000) mine.delete('again');   // nothing more heard: stop assuming
+    paint(); check(); lookUp(); civs();
+  }, 1000);
   open();
 }
 async function previewFound() {
