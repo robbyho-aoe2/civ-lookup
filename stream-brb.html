@@ -177,7 +177,7 @@
   <div id="found"></div>
 </div>
 <div id="result"></div>
-<script src="queue-list.js?v=4"></script>
+<script src="queue-list.js?v=8"></script>
 <script src="stream-odds.js?v=1"></script>
 <script src="stream-found.js?v=3"></script>
 <script src="stream-result.js?v=1"></script>
@@ -422,7 +422,10 @@ function setupQueueMode() {
   let lastSince = 0;
   const since = () => Math.min(...[...mine.values()].filter(t => Date.now() - t < 30 * 60000));
   function paint() {
-    const t = since(), searching = Number.isFinite(t), root = $('root');
+    let t = since(), searching = Number.isFinite(t);
+    const root = $('root');
+    // the feed does not always say the search ended: a running game of mine that began after it does
+    if (searching && [...live.values()].some(m => m.started && !m.finished && Date.parse(m.started) > t - 30000 && matchPlayers(m).some(p => p.profileId === ME))) { mine.clear(); searching = false; }
     if (searching) lastSince = t;
     // off the screen the moment play should begin: the feed only reports the start well after it, which would cover the game
     if (found && (Date.now() - found.at > found.keep || Date.now() > found.start + 1000)) { over.add(found.id); found = null; }
