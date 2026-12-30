@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>Crooner wolf voice meter</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0d0f1a; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+</style>
+</head>
+<body>
+<!--
+  A crooning wolf that fills with lava while a guest without a camera is talking (same idea as stream-ant.html).
+  OBS Browser Source: stream-wolf.html?view=<VDO.Ninja view id>   (tick "Control audio via OBS")
+  ?demo=1 pretends someone is talking, to check the look without a guest.
+-->
+<svg viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice" aria-label="Howling wolf at a microphone">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141a33"/><stop offset="1" stop-color="#2a1420"/>
+    </linearGradient>
+    <linearGradient id="color" gradientUnits="userSpaceOnUse" x1="0" y1="270" x2="0" y2="30">
+      <stop offset="0" stop-color="#a81f14"/><stop offset=".55" stop-color="#ff7a1a"/><stop offset="1" stop-color="#ffd84a"/>
+    </linearGradient>
+    <!-- everything above the level line stays dark; the edge between is soft -->
+    <linearGradient id="empty" gradientUnits="userSpaceOnUse" x1="0" y1="270" x2="0" y2="314">
+      <stop offset="0" stop-color="#100c0c" stop-opacity="1"/><stop offset="1" stop-color="#100c0c" stop-opacity="0"/>
+    </linearGradient>
+
+    <g id="wolf" stroke="none">
+      <!-- far ear, then near ear (laid back, as a howling wolf holds them) -->
+      <path d="M232 72 Q262 36 300 26 Q284 56 272 90 Z"/>
+      <path d="M254 82 Q296 50 342 52 Q312 74 290 112 Z"/>
+      <!-- neck and the shaggy ruff down the back -->
+      <path d="M208 190 C206 160 198 140 190 124 L268 86 L298 100 L294 112 L318 120 L300 130 L324 146 L302 150 L320 172 L298 172 L306 194 Z"/>
+      <!-- skull -->
+      <ellipse cx="238" cy="112" rx="50" ry="44"/>
+      <!-- upper muzzle, pointing up at the moon -->
+      <path d="M262 80 C234 72 204 58 178 36 C168 24 156 22 148 30 C141 37 142 48 150 54 C172 66 196 90 214 124 L246 124 Z"/>
+      <!-- lower jaw, dropped open -->
+      <path d="M232 134 C212 134 190 124 172 108 C163 101 156 108 162 117 C176 142 204 162 240 162 Z"/>
+      <!-- cheek tufts -->
+      <path d="M250 128 L282 138 L264 142 L290 162 L258 158 L268 180 L232 156 Z"/>
+      <!-- dinner jacket -->
+      <path d="M116 270 C126 222 160 192 210 180 L298 176 C356 186 392 222 402 270 Z"/>
+    </g>
+
+    <mask id="shape" maskUnits="userSpaceOnUse" x="0" y="0" width="480" height="270">
+      <use href="#wolf" fill="#fff" stroke="#fff"/>
+    </mask>
+    <filter id="outline" filterUnits="userSpaceOnUse" x="0" y="0" width="480" height="274">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="2.5" result="big"/>
+      <feFlood flood-color="#c9a27a"/><feComposite in2="big" operator="in"/>
+    </filter>
+  </defs>
+
+  <!-- night sky, moon, and a volcano for Volcan -->
+  <rect width="480" height="270" fill="url(#bg)"/>
+  <circle cx="92" cy="52" r="34" fill="#f3ecd2" opacity=".92"/>
+  <circle cx="82" cy="42" r="7" fill="#d9d0b0" opacity=".8"/><circle cx="104" cy="62" r="5" fill="#d9d0b0" opacity=".8"/><circle cx="80" cy="66" r="3.5" fill="#d9d0b0" opacity=".8"/>
+  <g fill="#fff" opacity=".7"><circle cx="178" cy="16" r="1.4"/><circle cx="356" cy="28" r="1.6"/><circle cx="446" cy="50" r="1.2"/><circle cx="24" cy="118" r="1.3"/><circle cx="320" cy="14" r="1"/><circle cx="410" cy="94" r="1.1"/></g>
+  <path d="M322 270 L406 140 L420 148 L432 136 L480 204 L480 270 Z" fill="#1a1016"/>
+  <path d="M406 140 L420 148 L432 136 L438 145 L428 150 L424 164 L418 153 L410 156 Z" fill="#ff6a1f"/>
+  <g fill="#3a2a30" opacity=".75"><circle cx="424" cy="118" r="10"/><circle cx="440" cy="102" r="13"/><circle cx="458" cy="84" r="16"/></g>
+
+  <use href="#wolf" fill="#000" stroke="#000" filter="url(#outline)"/>
+  <g id="glow">
+    <g mask="url(#shape)">
+      <rect width="480" height="270" fill="url(#color)"/>
+      <rect width="480" height="270" fill="url(#empty)"/>
+    </g>
+  </g>
+
+  <!-- always visible: open mouth, fangs, tongue, nose, happy closed eye, inner ear -->
+  <path d="M152 56 C174 72 196 96 214 126 L232 135 C208 134 188 122 170 108 Z" fill="#5a0f16"/>
+  <path d="M188 112 C200 116 214 124 226 134 C212 136 196 126 188 112 Z" fill="#e2687a"/>
+  <g fill="#fff5e0">
+    <path d="M160 62 L162 76 L170 70 Z"/><path d="M178 78 L180 89 L187 87 Z"/><path d="M194 97 L196 108 L202 107 Z"/>
+    <path d="M172 109 L181 99 L183 116 Z"/><path d="M194 123 L201 115 L204 128 Z"/>
+  </g>
+  <ellipse cx="153" cy="35" rx="13" ry="11" transform="rotate(-35 153 35)" fill="#1b1012" stroke="#c9a27a" stroke-width="2"/>
+  <circle cx="149" cy="31" r="3" fill="#fff" opacity=".7"/>
+  <path d="M222 92 Q232 80 248 84" fill="none" stroke="#f6e7c8" stroke-width="4" stroke-linecap="round"/>
+  <path d="M218 76 Q232 66 250 70" fill="none" stroke="#f6e7c8" stroke-width="3" stroke-linecap="round"/>
+  <path d="M272 82 Q298 64 320 60" fill="none" stroke="#c9a27a" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+  <g fill="none" stroke="#c9a27a" stroke-width="2" stroke-linecap="round" opacity=".7">
+    <path d="M184 46 L196 54"/><path d="M190 58 L202 66"/>
+  </g>
+
+  <!-- shirt front, lapels, bow tie and a rose -->
+  <path d="M226 182 L282 180 L254 270 L250 270 Z" fill="#f3ecdc"/>
+  <g fill="none" stroke="#e8b95a" stroke-width="3" stroke-linejoin="round">
+    <path d="M222 182 L196 222 L218 228 L206 242 L250 270"/><path d="M286 180 L316 218 L294 225 L308 239 L255 270"/>
+  </g>
+  <g fill="#c9202c" stroke="#5a0f16" stroke-width="2" stroke-linejoin="round">
+    <path d="M254 188 L226 174 L228 204 Z"/><path d="M254 188 L282 172 L282 202 Z"/><rect x="247" y="180" width="14" height="16" rx="4"/>
+  </g>
+  <g fill="#f3ecdc"><circle cx="253" cy="220" r="3"/><circle cx="252" cy="240" r="3"/></g>
+  <circle cx="330" cy="232" r="10" fill="#c9202c"/><path d="M324 232 q6 -8 12 0 q-6 6 -10 0" fill="none" stroke="#5a0f16" stroke-width="2"/>
+
+  <!-- old-time ribbon microphone -->
+  <rect x="91" y="166" width="8" height="104" fill="#8d8f98"/>
+  <path d="M70 130 Q70 172 95 172 Q120 172 120 130" fill="none" stroke="#8d8f98" stroke-width="6"/>
+  <rect x="76" y="92" width="38" height="70" rx="19" fill="#c7cad3" stroke="#5c5f69" stroke-width="3"/>
+  <g stroke="#5c5f69" stroke-width="3" stroke-linecap="round"><path d="M82 108 H108"/><path d="M80 118 H110"/><path d="M80 128 H110"/><path d="M80 138 H110"/><path d="M82 148 H108"/></g>
+  <path d="M95 94 V160" stroke="#5c5f69" stroke-width="3"/>
+
+  <!-- music notes, shown while talking -->
+  <g id="notes" fill="#ffd84a" style="opacity:0">
+    <g transform="translate(120 34)"><ellipse cx="0" cy="22" rx="8" ry="6" transform="rotate(-20 0 22)"/><rect x="5" y="-4" width="3" height="26"/><path d="M8 -4 q14 4 12 16 q-3 -9 -12 -9 Z"/></g>
+    <g transform="translate(196 12)"><ellipse cx="0" cy="18" rx="6" ry="4.5" transform="rotate(-20 0 18)"/><ellipse cx="18" cy="14" rx="6" ry="4.5" transform="rotate(-20 18 14)"/><path d="M4 18 V0 L24 -4 V14 H21.5 V2 L6.5 5 V18 Z"/></g>
+    <g transform="translate(36 112)"><ellipse cx="0" cy="18" rx="6" ry="4.5" transform="rotate(-20 0 18)"/><rect x="4" y="-2" width="2.5" height="20"/><path d="M6.5 -2 q10 3 9 12 q-2 -7 -9 -7 Z"/></g>
+  </g>
+</svg>
+
+<script>
+const params = new URLSearchParams(location.search);
+const view = (params.get('view') || '').replace(/[^A-Za-z0-9_]/g, '');
+const demo = params.get('demo') === '1';
+const grad = document.getElementById('empty');
+const glow = document.getElementById('glow');
+const notes = document.getElementById('notes');
+
+const GATE = 6;          // VDO.Ninja loudness below this counts as silence
+let peak = 45;           // the guest's loudest recent level, so quiet and loud mics both fill
+let value = 0, heardAt = 0, messages = 0, level = 0, last = performance.now();
+
+function hear(v) {
+  value = v;
+  peak = Math.max(45, v, peak * 0.998);
+  if (v > GATE) heardAt = performance.now();
+}
+
+if (view) {
+  const frame = document.createElement('iframe');
+  frame.allow = 'autoplay';
+  frame.src = 'https://vdo.ninja/?view=' + view + '&cleanoutput&autoplay&pushloudness';
+  document.body.prepend(frame);                       // sits behind the drawing; it only plays the audio
+  const ask = () => frame.contentWindow && frame.contentWindow.postMessage({ getLoudness: true }, 'https://vdo.ninja');
+  frame.addEventListener('load', ask);
+  setInterval(ask, 5000);                             // again after a drop and rejoin
+  addEventListener('message', e => {
+    if (e.source !== frame.contentWindow || !e.data || e.data.action !== 'loudness') return;
+    const all = Object.values(e.data.loudness || {}).map(Number).filter(Number.isFinite);
+    const v = Number.isFinite(Number(e.data.value)) ? Number(e.data.value) : (all.length ? Math.max(...all) : NaN);
+    if (Number.isFinite(v)) { messages++; hear(v); }
+  });
+}
+
+if (demo) {
+  let t = 0;
+  setInterval(() => { t += 0.1; hear(t % 6 < 3.8 ? 30 + 30 * Math.abs(Math.sin(t * 7)) : 0); }, 100);
+}
+
+function draw(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const talking = now - heardAt < 350;                // bridges the gaps between words
+  const loud = Math.max(0, Math.min(1, (value - GATE) / (peak - GATE)));
+  const target = talking ? 0.6 + 0.4 * loud : 0;
+  level += (target - level) * (1 - Math.exp(-dt / (target > level ? 0.8 : 1.3)));   // rises slowly, sinks slower
+  const y = 292 - level * 280;                        // 292 = empty (below the jacket), 12 = full to the nose
+  grad.setAttribute('y1', y - 22); grad.setAttribute('y2', y + 22);
+  glow.style.filter = level > 0.03 ? `drop-shadow(0 0 ${(3 + 9 * level).toFixed(1)}px rgba(255,122,26,${(0.7 * level).toFixed(2)}))` : 'none';
+  notes.style.opacity = Math.max(0, Math.min(1, (level - 0.25) * 2)).toFixed(2);
+  notes.style.transform = `translateY(${(Math.sin(now / 260) * 4 * level).toFixed(1)}px)`;
+  window.__wolf = { level: +level.toFixed(3), value, messages };
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
