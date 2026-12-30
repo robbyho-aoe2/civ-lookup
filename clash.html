@@ -189,7 +189,7 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
 
     <div class="card">
       <h2>Stage 1: Cross-Cultural Group Stage</h2>
-      <p class="desc">Best of 3. Every New World player plays every Old World player once (8 matches each). Players are ranked within their own faction by matches played, with match wins as the tiebreaker. The top 4 of each faction advance to the Gold League. The other 4 play in the Silver League, just for fun.</p>
+      <p class="desc">Best of 3. Every New World player plays every Old World player once (8 matches each). Players are ranked within their own faction by matches played, then match wins, then individual games won. The top 4 of each faction advance to the Gold League. The other 4 play in the Silver League, just for fun.</p>
       <div class="two" id="s1-tables"></div>
       <h3>Match grid</h3>
       <p class="desc" style="margin-bottom:6px">Read across: each cell is the New World player's game score against that Old World player. <span style="color:var(--green)">Green</span> is a New World match win, <span style="color:var(--red)">red</span> an Old World win, <span style="color:var(--yellow)">yellow</span> still in progress.</p>
@@ -250,7 +250,7 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
       <div class="stage"><b>Stage 1: The cross-cultural group stage</b> (Bo3)
         <ul>
           <li>Every player on Team Mesoamerica plays one match against every player on Team Europe (cross-group round robin). You play exactly 8 matches.</li>
-          <li><b>The cut:</b> once all matches are done, players are ranked within their own team by matches played, then by match wins.</li>
+          <li><b>The cut:</b> once all matches are done, players are ranked within their own team by matches played, then by match wins, then by individual games won.</li>
           <li>The top 4 from each faction advance to the Gold League. The bottom 4 from each faction play in the Silver League, which is just for fun.</li>
         </ul>
       </div>
@@ -463,7 +463,7 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
   };
   const table = (list, cls, label) => {
     const safe = locked(list);
-    const rows = list.map(n => stats[n]).sort((x, y) => y.played - x.played || y.w - x.w || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
+    const rows = list.map(n => stats[n]).sort((x, y) => y.played - x.played || y.w - x.w || y.gw - x.gw || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
     return `<div class="team-card ${cls}"><h3>${label}</h3><div class="overflow-x"><table>
       <thead><tr><th class="rank">#</th><th>Player</th><th class="num">Matches</th><th class="num">Games</th><th class="num">Played</th></tr></thead><tbody>${
       rows.map((r, i) => `<tr class="${(i === 3 ? 'cut ' : '') + (safe.has(r.name) ? 'locked' : '')}"><td class="rank">${i + 1}</td><td>${nameLink(r.name)}${SUBS[r.name] ? '*' : ''}${safe.has(r.name) ? '<span class="lock-tag">Gold locked</span>' : ''}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td><td class="num">${r.played}/8</td></tr>`).join('')
@@ -476,7 +476,7 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
   note.innerHTML = 'The dashed line is the cut: above it goes to the <b>Gold League</b>, below it to the <b>Silver League</b>. ' +
     '<span class="lock-key">Green rows</span> have locked a Gold League place: they have played all their matches and no more than three teammates can still finish with as many wins. ' +
     (lockedNames.length ? 'Locked so far: <b>' + lockedNames.map(esc).join(', ') + '</b>. ' : 'Nobody has locked a place yet. ') +
-    'Ranking is by matches played, then match wins. Players level on both are listed by game difference, then name, as a placeholder.';
+    'Ranking is by matches played, then match wins, then individual games won. Players level on all three are listed by game difference, then name, as a placeholder.';
   document.getElementById('s1-tables').after(note);
 
   // grid
