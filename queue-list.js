@@ -54,6 +54,8 @@
   // line from the player's profile. opt.note(): line under the heading. opt.empty(): text when nobody is searching.
   // opt.max: most cards to draw (found games first). opt.perCard: most names on a card, the rest counted as "+2".
   // opt.plain: team ratings as a bare number, for narrow cards that already say it is a team game.
+  // opt.games(): the matches the page already knows about. The feed does not always say that a player left the queue, so a
+  // search (or found game) is dropped once one of those shows the player in a game that began after it.
   function create(box, opt) {
     const entries = new Map();
     let ws = null, timer = null, tries = 0, asked = '', live = false, enabled = false;
@@ -97,10 +99,23 @@
     }
     const order = (a, b) => b.mine - a.mine || b.near - a.near;
 
+    // what the page's own games say: when each player last started one, and which matches have begun
+    function begun() {
+      const at = new Map(), ids = new Set();
+      for (const m of opt.games ? opt.games() : []) {
+        const t = Date.parse(m.started);
+        if (!t) continue;
+        ids.add(Number(m.matchId));
+        for (const team of m.teams || []) for (const p of team.players || []) if (t > (at.get(p.profileId) || 0)) at.set(p.profileId, t);
+        for (const p of m.players || []) if (t > (at.get(p.profileId) || 0)) at.set(p.profileId, t);
+      }
+      return { at, ids, since: (players, when) => (players || []).some(p => (at.get(p.profileId) || 0) > when - 30000) };
+    }
     // games that were just found: everyone in the game, grouped by side (narrow cards with a name limit keep to the listed players)
-    function foundRows() {
+    function foundRows(games) {
       return [...entries.values()]
-        .filter(x => x.status === 'matched' && Date.now() - x.seen < MAX_FOUND && (x.players || []).some(p => opt.keep(p)))
+        .filter(x => x.status === 'matched' && Date.now() - x.seen < MAX_FOUND && (x.players || []).some(p => opt.keep(p))
+          && !games.ids.has(Number(x.matchId || String(x.id).slice(2))))
         .map(x => {
           const team = x.players.length > 2 || /team/.test(x.leaderboard || '');
           const players = x.players.filter(p => !opt.perCard || x.players.length === 2 || opt.keep(p)).sort((a, b) => a.team - b.team).map(p => {
@@ -112,10 +127,11 @@
         })
         .sort((a, b) => order(a, b) || b.at - a.at);
     }
-    function searchRows(taken) {
+    function searchRows(taken, games) {
       return [...entries.values()]
         .filter(x => x.status === 'queueing' && Date.now() - Date.parse(x.queueingSince) < MAX_WAIT
-          && (x.players || []).some(p => opt.keep(p)) && !(x.players || []).some(p => taken.has(p.profileId)))
+          && (x.players || []).some(p => opt.keep(p)) && !(x.players || []).some(p => taken.has(p.profileId))
+          && !games.since(x.players, Date.parse(x.queueingSince)))
         .map(x => { const party = x.players.length > 1, players = x.players.map(p => Object.assign({ id: p.profileId, name: p.name }, opt.player(p, party, () => fromProfile(p.profileId, party)))); return Object.assign({ since: x.queueingSince, party, players }, flags(players)); })
         .sort((a, b) => order(a, b) || Date.parse(a.since) - Date.parse(b.since));
     }
@@ -124,7 +140,7 @@
     function paint() {
       box.hidden = !enabled || !asked;
       if (box.hidden) { box.innerHTML = ''; return; }
-      const found = foundRows(), rows = searchRows(new Set(found.flatMap(r => r.ids)));
+      const games = begun(), found = foundRows(games), rows = searchRows(new Set(found.flatMap(r => r.ids)), games);
       const max = opt.max || Infinity;
       const foundHtml = found.slice(0, max).map(r => `<div class="q-row found${r.mine ? ' mine' : ''}"><div class="q-who">` +
         cardLines(r.players, true) +
