@@ -250,7 +250,7 @@ html,body{overflow-anchor:none;}   /* keepPlace() holds the reading position its
 <script src="imposters.js?v=22"></script>
 <script src="ranks.js?v=2"></script>
 <script src="channel-links.js?v=1"></script>
-<script src="snl-mark.js?v=1"></script>
+<script src="snl-mark.js?v=2"></script>
 <script src="civ-playbook.js?v=1"></script>
 <script src="civ-castle.js?v=2"></script>
 <meta name="description" content="Console AoE2 games and lobbies happening right now, filtered to top players or your own rating range.">
@@ -299,6 +299,7 @@ html,body{overflow-anchor:none;}   /* keepPlace() holds the reading position its
   </nav>
   <script src="site-mode.js?v=1"></script>
 
+  <div id="snl-strip" hidden></div>
   <div class="card">
     <h2>Who to watch</h2>
     <p class="desc">Live games and lobbies with a console player in your rating range. "Top players" means 1800+ in 1v1 or 1600+ in team games.</p>
@@ -1019,7 +1020,7 @@ const queueList = window.QueueList && QueueList.create($('queue-box'), {
     + ' A group is after a team game and shows team ratings; someone alone shows 1v1, though they could be after either.',
   empty: () => (cfg.preset === 'followed' ? 'Nobody you follow is searching right now.' : 'No console players are searching right now.'),
 });
-if (window.SnlMark) SnlMark.watch(() => { queueRender(); if (queueList) queueList.refresh(); });
+if (window.SnlMark) { SnlMark.watch(() => { queueRender(); if (queueList) queueList.refresh(); }); SnlMark.strip(document.getElementById('snl-strip')); }
 function connect() {
   if (queueList) queueList.set(cfg.queue !== false);
   const ids = watched.map(p => p.id).join(',');
