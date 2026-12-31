@@ -250,6 +250,7 @@ html,body{overflow-anchor:none;}   /* keepPlace() holds the reading position its
 <script src="imposters.js?v=22"></script>
 <script src="ranks.js?v=2"></script>
 <script src="channel-links.js?v=1"></script>
+<script src="snl-mark.js?v=1"></script>
 <script src="civ-playbook.js?v=1"></script>
 <script src="civ-castle.js?v=2"></script>
 <meta name="description" content="Console AoE2 games and lobbies happening right now, filtered to top players or your own rating range.">
@@ -517,7 +518,7 @@ function playerRow(p, canFollow, lb) {
   return `<div class="p${hit ? ' hit' : ''}${isMe ? ' me' : ''}">${hex}` +
     (p.civImageUrl ? (() => { const img = `<img class="civ" src="${esc(p.civImageUrl)}" alt="" title="${esc(p.civName || '')}" loading="lazy" onerror="this.style.visibility='hidden'">`;
       return p.civName ? `<a class="civa" href="index.html?civ=${encodeURIComponent(normCiv(p.civName))}" target="_blank" rel="noopener" title="Open the ${esc(p.civName)} card" aria-label="Open the ${esc(p.civName)} card">${img}</a>` : img; })() : '') +
-    `<span class="idc"><span class="nm">${platIcon(p.profileId)}<a href="player.html?id=${p.profileId}">${esc(p.name || '')}</a>${impTag(p.profileId)}</span><span class="cn">${civLink(p.civName)}${window.ChannelLinks ? ChannelLinks.html(p.profileId, p.name) : ''}</span></span>` +
+    `<span class="idc"><span class="nm">${platIcon(p.profileId)}<a href="player.html?id=${p.profileId}">${esc(p.name || '')}</a>${impTag(p.profileId)}</span><span class="cn">${civLink(p.civName)}${window.ChannelLinks ? ChannelLinks.html(p.profileId, p.name) : ''}${window.SnlMark ? SnlMark.html(p.profileId) : ''}</span></span>` +
     `<span class="rt">${p.rating != null && p.rating > 0 ? p.rating : ''}${rankTag(p.profileId, lb, p.rating)}</span>` +
     (canFollow && p.profileId > 0 && !isFollowed(p.profileId) ? `<button class="p-add" type="button" data-id="${p.profileId}" data-name="${esc(p.name || '')}" title="Follow ${esc(p.name || '')}" aria-label="Follow ${esc(p.name || '')}">+</button>` : '') + `</div>`;
 }
@@ -1010,7 +1011,7 @@ const queueList = window.QueueList && QueueList.create($('queue-box'), {
       icon: platIcon(p.profileId), mine: p.profileId === queueMe(),
       near: !!(ranged && v > 0 && v >= (party ? cfg.minT : cfg.min1) && v <= (party ? cfg.maxT : cfg.max1)),
       text: r ? QueueList.ratingText(v, party) : lookUp(),
-      tag: rankTag(p.profileId, party ? 'rm_team_console' : 'rm_1v1_console'),   // the gold #N of the rating shown
+      tag: rankTag(p.profileId, party ? 'rm_team_console' : 'rm_1v1_console') + (window.SnlMark ? SnlMark.html(p.profileId) : ''),   // the gold #N of the rating shown, and tonight's SNL mark
     };
   },
   note: () => (cfg.preset === 'followed' ? 'Players you follow who are searching for a ranked match.'
@@ -1018,6 +1019,7 @@ const queueList = window.QueueList && QueueList.create($('queue-box'), {
     + ' A group is after a team game and shows team ratings; someone alone shows 1v1, though they could be after either.',
   empty: () => (cfg.preset === 'followed' ? 'Nobody you follow is searching right now.' : 'No console players are searching right now.'),
 });
+if (window.SnlMark) SnlMark.watch(() => { queueRender(); if (queueList) queueList.refresh(); });
 function connect() {
   if (queueList) queueList.set(cfg.queue !== false);
   const ids = watched.map(p => p.id).join(',');
