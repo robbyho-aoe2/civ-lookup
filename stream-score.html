@@ -8,6 +8,7 @@
   OBS Browser Source, 620 x 96, transparent. Shows this session's wins and losses, and who is being played.
   A session is the run of ranked games with less than 3 hours between them, ending within the last 3 hours.
   ?id=<profile id>   ?name=<name on the left>   ?demo=1 (made-up figures)   ?all=1 (count unranked games too)
+  ?brand=<line under the banner>  ?theme=diamond (colours, stream-theme.js)
   ?event=<title>&detail=<line under it>   a CCL event banner instead of the record and opponents
 -->
 <style>
@@ -32,6 +33,7 @@
   #bar.event .tag { display: flex; align-items: center; padding: 0 22px; font-size: 32px; font-weight: 900; letter-spacing: .06em; background: #40C4B6; color: #0A1014; }
   #bar.event .sub { font-size: 15px; }
 </style>
+<script src="stream-theme.js?v=1"></script>
 </head>
 <body>
 <div id="bar">
@@ -48,7 +50,9 @@
   const NAME = q.get('name') || 'Not A Theist';
   const GAP = 3 * 3600e3;
   const $ = id => document.getElementById(id);
+  const BRAND = q.get('brand') || 'FAST CASTLE AND CHILL';
   $('me').textContent = NAME;
+  $('brand').textContent = BRAND;
   const EVENT = q.get('event');
   if (EVENT) {
     $('bar').className = 'event';
@@ -65,7 +69,7 @@
   function odds(pc) {
     const el = $('brand');
     el.classList.toggle('odds', pc != null);
-    if (pc == null) el.textContent = 'FAST CASTLE AND CHILL';
+    if (pc == null) el.textContent = BRAND;
     else el.innerHTML = `<small>WIN CHANCE</small><span class="me">${pc}%</span><span class="ob"><i style="width:${pc}%"></i></span><span class="opp">${100 - pc}%</span>`;
   }
 
