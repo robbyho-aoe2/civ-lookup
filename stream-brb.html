@@ -142,7 +142,8 @@
   html.queue .tile .n { font-size: 56px; }
   html.queue .tile .k { font-size: 13px; }
   html.queue #root.found #board { display: none; }
-  /* ---- ?cam=1: a camera window in the left column (the camera source in OBS sits on top: 600x338 at 70,312) */
+  /* ---- ?cam=1: a square camera window in the left column (the camera source in OBS sits on top: 380x380 at 180,300);
+     ?cam=wide for a 16:9 camera (600x338 at 70,312) */
   #cam { display: none; }
   #root.cam #brand { top: 56px; }
   #root.cam #logo, #root.cam .urls { display: none; }
@@ -151,10 +152,12 @@
   #root.cam .tier { margin-top: 14px; }
   #root.cam #back { margin-top: 8px; min-height: 0; font-size: 26px; }
   #root.cam #back b { font-size: 34px; }
-  #root.cam #cam { display: flex; align-items: center; justify-content: center; position: absolute; left: 70px; top: 312px; width: 600px; height: 338px;
+  #root.cam #cam { display: flex; align-items: center; justify-content: center; position: absolute; left: 180px; top: 300px; width: 380px; height: 380px;
     background: rgba(10,8,6,.72); outline: 3px solid var(--gold); box-shadow: 0 0 40px rgba(238,196,97,.3); color: var(--dim);
     font: 700 22px 'Segoe UI', sans-serif; letter-spacing: .34em; }
-  #root.cam.chat #chatbox { top: 672px; height: 330px; }
+  #root.cam.chat #chatbox { top: 702px; height: 300px; }
+  #root.cam.wide #cam { left: 70px; top: 312px; width: 600px; height: 338px; }
+  #root.cam.wide.chat #chatbox { top: 672px; height: 330px; }
   .odds { display: flex; align-items: center; gap: 10px; margin-top: 6px; font: 800 15px 'Segoe UI', sans-serif; }
   .odds b { color: var(--gold); } .odds em { font-style: normal; color: var(--steel); }
   .odds .ob { flex: 1; max-width: 300px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--steel); }
@@ -390,6 +393,7 @@ async function viewers() {
 // another streamer's copy: ?name=SammyDiamonds puts their name on it, with no logo and no viewer count (both are this
 // channel's). ?title=Starting+soon changes the big heading, ?theme=diamond the colours, ?cam=1 adds a camera window.
 if (Q.has('cam')) $('root').classList.add('cam');
+if (Q.get('cam') === 'wide') $('root').classList.add('wide');
 const HOST = (Q.get('name') || '').trim().slice(0, 24), TITLE = (Q.get('title') || '').trim().slice(0, 24);
 if (HOST) { document.querySelector('#brand .name').textContent = HOST; $('logo').remove(); document.querySelector('.urls').innerHTML = '<b>aoe2autoscout.com</b>'; }
 else { viewers(); setInterval(viewers, 30000); }
