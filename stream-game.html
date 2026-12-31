@@ -19,10 +19,11 @@
   html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: #fff; }
   iframe { position: absolute; border: 0; }
   #q { left: 0; top: 0; width: 1920px; height: 1080px; }
-  html.score #tick { top: 108px; }
   html.score #score { display: block; }
   #score { display: none; left: 1292px; top: 8px; width: 620px; height: 96px; }
-  #tick { left: 1412px; top: 8px; width: 500px; height: 34px; }
+  /* the ticker sits under the game timer (top centre) */
+  #tickbox { left: 660px; top: 152px; width: 600px; height: 36px; background: #0a1014; opacity: .9; border: 1px solid #40C4B6; border-radius: 4px; }
+  #tick { left: 660px; top: 153px; width: 600px; height: 34px; }
   div, span { position: absolute; box-sizing: border-box; }
   #panel { left: var(--cw); top: 828px; width: 356px; height: 252px; background: #0a1014; }
   #panel .h { left: 14px; top: 10px; font-size: 20px; font-weight: 900; color: #40C4B6; }
@@ -41,6 +42,8 @@
 <script src="stream-theme.js?v=1"></script>
 </head>
 <body>
+<div id="tickbox"></div>
+<iframe id="tick" title="ticker"></iframe>
 <iframe id="q" title="queue"></iframe>
 <div id="panel"><div class="h">LIVE CHAT</div><div class="rule"></div><div class="gem"></div><span class="who"></span><span class="site">aoe2autoscout.com</span></div>
 <div class="frame" id="top"></div>
@@ -49,7 +52,6 @@
 <div class="demo" id="demo-cam">CAMERA</div>
 <div class="demo" id="demo-chat">CHAT</div>
 <iframe id="score" title="score"></iframe>
-<iframe id="tick" title="ticker"></iframe>
 <script>
   const q = new URLSearchParams(location.search);
   const name = (q.get('name') || 'Player').slice(0, 24), id = q.get('id') || '', demo = q.has('demo');
@@ -66,7 +68,7 @@
     document.documentElement.classList.add('score');
     document.getElementById('score').src = url('stream-score.html', { id, name, brand: name.toUpperCase() });
   }
-  document.getElementById('tick').src = url('stream-ticker.html', { w: 500, h: 34 });
+  document.getElementById('tick').src = url('stream-ticker.html', { w: 600, h: 34, center: 1 });
   if (demo) document.querySelectorAll('.demo').forEach(d => d.style.display = 'flex');
 </script>
 </body>
