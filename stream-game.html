@@ -6,25 +6,33 @@
 <title>Stream in-game scene</title>
 <!--
   OBS Browser Source, 1920 x 1080, transparent: the whole in-game overlay in one. Put it above the game capture, then the
-  camera (448 x 252 at 0,828) and the chat (340 x 163 at 456,880) above it.
+  square camera (252 x 252 at 0,828) and the chat (340 x 163 at 260,880) above it. With ?cam=wide (16:9 camera) they are
+  448 x 252 at 0,828 and the chat at 456,880.
   It holds the chat panel, the score banner, the ticker and, while the player searches or a game is found, the queue screen.
   ?id=<profile id>  ?name=<name on the banner>  ?handle=<line under the chat; default twitch.tv/name>
   ?theme=diamond (colours, stream-theme.js)  ?demo=1 (made-up data, with the camera and chat boxes drawn in)
 -->
 <style>
+  :root { --cw: 252px; }   /* camera width */
+  html.wide { --cw: 448px; }
   html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: #fff; }
   iframe { position: absolute; border: 0; }
   #q { left: 0; top: 0; width: 1920px; height: 1080px; }
   #score { left: 1292px; top: 8px; width: 620px; height: 96px; }
   #tick { left: 1412px; top: 108px; width: 500px; height: 34px; }
   div, span { position: absolute; box-sizing: border-box; }
-  #panel { left: 448px; top: 828px; width: 356px; height: 252px; background: #0a1014; }
+  #panel { left: var(--cw); top: 828px; width: 356px; height: 252px; background: #0a1014; }
   #panel .h { left: 14px; top: 10px; font-size: 20px; font-weight: 900; color: #40C4B6; }
   #panel .rule { left: 8px; top: 44px; width: 340px; height: 1px; background: #40C4B6; opacity: .5; }
   #panel .gem { left: 16px; top: 224px; width: 13px; height: 13px; background: #40C4B6; transform: rotate(45deg); }
   #panel .who { left: 40px; bottom: 9px; font-size: 16px; font-weight: 800; white-space: nowrap; }
   #panel .site { right: 10px; top: 16px; font-size: 13px; font-weight: 700; color: #9FB6BD; }
   .frame { background: #40C4B6; }
+  #top { left: 0; top: 825px; width: calc(var(--cw) + 359px); height: 3px; }
+  #side { left: calc(var(--cw) + 356px); top: 825px; width: 3px; height: 255px; }
+  #split { left: var(--cw); top: 828px; width: 2px; height: 252px; }
+  #demo-cam { left: 0; top: 828px; width: var(--cw); height: 252px; }
+  #demo-chat { left: calc(var(--cw) + 8px); top: 880px; width: 340px; height: 163px; font-size: 24px; }
   .demo { display: none; background: #3c3c42; color: #9FB6BD; font-size: 40px; font-weight: 800; letter-spacing: .12em; align-items: center; justify-content: center; }
 </style>
 <script src="stream-theme.js?v=1"></script>
@@ -32,16 +40,17 @@
 <body>
 <iframe id="q" title="queue"></iframe>
 <div id="panel"><div class="h">LIVE CHAT</div><div class="rule"></div><div class="gem"></div><span class="who"></span><span class="site">aoe2autoscout.com</span></div>
-<div class="frame" style="left:0;top:825px;width:807px;height:3px"></div>
-<div class="frame" style="left:804px;top:825px;width:3px;height:255px"></div>
-<div class="frame" style="left:448px;top:828px;width:2px;height:252px"></div>
-<div class="demo" style="left:0;top:828px;width:448px;height:252px">CAMERA</div>
-<div class="demo" style="left:456px;top:880px;width:340px;height:163px;font-size:24px">CHAT</div>
+<div class="frame" id="top"></div>
+<div class="frame" id="side"></div>
+<div class="frame" id="split"></div>
+<div class="demo" id="demo-cam">CAMERA</div>
+<div class="demo" id="demo-chat">CHAT</div>
 <iframe id="score" title="score"></iframe>
 <iframe id="tick" title="ticker"></iframe>
 <script>
   const q = new URLSearchParams(location.search);
   const name = (q.get('name') || 'Player').slice(0, 24), id = q.get('id') || '', demo = q.has('demo');
+  if (q.get('cam') === 'wide') document.documentElement.classList.add('wide');
   document.querySelector('#panel .who').textContent = q.get('handle') || 'twitch.tv/' + name.toLowerCase().replace(/\s+/g, '');
   const url = (page, extra) => {
     const p = new URLSearchParams(extra);
