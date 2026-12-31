@@ -142,11 +142,25 @@
   html.queue .tile .n { font-size: 56px; }
   html.queue .tile .k { font-size: 13px; }
   html.queue #root.found #board { display: none; }
+  /* ---- ?cam=1: a camera window in the left column (the camera source in OBS sits on top: 600x338 at 70,312) */
+  #cam { display: none; }
+  #root.cam #brand { top: 56px; }
+  #root.cam #logo, #root.cam .urls { display: none; }
+  #root.cam h1 { margin-top: 0; font-size: 60px; }
+  #root.cam .name { margin-top: 8px; font-size: 22px; }
+  #root.cam .tier { margin-top: 14px; }
+  #root.cam #back { margin-top: 8px; min-height: 0; font-size: 26px; }
+  #root.cam #back b { font-size: 34px; }
+  #root.cam #cam { display: flex; align-items: center; justify-content: center; position: absolute; left: 70px; top: 312px; width: 600px; height: 338px;
+    background: rgba(10,8,6,.72); outline: 3px solid var(--gold); box-shadow: 0 0 40px rgba(238,196,97,.3); color: var(--dim);
+    font: 700 22px 'Segoe UI', sans-serif; letter-spacing: .34em; }
+  #root.cam.chat #chatbox { top: 672px; height: 330px; }
   .odds { display: flex; align-items: center; gap: 10px; margin-top: 6px; font: 800 15px 'Segoe UI', sans-serif; }
   .odds b { color: var(--gold); } .odds em { font-style: normal; color: var(--steel); }
   .odds .ob { flex: 1; max-width: 300px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--steel); }
   .odds .ob i { display: block; height: 100%; background: var(--gold); }
 </style>
+<script src="stream-theme.js?v=1"></script>
 </head>
 <body>
 <div id="root">
@@ -159,6 +173,7 @@
     <div id="back">We'll be back shortly</div>
     <div class="urls"><b>aoe2autoscout.com</b><br>YouTube @Fastcastleandchill</div>
   </div>
+  <div id="cam">CAMERA</div>
   <div id="chatbox"><div class="ch"><i></i>Chat<span id="vw"></span></div></div>
   <div id="board">
     <div class="bh"><span class="dot"></span><h2>Live on console</h2><span id="mytime"></span><span class="src">updates by themselves</span></div>
@@ -360,7 +375,7 @@ const MINS = +(Q.get('mins') || 0), T0 = Date.now();
 function tickBack() {
   if (!MINS) return;
   const left = Math.max(0, MINS * 60000 - (Date.now() - T0)), s = Math.ceil(left / 1000);
-  $('back').innerHTML = left > 0 ? `Back in <b>${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</b>` : `Any moment now`;
+  $('back').innerHTML = left > 0 ? `${/start/i.test(Q.get('title') || '') ? 'Starting' : 'Back'} in <b>${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</b>` : `Any moment now`;
 }
 setInterval(tickBack, 500); tickBack();
 
@@ -372,10 +387,11 @@ async function viewers() {
     $('vw').textContent = d && d.total > 0 ? Number(d.total).toLocaleString('en-US') + ' watching' : '';
   } catch (e) { /* keep what is showing */ }
 }
-// another streamer's copy: ?name=SammyDiamonds puts their name on it, with the Auto Scout mark in place of this channel's logo
-// and no viewer count (that one is this channel's). ?title=Starting+soon changes the big heading.
+// another streamer's copy: ?name=SammyDiamonds puts their name on it, with no logo and no viewer count (both are this
+// channel's). ?title=Starting+soon changes the big heading, ?theme=diamond the colours, ?cam=1 adds a camera window.
+if (Q.has('cam')) $('root').classList.add('cam');
 const HOST = (Q.get('name') || '').trim().slice(0, 24), TITLE = (Q.get('title') || '').trim().slice(0, 24);
-if (HOST) { document.querySelector('#brand .name').textContent = HOST; $('logo').src = 'app-icons/icon-512.png'; document.querySelector('.urls').innerHTML = '<b>aoe2autoscout.com</b>'; }
+if (HOST) { document.querySelector('#brand .name').textContent = HOST; $('logo').remove(); document.querySelector('.urls').innerHTML = '<b>aoe2autoscout.com</b>'; }
 else { viewers(); setInterval(viewers, 30000); }
 if (TITLE) {
   const w = TITLE.toUpperCase().split(/\s+/), lines = w.length > 1 ? [w.slice(0, -1).join(' '), w[w.length - 1]] : w;
