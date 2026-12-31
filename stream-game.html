@@ -8,7 +8,8 @@
   OBS Browser Source, 1920 x 1080, transparent: the whole in-game overlay in one. Put it above the game capture, then the
   square camera (252 x 252 at 0,828) and the chat (340 x 163 at 260,880) above it. With ?cam=wide (16:9 camera) they are
   448 x 252 at 0,828 and the chat at 456,880.
-  It holds the chat panel, the score banner, the ticker and, while the player searches or a game is found, the queue screen.
+  It holds the chat panel, the ticker and, while the player searches or a game is found, the queue screen.
+  No score banner, so it suits casting; ?score=1 adds the win-loss banner for a session of one's own games.
   ?id=<profile id>  ?name=<name on the banner>  ?handle=<line under the chat; default twitch.tv/name>
   ?theme=diamond (colours, stream-theme.js)  ?demo=1 (made-up data, with the camera and chat boxes drawn in)
 -->
@@ -18,8 +19,10 @@
   html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: #fff; }
   iframe { position: absolute; border: 0; }
   #q { left: 0; top: 0; width: 1920px; height: 1080px; }
-  #score { left: 1292px; top: 8px; width: 620px; height: 96px; }
-  #tick { left: 1412px; top: 108px; width: 500px; height: 34px; }
+  html.score #tick { top: 108px; }
+  html.score #score { display: block; }
+  #score { display: none; left: 1292px; top: 8px; width: 620px; height: 96px; }
+  #tick { left: 1412px; top: 8px; width: 500px; height: 34px; }
   div, span { position: absolute; box-sizing: border-box; }
   #panel { left: var(--cw); top: 828px; width: 356px; height: 252px; background: #0a1014; }
   #panel .h { left: 14px; top: 10px; font-size: 20px; font-weight: 900; color: #40C4B6; }
@@ -59,7 +62,10 @@
     return page + '?' + p;
   };
   document.getElementById('q').src = url('stream-brb.html', demo ? { queue: 1, id, force: 1 } : { queue: 1, id });
-  document.getElementById('score').src = url('stream-score.html', { id, name, brand: name.toUpperCase() });
+  if (q.has('score')) {
+    document.documentElement.classList.add('score');
+    document.getElementById('score').src = url('stream-score.html', { id, name, brand: name.toUpperCase() });
+  }
   document.getElementById('tick').src = url('stream-ticker.html', { w: 500, h: 34 });
   if (demo) document.querySelectorAll('.demo').forEach(d => d.style.display = 'flex');
 </script>
