@@ -53,6 +53,20 @@ input{font:inherit;font-size:16px;height:40px;padding:0 12px;background:var(--bg
 .obj .n{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;}
 .obj.met .n{color:var(--gold);}
 .obj.none{opacity:.45;}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin-bottom:14px;}
+.tile{background:var(--surf2);border:1px solid var(--border2);border-radius:var(--radius);padding:8px 10px;}
+.tile b{display:block;font-size:20px;font-variant-numeric:tabular-nums;}
+.tile span{font-size:11px;color:var(--text2);}
+.shout{border:1px solid var(--gold);border-radius:var(--radius);padding:9px 12px;margin-bottom:8px;font-size:13px;}
+.shout small{display:block;color:var(--text2);margin-top:2px;}
+.shout a{color:var(--amberL);}
+.scroll{overflow-x:auto;margin:6px 0 12px;}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;}
+th,td{padding:7px 6px;text-align:right;border-bottom:1px solid var(--border2);white-space:nowrap;}
+th{font-size:11px;color:var(--text2);font-weight:700;}
+th:first-child,td:first-child{text-align:left;overflow:hidden;text-overflow:ellipsis;max-width:180px;}
+td.hit{color:var(--gold);font-weight:700;}
+td.zero{color:var(--text3);}
 .empty{color:var(--text2);font-size:13px;text-align:center;padding:26px 10px;}
 @media (max-width:560px){.goals{grid-template-columns:repeat(2,minmax(0,1fr));}.obj{grid-template-columns:20px minmax(0,1.8fr) minmax(0,1fr) 58px;gap:8px;font-size:12px;}}
 </style>
@@ -70,7 +84,7 @@ input{font:inherit;font-size:16px;height:40px;padding:0 12px;background:var(--bg
     <a href="snl.html" class="on">🌙 SNL</a>
   </nav>
 
-  <div class="card">
+  <div class="card" id="signup">
     <h2>Track my SNL tonight</h2>
     <div class="row" id="me-row" hidden><button class="btn" id="me-btn" type="button"></button><span class="small" style="margin:0">or add someone else:</span></div>
     <div class="row" style="margin-top:10px"><input id="q" type="search" placeholder="Type your gamertag" autocomplete="off"><button class="btn" id="find" type="button">Find me</button></div>
@@ -88,6 +102,7 @@ input{font:inherit;font-size:16px;height:40px;padding:0 12px;background:var(--bg
   </div>
 
   <p id="status">Loading…</p>
+  <div class="card" id="summary" hidden></div>
   <div id="board"></div>
   <p class="small">Game data from <a style="color:var(--amberL)" href="https://www.aoe2companion.com" target="_blank" rel="noopener">AoE2 Companion</a>.</p>
 </div>
@@ -105,6 +120,9 @@ const UNITS = [
 ];
 const Q = new URLSearchParams(location.search);
 const PRACTICE = Q.has('practice');
+const NIGHT = /^\d{4}-\d{2}-\d{2}$/.test(Q.get('night') || '') ? Q.get('night') : '';   // an earlier Saturday's summary
+const GIVEN = (Q.get('players') || '').split(',').map(Number).filter(Boolean).slice(0, 40);   // look at these players without signing them up
+let recap = '';
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
@@ -176,8 +194,13 @@ async function readGames() {
   if (!ids.length || Date.now() < from) { matches = new Map(); return; }
   const next = new Map();
   for (let i = 0; i < ids.length; i += 4) {
-    const d = await getJson(`${API}/matches?profile_ids=${ids.slice(i, i + 4).join(',')}&page=1&per_page=40&language=en`);
-    for (const m of d.matches || []) {
+    const list = [];
+    for (let page = 1; page <= (NIGHT ? 25 : 8); page++) {
+      const d = await getJson(`${API}/matches?profile_ids=${ids.slice(i, i + 4).join(',')}&page=${page}&per_page=40&language=en`);
+      list.push(...(d.matches || []));
+      if ((d.matches || []).length < 40 || Date.parse(d.matches[d.matches.length - 1].started) < from) break;
+    }
+    for (const m of list) {
       const t = Date.parse(m.started);
       if (t < from || t > to || !/^(rm|ew)_team/.test(m.leaderboardId || '')) continue;
       if ((m.teams || []).length !== 2 || !m.teams.every(x => x.players.length === 3 || x.players.length === 4)) continue;
@@ -232,6 +255,7 @@ function draw() {
   const { from, to } = windowNow(), all = teamGames();
   const games = all.filter(g => g.team.some(p => UNITS.some(u => u.civ === p.civName))).map(g => ({ ...g, s: score(g) }));
   const other = all.length - games.length;   // team games where nobody picked one of the four civs
+  summary(all, games);
   const time = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
   $('goals').innerHTML = UNITS.map(u => {
@@ -243,10 +267,13 @@ function draw() {
   $('chips').innerHTML = players.length ? players.map(p => `<span class="chip">${esc(p.name)}${mineAdded[p.id] === night.night ? `<button type="button" data-off="${p.id}" aria-label="Stop tracking ${esc(p.name)}">✕</button>` : ''}</span>`).join('') : '';
 
   const stamp = lastRead ? ` Updated ${time(lastRead)}.` : '';
+  const earlier = new Date(Date.parse(night.night + 'T12:00:00Z') - 7 * 864e5).toISOString().slice(0, 10);
+  const past = !NIGHT && !PRACTICE && earlier >= '2027-01-02' ? ` <a href="snl.html?night=${earlier}">Last Saturday's summary</a>` : '';
   $('status').innerHTML = failed ? 'Having trouble reaching the game data. Trying again shortly.'
     : PRACTICE ? `Practice view: team games from the last 24 hours.${stamp} <a href="snl.html">Back to tonight</a>`
     : Date.now() < from ? `Counting starts ${new Date(from).toLocaleString([], { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} your time. <a href="snl.html?practice=1">Try it on your last 24 hours</a>`
-    : Date.now() < to ? `Counting now.${stamp}` : 'This night is over.';
+    : Date.now() < to ? `Counting now.${stamp}${past}` : `This night is over. <a href="snl.html">This week</a>`;
+  if (past && Date.now() < from) $('status').innerHTML += past;
 
   $('board').innerHTML = !players.length ? '<div class="empty">Nobody is being tracked yet. Add yourself above.</div>'
     : !games.length ? (Date.now() < from && !PRACTICE ? '' : `<div class="empty">No ranked 3v3 or 4v4 games with Tatars, Khitans, Shu or Tupi yet.</div>`)
@@ -263,21 +290,65 @@ function draw() {
   if (other && players.length) $('board').insertAdjacentHTML('beforeend', `<p class="small">${other} other team game${other === 1 ? '' : 's'} without any of the four civs ${other === 1 ? 'is' : 'are'} not shown.</p>`);
 }
 
+// ---------------------------------------------------------------- the night in one place: who did what
+function summary(all, games) {
+  const el = $('summary');
+  el.hidden = !all.length;
+  if (!all.length) return;
+  const tracked = new Set(players.map(p => p.id)), who = new Map();
+  const row = p => who.get(p.profileId) || who.set(p.profileId, { id: p.profileId, name: p.name, n: 0, w: 0, l: 0, u: {}, top: {} }).get(p.profileId);
+  for (const g of all) for (const p of g.team) { const r = row(p); r.n++; if (p.won === true) r.w++; else if (p.won === false) r.l++; }
+  let waiting = 0;
+  for (const g of games) {
+    if (!g.s.data) { if (g.m.finished) waiting++; continue; }
+    for (const p of g.team) {
+      const r = row(p), made = g.s.data[p.profileId] || {};
+      for (const u of UNITS) if (made[u.key]) { r.u[u.key] = (r.u[u.key] || 0) + made[u.key]; r.top[u.key] = Math.max(r.top[u.key] || 0, made[u.key]); }
+    }
+  }
+  const share = r => UNITS.reduce((s, u) => s + Math.min(1, (r.top[u.key] || 0) / u.goal), 0);
+  const rows = [...who.values()].filter(r => tracked.has(r.id) || Object.keys(r.u).length).sort((a, b) => share(b) - share(a) || b.w - a.w || b.n - a.n);
+  const matchIds = new Set(all.map(g => g.m.matchId)), wins = all.filter(g => g.team[0].won === true).length;
+  const total = u => rows.reduce((s, r) => s + (r.u[u.key] || 0), 0);
+  const shouts = games.filter(g => g.s.done && g.s.won === true);
+  const names = g => g.team.map(p => p.name).join(', ');
+  const d = new Date((night.night) + 'T12:00:00').toLocaleDateString([], { month: 'long', day: 'numeric' });
+  const title = PRACTICE ? 'Summary: last 24 hours' : Date.now() < Date.parse(night.end) ? 'Tonight so far' : `Night summary: ${d}`;
+  el.innerHTML = `<h2>${title}</h2>
+    <div class="tiles"><div class="tile"><b>${matchIds.size}</b><span>team games</span></div><div class="tile"><b>${wins}</b><span>team wins</span></div>
+      ${UNITS.map(u => `<div class="tile"><b>${total(u).toLocaleString()}</b><span>${u.icon} ${u.name}</span></div>`).join('')}</div>
+    <h2>Shoutouts</h2>${shouts.length ? shouts.map(g => `<div class="shout">🏆 ${esc(names(g))}<small>${esc(g.m.mapName || '')} · <a href="match.html?id=${g.m.matchId}">match page</a></small></div>`).join('') : '<p class="small" style="margin:0 0 14px">No team has finished the challenge and won yet.</p>'}
+    <h2 style="margin-top:14px">Who did what</h2>
+    <div class="scroll"><table><tr><th>Player</th><th>Games</th><th>W–L</th>${UNITS.map(u => `<th title="${u.name}">${u.icon}</th>`).join('')}</tr>
+      ${rows.map(r => `<tr><td><a style="color:inherit;text-decoration:none" href="player.html?id=${r.id}">${esc(r.name)}</a></td><td>${r.n}</td><td>${r.w}–${r.l}</td>${UNITS.map(u => `<td class="${(r.top[u.key] || 0) >= u.goal ? 'hit' : r.u[u.key] ? '' : 'zero'}">${r.u[u.key] ? r.u[u.key].toLocaleString() : '·'}</td>`).join('')}</tr>`).join('')}</table></div>
+    <p class="small" style="margin:0 0 10px">Units are each player's total for the night. Gold means they reached the goal in at least one game.${waiting ? ` Still reading ${waiting} game${waiting === 1 ? '' : 's'}…` : ''}</p>
+    <button class="btn alt" type="button" id="recap">Copy recap for Discord</button>`;
+  const best = u => rows.reduce((a, r) => (r.top[u.key] || 0) > (a ? a.top[u.key] || 0 : 0) ? r : a, null);
+  recap = [`**SNL: The Forgotten Four, ${d}**`, `${matchIds.size} team games, ${wins} wins`,
+    ...(shouts.length ? shouts.map(g => `🏆 Challenge complete: ${names(g)} (${g.m.mapName || ''})`) : ['No team finished the challenge this time.']),
+    ...UNITS.map(u => { const b = best(u); return `${u.icon} ${total(u).toLocaleString()} ${u.name}` + (b ? `, best game: ${b.name} with ${b.top[u.key]}` : ''); }),
+    `https://aoe2autoscout.com/snl.html?night=${night.night}`].join('\n');
+  $('recap').onclick = e => navigator.clipboard.writeText(recap).then(() => { e.target.textContent = 'Copied'; }, () => { e.target.textContent = 'Copy failed'; });
+}
+
 async function refresh() {
   try {
-    const d = await getJson(WORKER + '/snl');
-    night = d; players = d.players || [];
+    const d = await getJson(WORKER + '/snl' + (NIGHT ? '?night=' + NIGHT : ''));
+    night = d; players = GIVEN.length ? GIVEN.map(id => players.find(p => p.id === id) || { id, name: String(id) }) : d.players || [];
+    $('signup').hidden = !!(NIGHT || GIVEN.length);
     $('when').textContent = `${new Date(d.night + 'T12:00:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })} · check in by 6 PM Eastern · ranked 3v3 and 4v4`;
     const m = me(), tracked = m && players.some(p => p.id === m.id);
     $('me-row').hidden = !m;
     if (m) { $('me-btn').textContent = tracked ? `Tracking ${m.name} ✓` : `Track my SNL tonight (${m.name})`; $('me-btn').disabled = tracked; $('me-btn').onclick = () => add(m.id); }
     await readGames();
+    if (GIVEN.length) for (const m of matches.values()) for (const t of m.teams) for (const p of t.players) { const g = players.find(x => x.id === p.profileId); if (g) g.name = p.name; }
     lastRead = Date.now(); failed = false;
   } catch (e) { failed = true; if (!night) { $('status').textContent = 'The tracker did not load. Trying again shortly.'; return; } }
   draw();
 }
 (async function loop() {
   if (!document.hidden || !lastRead) await refresh();
+  if (night && !failed && Date.now() > Date.parse(night.end) + 2 * 36e5) return;   // a night that is over does not change
   setTimeout(loop, 30000);
 })();
 setInterval(draw, 8000);   // works through any game whose unit counts are still to be read
