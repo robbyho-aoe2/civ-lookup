@@ -9,7 +9,7 @@
   OBS Browser Source, 1920 x 1080: the whole "Be right back" scene (background, branding and a live console board).
   Options: ?mins=10 (shows a "Back in" countdown from when the page loads), ?top=300 (how many of the highest-rated console
   players count for the "just finished" list, besides the names in ticker-players.json), ?demo=1 (made-up data, no network),
-  ?fit=1 (scales the page to the window, for previewing in a browser), ?chat=0 (hides the chat panel; the left column is then taller).
+  ?name= and ?title= (another streamer's copy, see below), ?fit=1 (scales the page to the window, for previewing in a browser), ?chat=0 (hides the chat panel; the left column is then taller).
   The chat panel is an empty frame: put the Restream chat embed as a Browser Source above this one at 78,682, size 584x312.
   ?queue=1 turns this into an overlay for the capture-card scene: on screen only while the player (?id=, default Not A Theist)
   is in the ranked queue, transparent otherwise. Put it above the game and below the camera, chat and banner sources.
@@ -372,7 +372,16 @@ async function viewers() {
     $('vw').textContent = d && d.total > 0 ? Number(d.total).toLocaleString('en-US') + ' watching' : '';
   } catch (e) { /* keep what is showing */ }
 }
-viewers(); setInterval(viewers, 30000);
+// another streamer's copy: ?name=SammyDiamonds puts their name on it, with the Auto Scout mark in place of this channel's logo
+// and no viewer count (that one is this channel's). ?title=Starting+soon changes the big heading.
+const HOST = (Q.get('name') || '').trim().slice(0, 24), TITLE = (Q.get('title') || '').trim().slice(0, 24);
+if (HOST) { document.querySelector('#brand .name').textContent = HOST; $('logo').src = 'app-icons/icon-512.png'; document.querySelector('.urls').innerHTML = '<b>aoe2autoscout.com</b>'; }
+else { viewers(); setInterval(viewers, 30000); }
+if (TITLE) {
+  const w = TITLE.toUpperCase().split(/\s+/), lines = w.length > 1 ? [w.slice(0, -1).join(' '), w[w.length - 1]] : w;
+  document.querySelector('#brand h1').innerHTML = lines.map(t => `<span>${esc(t)}</span>`).join('');
+  if (!MINS) $('back').textContent = '';
+}
 // fit to window (only for previewing in a browser)
 function fit() { const r = $('root'); const k = Math.min(innerWidth / 1920, innerHeight / 1080); r.style.transform = `scale(${k})`; document.body.style.height = (1080 * k) + 'px'; }
 if (Q.has('fit')) { fit(); addEventListener('resize', fit); }
