@@ -35,7 +35,7 @@
     if (home && !nav.querySelector('a[href="live-games.html"]')) home.insertAdjacentHTML('afterend', `<a href="live-games.html"${page === 'live-games.html' ? ' class="on"' : ''}>🔴 Live Games</a>`);
   }
   if (!consoleOn) {
-    const consoleOnly = ['console-live.html', 'clash.html', 'insights.html', 'ccl.html', 'podcast.html', 'investigations.html', 'archive.html'];
+    const consoleOnly = ['console-live.html', 'snl.html', 'clash.html', 'insights.html', 'ccl.html', 'podcast.html', 'investigations.html', 'archive.html'];
     nav.querySelectorAll('a').forEach(a => { const to = a.getAttribute('href'); if (consoleOnly.includes(to) && to !== page) a.remove(); });
     const board = nav.querySelector('a[href="leaderboard.html"]'), quiz = nav.querySelector('a[href="quiz.html"]');
     if (board && quiz) nav.insertBefore(board, quiz);
