@@ -85,11 +85,12 @@ td.zero{color:var(--text3);}
   </nav>
 
   <div class="card" id="signup">
-    <h2>Track my SNL tonight</h2>
+    <h2 id="signup-h">Track my SNL</h2>
     <div class="row" id="me-row" hidden><button class="btn" id="me-btn" type="button"></button><span class="small" style="margin:0">or add someone else:</span></div>
     <div class="row" style="margin-top:10px"><input id="q" type="search" placeholder="Type your gamertag" autocomplete="off"><button class="btn" id="find" type="button">Find me</button></div>
     <div id="results"></div>
     <p class="small" id="msg"></p>
+    <h2 id="chips-h" style="margin:16px 0 0" hidden></h2>
     <div class="chips" id="chips"></div>
     <p class="small">One tracked player covers their whole team. Counts appear about a minute after each game ends.</p>
   </div>
@@ -156,7 +157,7 @@ async function add(id) {
     const r = await change({ id });
     if (!r.ok) throw new Error(r.error);
     if (!r.already) { mineAdded[id] = night.night; write('snl-added', mineAdded); }
-    $('msg').textContent = r.already ? 'Already being tracked tonight.' : `${r.name} is being tracked.`;
+    $('msg').textContent = r.already ? 'Already being tracked.' : `${r.name} is being tracked.`;
     $('results').innerHTML = ''; $('q').value = '';
     await refresh();
   } catch (e) { $('msg').textContent = 'That did not save. Try again in a moment.'; }
@@ -266,6 +267,9 @@ function draw() {
 
   $('chips').innerHTML = players.length ? players.map(p => `<span class="chip">${esc(p.name)}${mineAdded[p.id] === night.night ? `<button type="button" data-off="${p.id}" aria-label="Stop tracking ${esc(p.name)}">✕</button>` : ''}</span>`).join('') : '';
 
+  $('chips-h').hidden = !players.length;
+  $('chips-h').textContent = `Being tracked (${players.length})`;
+
   const stamp = lastRead ? ` Updated ${time(lastRead)}.` : '';
   const earlier = new Date(Date.parse(night.night + 'T12:00:00Z') - 7 * 864e5).toISOString().slice(0, 10);
   const past = !NIGHT && !PRACTICE && earlier >= '2027-01-02' ? ` <a href="snl.html?night=${earlier}">Last Saturday's summary</a>` : '';
@@ -338,8 +342,10 @@ async function refresh() {
     $('signup').hidden = !!(NIGHT || GIVEN.length);
     $('when').textContent = `${new Date(d.night + 'T12:00:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })} · check in by 6 PM Eastern · ranked 3v3 and 4v4`;
     const m = me(), tracked = m && players.some(p => p.id === m.id);
+    const day = Date.now() > Date.parse(d.start) - 18 * 36e5 ? 'tonight' : 'on Saturday';   // from midnight Eastern it is tonight
+    $('signup-h').textContent = `Track my SNL ${day}`;
     $('me-row').hidden = !m;
-    if (m) { $('me-btn').textContent = tracked ? `Tracking ${m.name} ✓` : `Track my SNL tonight (${m.name})`; $('me-btn').disabled = tracked; $('me-btn').onclick = () => add(m.id); }
+    if (m) { $('me-btn').textContent = tracked ? `Tracking ${m.name} ✓` : `Track my SNL ${day} (${m.name})`; $('me-btn').disabled = tracked; $('me-btn').onclick = () => add(m.id); }
     await readGames();
     if (GIVEN.length) for (const m of matches.values()) for (const t of m.teams) for (const p of t.players) { const g = players.find(x => x.id === p.profileId); if (g) g.name = p.name; }
     lastRead = Date.now(); failed = false;
