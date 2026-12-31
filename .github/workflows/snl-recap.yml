@@ -1,0 +1,45 @@
+name: SNL recap to Discord
+
+# Posts the night's recap on the Sunday morning after the challenge. Can also be run by hand.
+on:
+  schedule:
+    - cron: '30 9 * * 0'   # Sundays 09:30 UTC (4:30 or 5:30 AM Eastern); the script only posts after the challenge night
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: Post nothing, just show the message in the log
+        type: boolean
+        default: true
+      night:
+        description: Saturday to sum up (blank = the challenge night)
+        type: string
+        default: ''
+      players:
+        description: Preview only, player ids to try it on (comma separated)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            /.github/scripts/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Post recap
+        env:
+          WEBHOOK: ${{ secrets.SNL_DISCORD_WEBHOOK }}
+          PREVIEW: ${{ inputs.preview }}
+          SCHEDULED: ${{ github.event_name == 'schedule' }}
+          NIGHT: ${{ inputs.night }}
+          PLAYERS: ${{ inputs.players }}
+        run: node .github/scripts/snl-recap.js
