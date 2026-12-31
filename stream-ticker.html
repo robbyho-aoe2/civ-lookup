@@ -9,7 +9,7 @@
   A one-line ticker that rotates through live console activity: stats, the highest-rated live 1v1s first, and recent results.
     stream-ticker.html                 962 x 60, the looking-for-a-game scene
     stream-ticker.html?w=500&h=34      compact, the in-game scene
-  Options: ?ms=4500 (how long each line stays up), ?top=300 (how many of the highest-rated console players get their results
+  Options: ?center=1 (centre each line in the box), ?ms=4500 (how long each line stays up), ?top=300 (how many of the highest-rated console players get their results
   announced, besides the names in ticker-players.json), ?demo=1 (made-up data, no network).
   Self-contained, like the rest of this site.
 -->
@@ -37,6 +37,7 @@
   .sep { color: #966622; }
   .small .tag { padding: 2px 6px; letter-spacing: .12em; }
   .small .line { gap: 9px; }
+  .center .item { justify-content: center; }
 </style>
 <script src="stream-theme.js?v=1"></script>
 </head>
@@ -60,6 +61,7 @@ const MAX_ITEMS = 20, LIVE_SHOWN = 12, RESULTS_SHOWN = 8;
 const root = document.documentElement;
 root.style.setProperty('--w', BOX_W + 'px'); root.style.setProperty('--h', BOX_H + 'px');
 if (COMPACT) root.classList.add('small');
+if (Q.has('center')) root.classList.add('center');
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const matchPlayers = m => m.players || (m.teams ? m.teams.flatMap(t => t.players || []) : []);
