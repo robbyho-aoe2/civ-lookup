@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SNL: The Forgotten Four — AoE2 Auto Scout</title>
+<style>
+:root{--bg:#100E0C;--surf:#17130F;--surf2:#1F1A15;--border:#241F1A;--border2:#362E24;--amber:#3F9B72;--amberL:#5FB88C;--amberBg:rgba(63,155,114,.12);
+  --text:#EDE8DD;--text2:#8F8578;--text3:#6c6357;--green:#4ade80;--red:#f87171;--gold:#fbbf24;--radius:9px;}
+*{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;}
+.wrap{max-width:1000px;margin:0 auto;padding:28px 16px 60px;}
+header h1{font-size:22px;margin:0 0 4px;}
+header p{font-size:13px;color:var(--text2);margin:0 0 16px;line-height:1.6;}
+.page-tabs{display:flex;gap:6px;margin:0 0 22px;border-bottom:1px solid var(--border);flex-wrap:wrap;}
+.page-tabs a{padding:10px 14px;font-size:13px;font-weight:600;color:var(--text2);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;}
+.page-tabs a.on{color:var(--amberL);border-bottom-color:var(--amber);}
+.card{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:18px;margin-bottom:18px;}
+.card h2{font-size:15px;margin:0 0 10px;color:var(--amberL);}
+.small{font-size:12px;color:var(--text2);line-height:1.6;margin:8px 0 0;}
+.goals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
+.goal{background:var(--surf2);border:1px solid var(--border2);border-radius:var(--radius);padding:10px;text-align:center;min-width:0;}
+.goal .i{font-size:22px;}
+.goal b{display:block;font-size:13px;margin-top:2px;}
+.goal span{display:block;font-size:11px;color:var(--text2);margin-top:2px;}
+.goal .best{color:var(--gold);font-weight:700;}
+.btn{font:inherit;font-size:14px;font-weight:700;padding:11px 18px;border-radius:24px;border:1px solid var(--amber);background:var(--amber);color:#08130e;cursor:pointer;}
+.btn:disabled{opacity:.6;cursor:default;}
+.btn.alt{background:var(--surf2);color:var(--text);border-color:var(--border2);font-size:12px;padding:6px 12px;}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
+input{font:inherit;font-size:16px;height:40px;padding:0 12px;background:var(--bg);border:1px solid var(--border2);border-radius:var(--radius);color:var(--text);min-width:0;flex:1 1 220px;max-width:340px;}
+#results{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+.chip{display:flex;align-items:center;gap:8px;padding:5px 12px;border:1px solid var(--border2);background:var(--surf2);border-radius:20px;font-size:12px;}
+.chip button{background:none;border:0;color:var(--text3);cursor:pointer;font-size:14px;padding:0;}
+#status{font-size:12px;color:var(--text2);margin:0 0 12px;}
+#status a{color:var(--amberL);}
+.game{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:12px;}
+.game.done{border-color:var(--gold);box-shadow:0 0 0 1px rgba(251,191,36,.35);}
+.gh{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:12px;color:var(--text2);}
+.gh .team{color:var(--text);font-weight:700;font-size:13px;flex:1 1 100%;}
+.tag{border:1px solid var(--border2);border-radius:20px;padding:1px 9px;font-weight:700;font-size:11px;}
+.tag.live{color:var(--green);border-color:var(--green);}
+.tag.won{color:var(--green);}
+.tag.lost{color:var(--red);}
+.badge{color:#1a1204;background:var(--gold);border-color:var(--gold);}
+.gh a,.gh button{font:inherit;font-size:12px;color:var(--amberL);background:none;border:0;padding:0;cursor:pointer;text-decoration:none;}
+.obj{display:grid;grid-template-columns:22px minmax(0,1.3fr) minmax(0,1.5fr) 64px;gap:10px;align-items:center;padding:7px 0 0;font-size:13px;}
+.obj .who{display:block;font-size:11px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.bar{height:8px;border-radius:5px;background:var(--surf2);overflow:hidden;}
+.bar i{display:block;height:100%;background:var(--amberL);}
+.obj.met .bar i{background:var(--gold);}
+.obj .n{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;}
+.obj.met .n{color:var(--gold);}
+.obj.none{opacity:.45;}
+.empty{color:var(--text2);font-size:13px;text-align:center;padding:26px 10px;}
+@media (max-width:560px){.goals{grid-template-columns:repeat(2,minmax(0,1fr));}.obj{grid-template-columns:20px minmax(0,1.8fr) minmax(0,1fr) 58px;gap:8px;font-size:12px;}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🏆 SNL: The Forgotten Four</h1>
+    <p id="when">Saturday Night Live, ranked 3v3 and 4v4.</p>
+  </header>
+  <nav class="page-tabs">
+    <a href="index.html">🏠 Auto Scout</a>
+    <a href="console-live.html">🎮 Console Live</a>
+    <a href="player.html">🔎 Player Spotlight</a>
+    <a href="snl.html" class="on">🌙 SNL</a>
+  </nav>
+
+  <div class="card">
+    <h2>Track my SNL tonight</h2>
+    <div class="row" id="me-row" hidden><button class="btn" id="me-btn" type="button"></button><span class="small" style="margin:0">or add someone else:</span></div>
+    <div class="row" style="margin-top:10px"><input id="q" type="search" placeholder="Type your gamertag" autocomplete="off"><button class="btn" id="find" type="button">Find me</button></div>
+    <div id="results"></div>
+    <p class="small" id="msg"></p>
+    <div class="chips" id="chips"></div>
+    <p class="small">One tracked player covers their whole team. Counts appear about a minute after each game ends.</p>
+  </div>
+
+  <div class="card">
+    <h2>The challenge</h2>
+    <div class="goals" id="goals"></div>
+    <p class="small">Each teammate takes one unit. 4v4 teams need all four, 3v3 teams any three. Other military units are allowed. Win the ranked game to earn a shoutout.
+    Counts are units ordered, so one that was queued and then cancelled still counts.</p>
+  </div>
+
+  <p id="status">Loading…</p>
+  <div id="board"></div>
+  <p class="small">Game data from <a style="color:var(--amberL)" href="https://www.aoe2companion.com" target="_blank" rel="noopener">AoE2 Companion</a>.</p>
+</div>
+
+<script src="/visit-count.js"></script>
+<script data-goatcounter="https://robbyho.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<script>
+const WORKER = 'https://aoe2-quiz-scores.robbyho.workers.dev';
+const API = 'https://data.aoe2companion.com/api';
+const UNITS = [
+  { key: 'fc', civ: 'Tatars', name: 'Flaming Camels', goal: 50, icon: '🐪', re: /flaming camel/i },
+  { key: 'mt', civ: 'Khitans', name: 'Mounted Trebuchets', goal: 15, icon: '🔥', re: /mounted treb/i },
+  { key: 'wc', civ: 'Shu', name: 'War Chariots', goal: 50, icon: '🏹', re: /war chariot/i },
+  { key: 'ib', civ: 'Tupi', name: 'Ibirapema Warriors', goal: 50, icon: '⚔️', re: /ibirapema/i },
+];
+const Q = new URLSearchParams(location.search);
+const PRACTICE = Q.has('practice');
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+let night = null, players = [], matches = new Map(), mineAdded = read('snl-added', {}), lastRead = 0, failed = false;
+
+const pid = (() => {
+  let v = read('snl-pid', null);
+  if (!v) { v = crypto.randomUUID ? crypto.randomUUID() : 'p' + Math.random().toString(36).slice(2) + Date.now().toString(36); write('snl-pid', v); }
+  return v;
+})();
+const me = () => {
+  const m = read('autoscout-cl-me', null);
+  return m && Number(m.id) ? { id: Number(m.id), name: m.name || String(m.id) } : null;
+};
+
+async function getJson(url, ms = 25000) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(url, { signal: c.signal, cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+
+// ---------------------------------------------------------------- signing up
+async function change(body) {
+  const r = await fetch(WORKER + '/snl', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, pid }) });
+  return r.json();
+}
+async function add(id) {
+  $('msg').textContent = 'Adding…';
+  try {
+    const r = await change({ id });
+    if (!r.ok) throw new Error(r.error);
+    if (!r.already) { mineAdded[id] = night.night; write('snl-added', mineAdded); }
+    $('msg').textContent = r.already ? 'Already being tracked tonight.' : `${r.name} is being tracked.`;
+    $('results').innerHTML = ''; $('q').value = '';
+    await refresh();
+  } catch (e) { $('msg').textContent = 'That did not save. Try again in a moment.'; }
+}
+async function remove(id) {
+  try { await change({ id, off: true }); delete mineAdded[id]; write('snl-added', mineAdded); await refresh(); } catch (e) {}
+}
+async function find() {
+  const q = $('q').value.trim();
+  if (q.length < 2) return;
+  $('msg').textContent = 'Searching…'; $('results').innerHTML = '';
+  try {
+    const found = (await getJson(`${API}/profiles?search=${encodeURIComponent(q)}`)).profiles || [];
+    found.sort((a, b) => Number(b.games || 0) - Number(a.games || 0));
+    $('msg').textContent = found.length ? 'Which one is you?' : 'No player by that name.';
+    $('results').innerHTML = found.slice(0, 8).map(p => `<button class="btn alt" type="button" data-add="${p.profileId}">${esc(p.name)} · ${esc(p.platformName || p.platform || '')} · ${Number(p.games || 0).toLocaleString()} games</button>`).join('');
+  } catch (e) { $('msg').textContent = 'The search did not answer. Try again.'; }
+}
+$('find').onclick = find;
+$('q').onkeydown = e => { if (e.key === 'Enter') find(); };
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-add]'), x = e.target.closest('[data-off]'), c = e.target.closest('[data-copy]');
+  if (a) add(Number(a.dataset.add));
+  if (x) remove(Number(x.dataset.off));
+  if (c) navigator.clipboard.writeText(`https://match.aoe2autoscout.com/m/${c.dataset.copy}`).then(() => { c.textContent = 'Copied'; }, () => { c.textContent = 'Copy failed'; });
+});
+
+// ---------------------------------------------------------------- games
+function windowNow() {
+  if (PRACTICE) return { from: Date.now() - 24 * 36e5, to: Date.now() };
+  return { from: Date.parse(night.start), to: Date.parse(night.end) };
+}
+async function readGames() {
+  const { from, to } = windowNow(), ids = players.map(p => p.id);
+  if (!ids.length || Date.now() < from) { matches = new Map(); return; }
+  const next = new Map();
+  for (let i = 0; i < ids.length; i += 4) {
+    const d = await getJson(`${API}/matches?profile_ids=${ids.slice(i, i + 4).join(',')}&page=1&per_page=40&language=en`);
+    for (const m of d.matches || []) {
+      const t = Date.parse(m.started);
+      if (t < from || t > to || !/^(rm|ew)_team/.test(m.leaderboardId || '')) continue;
+      if ((m.teams || []).length !== 2 || !m.teams.every(x => x.players.length === 3 || x.players.length === 4)) continue;
+      next.set(m.matchId, m);
+    }
+  }
+  matches = next;
+}
+
+// unit counts per player for one finished game, kept in this browser once read
+const counts = new Map(), tries = new Map();
+let busy = 0;
+function need(id) {
+  if (counts.has(id)) return counts.get(id);
+  const saved = read('snl-a-' + id, null);
+  if (saved) { counts.set(id, saved); return saved; }
+  const t = tries.get(id) || { n: 0, at: 0, on: false };
+  // not there yet: ask again every 40 seconds for a while, then every 10 minutes
+  if (busy < 2 && !t.on && Date.now() - t.at > (t.n < 15 ? 40000 : 600000)) {
+    tries.set(id, { n: t.n + 1, at: Date.now(), on: true }); busy++;
+    getJson(`${API}/matches/${id}/analysis?language=en`, 45000).then(a => {
+      if (!a.players || !a.players.some(p => (p.queuedUnits || []).length)) return;
+      const out = {};
+      for (const p of a.players) {
+        const row = {};
+        for (const u of p.queuedUnits || []) for (const k of UNITS) if (k.re.test(u.unit)) row[k.key] = (row[k.key] || 0) + (u.amount || 1);
+        out[p.profileId] = row;
+      }
+      counts.set(id, out); write('snl-a-' + id, out);
+    }).catch(() => {}).finally(() => { busy--; const now = tries.get(id); tries.set(id, { ...now, on: false }); draw(); });
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- drawing
+function teamGames() {
+  const tracked = new Set(players.map(p => p.id)), out = [];
+  for (const m of matches.values()) for (const t of m.teams) if (t.players.some(p => tracked.has(p.profileId))) out.push({ m, team: t.players });
+  return out.sort((a, b) => Date.parse(b.m.started) - Date.parse(a.m.started));
+}
+function score(g) {
+  const data = g.m.finished ? need(g.m.matchId) : null;
+  const rows = UNITS.map(u => {
+    const on = g.team.filter(p => p.civName === u.civ), n = data ? g.team.reduce((s, p) => s + ((data[p.profileId] || {})[u.key] || 0), 0) : null;
+    return { u, on, n, met: n != null && n >= u.goal };
+  });
+  const target = g.team.length === 4 ? 4 : 3, met = rows.filter(r => r.met).length, won = g.team[0].won;
+  return { rows, data, target, met, won, done: met >= target };
+}
+function draw() {
+  if (!night) return;
+  const { from, to } = windowNow(), all = teamGames();
+  const games = all.filter(g => g.team.some(p => UNITS.some(u => u.civ === p.civName))).map(g => ({ ...g, s: score(g) }));
+  const other = all.length - games.length;   // team games where nobody picked one of the four civs
+  const time = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  $('goals').innerHTML = UNITS.map(u => {
+    let best = 0, who = '';
+    for (const g of games) { const r = g.s.rows.find(x => x.u === u); if (r.n > best) { best = r.n; who = (r.on[0] || g.team[0]).name; } }
+    return `<div class="goal"><div class="i">${u.icon}</div><b>${u.goal} ${u.name}</b><span>${u.civ}</span>${best ? `<span class="best">Best: ${best} · ${esc(who)}</span>` : ''}</div>`;
+  }).join('');
+
+  $('chips').innerHTML = players.length ? players.map(p => `<span class="chip">${esc(p.name)}${mineAdded[p.id] === night.night ? `<button type="button" data-off="${p.id}" aria-label="Stop tracking ${esc(p.name)}">✕</button>` : ''}</span>`).join('') : '';
+
+  const stamp = lastRead ? ` Updated ${time(lastRead)}.` : '';
+  $('status').innerHTML = failed ? 'Having trouble reaching the game data. Trying again shortly.'
+    : PRACTICE ? `Practice view: team games from the last 24 hours.${stamp} <a href="snl.html">Back to tonight</a>`
+    : Date.now() < from ? `Counting starts ${new Date(from).toLocaleString([], { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} your time. <a href="snl.html?practice=1">Try it on your last 24 hours</a>`
+    : Date.now() < to ? `Counting now.${stamp}` : 'This night is over.';
+
+  $('board').innerHTML = !players.length ? '<div class="empty">Nobody is being tracked yet. Add yourself above.</div>'
+    : !games.length ? (Date.now() < from && !PRACTICE ? '' : `<div class="empty">No ranked 3v3 or 4v4 games with Tatars, Khitans, Shu or Tupi yet.</div>`)
+    : games.map(({ m, team, s }) => {
+      const state = !m.finished ? '<span class="tag live">In game</span>' : s.won === true ? '<span class="tag won">Won</span>' : s.won === false ? '<span class="tag lost">Lost</span>' : '';
+      const badge = s.done && s.won === true ? '<span class="tag badge">🏆 Challenge complete</span>' : s.done && s.won === false ? '<span class="tag">Units done, game lost</span>'
+        : s.data ? `<span class="tag">${s.met} of ${s.target} done</span>` : m.finished ? '<span class="tag">Waiting for the replay</span>' : '<span class="tag">Counts after the game</span>';
+      return `<div class="game${s.done && s.won === true ? ' done' : ''}"><div class="gh"><span class="team">${team.map(p => esc(p.name)).join(', ')}</span>
+        <span>${team.length}v${team.length} · ${esc(m.mapName || '')} · ${time(Date.parse(m.started))}</span>${state}${badge}
+        <a href="match.html?id=${m.matchId}">Match page</a><button type="button" data-copy="${m.matchId}">Copy link</button></div>
+        ${s.rows.map(r => `<div class="obj${r.met ? ' met' : ''}${!r.on.length && !r.n ? ' none' : ''}"><span>${r.u.icon}</span><span>${r.u.name}<span class="who">${r.on.length ? esc(r.on.map(p => p.name).join(', ')) : 'no ' + r.u.civ}</span></span>
+          <span class="bar"><i style="width:${Math.min(100, 100 * (r.n || 0) / r.u.goal)}%"></i></span><span class="n">${r.n == null ? '–' : r.n} / ${r.u.goal}</span></div>`).join('')}</div>`;
+    }).join('');
+  if (other && players.length) $('board').insertAdjacentHTML('beforeend', `<p class="small">${other} other team game${other === 1 ? '' : 's'} without any of the four civs ${other === 1 ? 'is' : 'are'} not shown.</p>`);
+}
+
+async function refresh() {
+  try {
+    const d = await getJson(WORKER + '/snl');
+    night = d; players = d.players || [];
+    $('when').textContent = `${new Date(d.night + 'T12:00:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })} · check in by 6 PM Eastern · ranked 3v3 and 4v4`;
+    const m = me(), tracked = m && players.some(p => p.id === m.id);
+    $('me-row').hidden = !m;
+    if (m) { $('me-btn').textContent = tracked ? `Tracking ${m.name} ✓` : `Track my SNL tonight (${m.name})`; $('me-btn').disabled = tracked; $('me-btn').onclick = () => add(m.id); }
+    await readGames();
+    lastRead = Date.now(); failed = false;
+  } catch (e) { failed = true; if (!night) { $('status').textContent = 'The tracker did not load. Trying again shortly.'; return; } }
+  draw();
+}
+(async function loop() {
+  if (!document.hidden || !lastRead) await refresh();
+  setTimeout(loop, 30000);
+})();
+setInterval(draw, 8000);   // works through any game whose unit counts are still to be read
+</script>
+</body>
+</html>
