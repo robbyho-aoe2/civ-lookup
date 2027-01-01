@@ -189,6 +189,17 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
     </div>
 
     <div class="card">
+      <h2>Stage 2: Gold League (and Silver, for fun)</h2>
+      <p class="desc">Best of 5. The faction lock is lifted, so players can draft any civilization from either continent. In the Gold League, the four New World players play a round robin among themselves, and so do the four Old World players. The top 2 of each go to the semifinals.</p>
+      <div id="s2"></div>
+      <h3>Drafts</h3>
+      <div class="draft-list">
+        <a class="draft-link" href="https://aoe2cm.net/preset/gizCf" target="_blank" rel="noopener">Bo5 maps draft</a>
+        <a class="draft-link" href="https://aoe2cm.net/preset/kemTt" target="_blank" rel="noopener">Bo5 civs draft</a>
+      </div>
+    </div>
+
+    <div class="card">
       <h2>Stage 1: Cross-Cultural Group Stage</h2>
       <p class="desc">Best of 3. Every New World player plays every Old World player once (8 matches each). Players are ranked within their own faction by matches played, then match wins, then individual games won. The top 4 of each faction advance to the Gold League. The other 4 play in the Silver League, just for fun.</p>
       <div class="two" id="s1-tables"></div>
@@ -199,17 +210,6 @@ tr.cut td{border-bottom:2px dashed var(--amber);}
       <h3>Draft</h3>
       <div class="draft-list">
         <a class="draft-link" href="https://aoe2cm.net/preset/tBWev" target="_blank" rel="noopener">Bo3 maps draft</a>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Stage 2: Gold League (and Silver, for fun)</h2>
-      <p class="desc">Best of 5. The faction lock is lifted, so players can draft any civilization from either continent. In the Gold League, the four New World players play a round robin among themselves, and so do the four Old World players. The top 2 of each go to the semifinals.</p>
-      <div id="s2"></div>
-      <h3>Drafts</h3>
-      <div class="draft-list">
-        <a class="draft-link" href="https://aoe2cm.net/preset/gizCf" target="_blank" rel="noopener">Bo5 maps draft</a>
-        <a class="draft-link" href="https://aoe2cm.net/preset/kemTt" target="_blank" rel="noopener">Bo5 civs draft</a>
       </div>
     </div>
 
@@ -386,8 +386,10 @@ const STAGE1 = [
 
 // Stage 2 (best of 5). Gold A = the New World top four, Gold B = the Old World top four; Silver is just for fun. Filled in after Stage 1: { players: [...], matches: [[playerA, playerB, gamesA, gamesB], ...] }
 const STAGE2 = {
-  gold:   { A: { players: [], matches: [] }, B: { players: [], matches: [] } },
-  silver: { A: { players: [], matches: [] }, B: { players: [], matches: [] } },
+  gold:   { A: { players: ['Sammy Diamonds', 'Chuz', 'Seth41737', 'Prince of persia'], matches: [] },
+            B: { players: ['Ryanp1001', 'Spacy Babushka', 'CaboOsEo304', 'Agent_kNoUKilLs'], matches: [] } },
+  silver: { A: { players: ['Not a theist', 'Aziz merguez', 'Desyres', 'Gdn_steiner'], matches: [] },
+            B: { players: ['Shot_A_Burger', 'Shahwajeh5', 'D0cTOrSniper', 'Mew'], matches: [] } },
 };
 
 // Stage 3: semifinals (Bo5) and the Grand Final (Bo7), as [playerA, playerB, gamesA, gamesB]
@@ -468,8 +470,10 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
     });
     return out;
   };
+  const through = STAGE2.gold.A.players.concat(STAGE2.gold.B.players);
+  const closed = through.length > 0;
   const table = (list, cls, label) => {
-    const safe = locked(list);
+    const safe = closed ? new Set(list.filter(n => through.includes(n))) : locked(list);
     const rows = list.map(n => stats[n]).sort((x, y) => y.played - x.played || y.w - x.w || y.gw - x.gw || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
     PLACED_ABOVE.forEach(([up, under]) => {
       const i = rows.findIndex(r => r.name === up), j = rows.findIndex(r => r.name === under);
@@ -477,16 +481,16 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
     });
     return `<div class="team-card ${cls}"><h3>${label}</h3><div class="overflow-x"><table>
       <thead><tr><th class="rank">#</th><th>Player</th><th class="num">Matches</th><th class="num">Games</th><th class="num">Played</th></tr></thead><tbody>${
-      rows.map((r, i) => `<tr class="${(i === 3 ? 'cut ' : '') + (safe.has(r.name) ? 'locked' : '')}"><td class="rank">${i + 1}</td><td>${nameLink(r.name)}${SUBS[r.name] ? '*' : ''}${safe.has(r.name) ? '<span class="lock-tag">Gold locked</span>' : ''}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td><td class="num">${r.played}/8</td></tr>`).join('')
+      rows.map((r, i) => `<tr class="${(i === 3 ? 'cut ' : '') + (safe.has(r.name) ? 'locked' : '')}"><td class="rank">${i + 1}</td><td>${nameLink(r.name)}${SUBS[r.name] ? '*' : ''}${safe.has(r.name) ? '<span class="lock-tag">' + (closed ? 'Gold League' : 'Gold locked') + '</span>' : ''}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td><td class="num">${r.played}/8</td></tr>`).join('')
       }</tbody></table></div></div>`;
   };
   document.getElementById('s1-tables').innerHTML = table(NEW_WORLD, 'nwc', 'Team Mesoamerica') + table(OW_ACTIVE, 'owc', 'Team Europe');
   const note = document.createElement('p');
   note.className = 'note';
   const lockedNames = [...locked(NEW_WORLD), ...locked(OW_ACTIVE)];
-  note.innerHTML = 'The dashed line is the cut: above it goes to the <b>Gold League</b>, below it to the <b>Silver League</b>. ' +
+  note.innerHTML = (closed ? `<b>Stage 1 is closed</b>, with ${STAGE1.length} of ${NEW_WORLD.length * OW_ACTIVE.length} matches played. Green rows went through to the <b>Gold League</b>; the other four on each side play in the <b>Silver League</b>. ` : 'The dashed line is the cut: above it goes to the <b>Gold League</b>, below it to the <b>Silver League</b>. ' +
     '<span class="lock-key">Green rows</span> have locked a Gold League place: they have played all their matches and no more than three teammates can still finish with as many wins. ' +
-    (lockedNames.length ? 'Locked so far: <b>' + lockedNames.map(esc).join(', ') + '</b>. ' : 'Nobody has locked a place yet. ') +
+    (lockedNames.length ? 'Locked so far: <b>' + lockedNames.map(esc).join(', ') + '</b>. ' : 'Nobody has locked a place yet. ')) +
     'Ranking is by matches played, then match wins, then individual games won. Players level on all three are listed by game difference, then name, as a placeholder. Tiebreaker: Prince of persia beat Not a theist 2-0, so ranks above.';
   document.getElementById('s1-tables').after(note);
 
@@ -517,7 +521,7 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
     });
     const rows = Object.values(s).sort((x, y) => y.w - x.w || (y.w + y.l) - (x.w + x.l) || (y.gw - y.gl) - (x.gw - x.gl) || x.name.localeCompare(y.name));
     return `<div class="team-card"><h3>${name}</h3><div class="overflow-x"><table><thead><tr><th class="rank">#</th><th>Player</th><th class="num">Matches</th><th class="num">Games</th></tr></thead><tbody>${
-      rows.map((r, i) => `<tr class="${cut && i === 1 ? 'cut' : ''}"><td class="rank">${i + 1}</td><td>${nameLink(r.name)}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td></tr>`).join('')}</tbody></table></div></div>`;
+      rows.map((r, i) => `<tr class="${cut && i === 1 && g.matches.length ? 'cut' : ''}"><td class="rank">${i + 1}</td><td>${nameLink(r.name)}</td><td class="num">${r.w}&ndash;${r.l}</td><td class="num">${r.gw}&ndash;${r.gl}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
   const silver = STAGE2.silver, anySilver = silver.A.players.length || silver.B.players.length;
   document.getElementById('s2').innerHTML =
