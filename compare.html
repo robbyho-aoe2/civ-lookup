@@ -305,12 +305,12 @@ th{font-size:11px;color:var(--text2);}
   // a shared link names both accounts: ?a=<profile number>&b=<profile number>
   (async () => {
     const qs = new URLSearchParams(location.search), a = Number(qs.get('a')), b = Number(qs.get('b'));
-    if (!(a > 0 && b > 0)) return;
-    for (const [side, id] of [['a', a], ['b', b]]) {
+    if (!(a > 0)) return;
+    for (const [side, id] of [['a', a], ['b', b]].filter(x => x[1] > 0)) {
       const p = await getJson(`${API}/profiles/${id}?language=en`).catch(() => null);
       if (p && p.name) pick(side, id, p.name);
     }
-    compare();
+    if (b > 0) compare(); else $('qb').focus();
   })();
 })();
 </script>
