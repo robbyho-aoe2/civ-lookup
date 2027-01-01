@@ -86,7 +86,7 @@ th{font-size:11px;color:var(--text2);}
         </div>
       </div>
       <p style="margin:14px 0 0"><button class="btn" id="go" type="button" disabled>Compare</button></p>
-      <p class="small">Looks at each account's last 500 games.</p>
+      <p class="small">Looks at each account's last 500 games. They're kept in your browser, so keep the first account and try others: it only downloads what's new.</p>
     </div>
 
     <p id="status" aria-live="polite"></p>
@@ -155,9 +155,41 @@ th{font-size:11px;color:var(--text2);}
     $('hits-' + side).addEventListener('click', e => { const b = e.target.closest('.hit'); if (b) pick(side, b.dataset.id, b.dataset.name); });
   }
 
+  // ---- kept in this browser, so the same account or replay isn't downloaded twice ----
+  const FRESH = 10 * 60000, KEEP = 7 * DAY, KEEP_REPLAYS = 60 * DAY;
+  const db = new Promise(done => {
+    try {
+      const q = indexedDB.open('autoscout-compare', 1);
+      q.onupgradeneeded = () => { q.result.createObjectStore('accounts'); q.result.createObjectStore('replays'); };
+      q.onsuccess = () => {
+        for (const [store, life] of [['accounts', KEEP], ['replays', KEEP_REPLAYS]]) {
+          try {
+            const c = q.result.transaction(store, 'readwrite').objectStore(store).openCursor();
+            c.onsuccess = () => { const at = c.result; if (!at) return; if (Date.now() - at.value.at > life) at.delete(); at.continue(); };
+          } catch (e) {}
+        }
+        done(q.result);
+      };
+      q.onerror = q.onblocked = () => done(null);
+    } catch (e) { done(null); }
+  });
+  async function kept(store, key) {
+    const d = await db; if (!d) return null;
+    return new Promise(done => { try { const r = d.transaction(store).objectStore(store).get(key); r.onsuccess = () => done(r.result || null); r.onerror = () => done(null); } catch (e) { done(null); } });
+  }
+  async function keep(store, key, value) {
+    const d = await db; if (!d) return;
+    try { d.transaction(store, 'readwrite').objectStore(store).put(Object.assign({ at: Date.now() }, value), key); } catch (e) {}
+  }
+
   // ---- loading ----
   async function load(who) {
-    if (cache.has(who.id)) return cache.get(who.id);
+    const held = cache.get(who.id) || await kept('accounts', who.id);
+    const age = held ? Date.now() - held.at : Infinity;
+    if (age < FRESH) { cache.set(who.id, held); return Object.assign({}, held.data, { savedAt: held.at }); }
+    const old = age < KEEP ? held.data : null;   // a recent copy only needs the games played since
+    const known = new Set(old ? old.games.filter(g => g.done).map(g => g.id) : []);
+    let joined = false;
     const profile = await getJson(`${API}/profiles/${who.id}?language=en`);
     const matches = [], seen = new Set();
     let capped = false;
@@ -167,6 +199,7 @@ th{font-size:11px;color:var(--text2);}
       const list = ((await getJson(`${API}/matches?profile_ids=${who.id}&page=${page}&per_page=50`)) || {}).matches || [];
       let fresh = 0;
       for (const m of list) if (!seen.has(m.matchId)) { seen.add(m.matchId); matches.push(m); fresh++; }
+      if (list.some(m => known.has(m.matchId))) { joined = true; break; }
       if (!fresh || list.length < 20) break;
       await wait(250);
     }
@@ -178,12 +211,21 @@ th{font-size:11px;color:var(--text2);}
       let me = null, team = null;
       (m.teams || []).forEach((t, i) => (t.players || []).forEach(p => { if (p.profileId === who.id) { me = p; team = i; } }));
       if (!me) continue;
-      games.push({ id: m.matchId, s, e, lb: m.leaderboardId || m.leaderboard, map: m.mapName, civ: me.civName, won: me.won, team,
+      games.push({ id: m.matchId, s, e, done: !!m.finished, lb: m.leaderboardId || m.leaderboard, map: m.mapName, civ: me.civName, won: me.won, team,
         mates: (m.teams[team].players || []).filter(p => p.profileId > 0 && p.profileId !== who.id).map(p => [p.profileId, p.name]) });
     }
-    games.sort((x, y) => x.s - y.s);
-    const data = { id: who.id, name: (profile && profile.name) || who.name, profile, games, capped };
-    cache.set(who.id, data);
+    let all = games;
+    if (joined) {
+      const byId = new Map(old.games.map(g => [g.id, g]));
+      for (const g of games) byId.set(g.id, g);
+      all = [...byId.values()];
+      capped = old.capped;
+    }
+    all.sort((x, y) => x.s - y.s);
+    if (all.length > PAGES * 50) { all = all.slice(-PAGES * 50); capped = true; }
+    const data = { id: who.id, name: (profile && profile.name) || who.name, profile, games: all, capped };
+    cache.set(who.id, { at: Date.now(), data });
+    keep('accounts', who.id, { data });
     return data;
   }
 
@@ -349,7 +391,7 @@ th{font-size:11px;color:var(--text2);}
     card.innerHTML = `<h2>How they play</h2>
       <p style="margin:0 0 12px;font-size:14px">eAPM and opening habits, read from ${REPLAYS} replays each.</p>
       <button class="btn" type="button">Read their replays</button>
-      <p class="small">About 10 MB to download, and it takes half a minute or so.</p>`;
+      <p class="small">Up to 10 MB to download the first time, about half a minute. Replays you've read before aren't downloaded again.</p>`;
     const button = card.querySelector('button'), line = card.querySelector('.small');
     button.addEventListener('click', async () => {
       button.disabled = true;
@@ -358,10 +400,15 @@ th{font-size:11px;color:var(--text2);}
         const rows = [];
         for (const g of list.slice(0, TRIES)) {
           if (rows.length >= REPLAYS || run !== current) break;
-          line.textContent = `Reading ${who.name}: replay ${rows.length + 1} of ${REPLAYS}…`;
-          const h = habitsOf(await analysis(g.id), who.id);
+          const key = `h1:${g.id}:${who.id}`;
+          let h = ((await kept('replays', key)) || {}).h;
+          if (!h) {
+            line.textContent = `Reading ${who.name}: replay ${rows.length + 1} of ${REPLAYS}…`;
+            h = habitsOf(await analysis(g.id), who.id);
+            if (h) keep('replays', key, { h });
+            await wait(700);
+          }
           if (h) rows.push(h);
-          await wait(700);
         }
         got.push(rows);
       }
@@ -394,7 +441,8 @@ th{font-size:11px;color:var(--text2);}
       $('status').textContent = 'Comparing…';
       await wait(20);
       $('out').innerHTML = overlapCard(A, B, overlapTest(A, B)) + togetherCard(A, B) + (A.games.length && B.games.length ? hoursCard(A, B) + factsCard(A, B) : '');
-      $('status').textContent = '';
+      const saved = [A, B].filter(d => d.savedAt);
+      $('status').textContent = saved.length ? `Using the games saved in this browser ${Math.max(1, Math.round((Date.now() - Math.min(...saved.map(d => d.savedAt))) / 60000))} min ago for ${saved.map(d => d.name).join(' and ')}.` : '';
       if (A.games.length && B.games.length) $('out').insertBefore(habitsCard(A, B, run), $('out').children[1] || null);
       if (window.tagImposters) window.tagImposters($('out'));
       const u = new URL(location.href); u.searchParams.set('a', A.id); u.searchParams.set('b', B.id); u.searchParams.delete('new'); history.replaceState(null, '', u);
