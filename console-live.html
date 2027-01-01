@@ -209,6 +209,8 @@ html,body{overflow-anchor:none;}   /* keepPlace() holds the reading position its
 #queue-box .q-row.found,#queue-box .q-row.party{flex-direction:column;align-items:stretch;gap:5px;}
 #queue-box .q-row.found .q-side,#queue-box .q-row.party .q-side{order:-1;flex-direction:row;justify-content:space-between;align-items:baseline;gap:10px;}
 #queue-box .q-row.party .q-side{flex-direction:row-reverse;}
+#queue-box .q-row.found .q-tag{white-space:normal;text-align:right;min-width:0;}
+.now-label{font-size:12px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.07em;margin:2px 0 8px;}
 .p .cn:has(.chl){display:flex;flex-wrap:wrap;align-items:center;column-gap:4px;row-gap:2px;}.p .cn .chl{margin-left:0;}   /* stream tags drop to their own line rather than being cut off */
 .p .rt{font-size:11px;color:var(--text2);font-variant-numeric:tabular-nums;}
 .rk{color:var(--gold);font-weight:700;font-size:.8em;margin-left:5px;cursor:help;}
@@ -404,7 +406,7 @@ html,body{overflow-anchor:none;}   /* keepPlace() holds the reading position its
 </div>
 
 <script src="scout.js?v=18"></script>
-<script src="queue-list.js?v=9"></script>
+<script src="queue-list.js?v=10"></script>
 <script>
 // Self-contained per this site's convention. A tracked list of console players (data/console-roster.json) decides
 // who to watch from the rating filter; aoe2companion's live socket is then asked only for those players' games and
@@ -455,9 +457,33 @@ function recompute() {
 // ---- platform logos ----
 const PLAT_ICON = {
   X: '<svg class="plat" viewBox="0 0 16 16" role="img" aria-label="Xbox"><title>Xbox</title><circle cx="8" cy="8" r="8" fill="#107C10"/><path d="M4.6 4.2 11.4 11.8M11.4 4.2 4.6 11.8" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/></svg>',
+  C: '<svg class="plat" viewBox="0 0 16 16" role="img" aria-label="PC"><title>PC</title><rect width="16" height="16" rx="4" fill="#6B6257"/><text x="8" y="11.2" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="8.5" fill="#fff">PC</text></svg>',
   P: '<svg class="plat" viewBox="0 0 16 16" role="img" aria-label="PlayStation"><title>PlayStation</title><rect width="16" height="16" rx="4" fill="#0070D1"/><text x="8" y="11.2" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="8.5" fill="#fff">PS</text></svg>',
 };
-const platIcon = id => { const p = byId.get(Number(id)); return p ? (PLAT_ICON[p.plat] || '') : ''; };
+// anyone the console list has no platform for is looked up, 20 to a request, and remembered on this device
+const PLAT_KEY = 'cl-plat';
+let platKnown = {}; try { platKnown = JSON.parse(localStorage.getItem(PLAT_KEY) || '{}'); } catch (e) {}
+const platWanted = new Set(), platAsked = new Set(); let platTimer = null;
+function wantPlat(id) { if (platAsked.has(id)) return; platAsked.add(id); platWanted.add(id); if (!platTimer) platTimer = setTimeout(askPlats, 400); }
+async function askPlats() {
+  const ids = [...platWanted].slice(0, 20); ids.forEach(id => platWanted.delete(id));
+  try {
+    const r = await fetch(`${API}/profiles?profile_id=${ids.join(',')}`);
+    if (!r.ok) throw new Error(r.status);
+    ((await r.json()).profiles || []).forEach(p => { if (p.platform) platKnown[p.profileId] = p.platform === 'xbox' ? 'X' : p.platform === 'psn' ? 'P' : 'C'; });
+    const keep = Object.entries(platKnown).slice(-3000);
+    platKnown = Object.fromEntries(keep); try { localStorage.setItem(PLAT_KEY, JSON.stringify(platKnown)); } catch (e) {}
+    render(); if (queueList) queueList.refresh();
+  } catch (e) { setTimeout(() => ids.forEach(id => platAsked.delete(id)), 60000); }
+  platTimer = platWanted.size ? setTimeout(askPlats, 300) : null;
+}
+const platIcon = id => {
+  id = Number(id);
+  if (!(id > 0)) return '';
+  const p = byId.get(id), plat = (p && p.plat) || platKnown[id];
+  if (!plat) wantPlat(id);
+  return PLAT_ICON[plat] || '';
+};
 const COLOR_NAMES = { 1: 'Blue', 2: 'Red', 3: 'Green', 4: 'Yellow', 5: 'Cyan', 6: 'Pink', 7: 'Gray', 8: 'Orange' };
 
 
@@ -1002,7 +1028,34 @@ const lobbiesFeed = new Feed('lobbies', events => {
 // ---- who is searching right now (the ranked queue) ----
 const queueMe = () => (getMe() || {}).id;
 const onRoster = id => { const r = byId.get(id); return r && (cfg.plat === 'all' || r.plat === cfg.plat) ? r : null; };
+// Your own game, asked for directly: when your search ends (so it shows without waiting for the games feed) and on connecting.
+// A game found this way is checked once a minute until it ends, in case the feed never mentions it.
+let mineRun = 0;
+async function checkMine(tries) {
+  const me = queueMe(), run = ++mineRun;
+  if (!me) return;
+  for (let i = 0; i < tries && run === mineRun && !document.hidden; i++) {
+    if (i) await new Promise(r => setTimeout(r, 5000));
+    try {
+      const r = await fetch(`${API}/matches?profile_ids=${me}&page=1&per_page=1`, { cache: 'no-store' });
+      const m = r.ok ? ((await r.json()).matches || [])[0] : null;
+      if (!m || run !== mineRun) continue;
+      if (m.finished) {
+        if (!matches.has(m.matchId)) continue;
+        keepFinished(m); matches.delete(m.matchId);
+      } else {
+        if (!m.started || Date.now() - Date.parse(m.started) > STALE_LIVE_MS) continue;
+        matches.set(m.matchId, m);
+        setTimeout(() => { if (run === mineRun && matches.has(m.matchId)) checkMine(1); }, 60000);
+      }
+      queueRender(); if (queueList) queueList.refresh();
+      return;
+    } catch (e) {}
+  }
+}
 const queueList = window.QueueList && QueueList.create($('queue-box'), {
+  ladderTag: true,
+  started: ids => { if (ids.includes(queueMe())) checkMine(8); },
   games: () => [...matches.values(), ...finishedGames.values()],
   ids: () => (cfg.preset === 'followed' ? watched.map(p => p.id) : null),
   keep: p => (cfg.preset === 'followed' ? watchedSet.has(p.profileId) : !!onRoster(p.profileId) || p.profileId === queueMe()),
@@ -1030,6 +1083,7 @@ function connect() {
   gamesFeed.open(ids);
   if (cfg.lobbies) lobbiesFeed.open(ids); else lobbiesFeed.close();
   render();
+  checkMine(1);
   backfillRecent();
   if (viewMode === 'recent') loadRecentGames();
 }
@@ -1238,8 +1292,10 @@ function renderRecentGames() {
   const list = [...finishedGames.values()].filter(m => now - Date.parse(m.finished) <= RECENT_GAMES_MS && kindsOf()[gameKind(m)] !== false && mapOk(mapGroup(m)) && matchPlayers(m).some(p => watchedSet.has(p.profileId)))
     .sort((a, b) => Date.parse(b.finished) - Date.parse(a.finished));
   const shown = list.slice(0, recentShown), more = list.length - shown.length;
-  $('games').innerHTML = list.length ? shown.map(recentCard).join('') + (more > 0 ? `<button class="btn" id="recent-more" type="button" style="margin-top:10px">Show ${Math.min(RECENT_PAGE, more)} more (${more} older)</button>` : '') :
-    `<div class="empty">${recentLoading ? 'Loading recent games…' : 'No finished games from the players you are watching in the last 6 hours.'}</div>`;
+  const meId = (getMe() || {}).id;   // the game you are in right now stays on top of this view too
+  const playing = meId ? [...matches.values()].filter(m => !m.finished && m.started && now - Date.parse(m.started) <= STALE_LIVE_MS && matchPlayers(m).some(p => p.profileId === meId)) : [];
+  $('games').innerHTML = (playing.length ? '<div class="now-label">Your game now</div>' + playing.map(gameCard).join('') + '<div class="now-label">Finished</div>' : '') + (list.length ? shown.map(recentCard).join('') + (more > 0 ? `<button class="btn" id="recent-more" type="button" style="margin-top:10px">Show ${Math.min(RECENT_PAGE, more)} more (${more} older)</button>` : '') :
+    `<div class="empty">${recentLoading ? 'Loading recent games…' : 'No finished games from the players you are watching in the last 6 hours.'}</div>`);
   $('games-title').textContent = `Recently played (${list.length}${recentLoading ? `, still loading ${Math.min(99, Math.round(recentDone / Math.max(1, recentTotal) * 100))}%` : ''})`;
   const mb = $('recent-more'); if (mb) mb.onclick = () => { recentShown += RECENT_PAGE; render(); };
 }
