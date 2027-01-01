@@ -338,7 +338,7 @@ svg{display:block;width:100%;height:auto;overflow:visible;}
 <meta name="apple-mobile-web-app-title" content="Auto Scout">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script src="pwa.js?v=312" defer></script>
-<script src="imposters.js?v=23"></script>
+<script src="imposters.js?v=24"></script>
 <script src="ranks.js?v=2"></script>
 <script src="channel-links.js?v=1"></script>
 <script src="player-builds.js?v=1"></script>
@@ -814,12 +814,13 @@ function renderSearchResults(local, live) {
 // Accounts in an alt group that are likely but not confirmed. The Known Alts card and the Alts / Smurfs list mark them.
 // Keep in sync with insights.html, player.html and imposters.js. The case for each is on the Investigations page.
 const ALT_NOTE_TEXT = 'VeeIing and SteeIers2805 are likely this group’s fake-name accounts, not confirmed. Their replays match the group’s habits (first house exactly 5 tiles from the Town Center at about 3 seconds, villagers queued one at a time from about 2 seconds), they never play at the same time as the group, and they take over as it goes quiet (VeeIing in September, SteeIers2805 from Nov 5, F12JRCRunsAoE in between). Both copy a real player’s name with look-alike letters. Roi Du Seum4570 (from Nov 12, won its first 26 games) does not copy a name, but its replays show the same habit in all 10 of its Arabia games, and the group has played nothing since it appeared.';
-const LIKELY_ALTS = { 15245181: 'Unconfirmed but likely', 26120403: 'Unconfirmed but likely', 26335295: 'Unconfirmed but likely', 26362030: 'Unconfirmed but likely', 26343382: 'Unconfirmed but likely', 25935159: 'Unconfirmed but likely', 15634894: 'Unconfirmed but likely', 20879746: 'Unconfirmed but likely' };
+const LIKELY_ALTS = { 15245181: 'Unconfirmed but likely', 26120403: 'Unconfirmed but likely', 26335295: 'Unconfirmed but likely', 26362030: 'Unconfirmed but likely', 26343382: 'Unconfirmed but likely', 25935159: 'Unconfirmed but likely', 15634894: 'Unconfirmed but likely', 20879746: 'Unconfirmed but likely', 26215692: 'Unconfirmed but likely' };
 const ALT_CASES = { 15245181: 'case-xxfuahalaxx' };   // members whose group has a case file on the Investigations page
 const ALT_NOTE_ADOBO = 'ADOBO x PRODIGY and SCOUT2KNIGHT are likely one person, not confirmed. They have never been in the same match (1,443 and 1,031 games), play with the same teammates and on the same maps and civs, are rated alike, and their activity takes turns: SCOUT2KNIGHT starts in Sep 2024 and ADOBO plays most when SCOUT2KNIGHT is quiet. No replay check yet.';
 const ALT_NOTE_LLON = 'Llon913 (its current name is LOLEZ AoE JRC) is likely, not confirmed, another account of this group. It started on 7 Nov 2026, the day SteeIers2805’s run of games ended (5 to 7 Nov), and won 112 of its 113 console 1v1 games and all 37 team games, peaking at rating 1959. Its current name carries the JRC tag, and its original name copies the real player LION913 with look-alike letters, like VeeIing and SteeIers2805. No replay check yet.';
 const ALT_NOTE_BIAVIAN = 'The Biavian is likely, not confirmed, another account of this group, and it also imitates a real player: its name is The Biaviian (4402331) with one i left out, and The Biaviian is an older UK Xbox account (first game May 2023, 898 console 1v1 games at rating 1454) with an ordinary record. The Biavian started on 31 Jul 2026 and has won 42 of its 43 console 1v1 games and 36 of its 40 console team games, with a 1v1 rating of 1797 (peak 1817) on a five month old account. No replay check yet.';
-const ALT_NOTES = { 25935159: ALT_NOTE_BIAVIAN, 26343382: ALT_NOTE_LLON, 26120403: ALT_NOTE_TEXT, 26335295: ALT_NOTE_TEXT, 26362030: ALT_NOTE_TEXT, 15634894: ALT_NOTE_ADOBO, 20879746: ALT_NOTE_ADOBO };   // why a likely group is thought to be one person (shown on the Known Alts card)
+const ALT_NOTE_PAIA = 'PaIaEngin, which copies PalaEngin’s name, is likely, not confirmed, another account of KFC DIRECTOR. From 16 Oct 2026 to 1 Jan 2027 the two (267 and 298 games) were in separate games at the same time only once, where chance would give about 30, and their chats share spellings (“bttr”, “vry”) that none of 8 talkative players near their rating typed. Against it: they played each other once (5 Nov), and that game and the one overlap (7 Nov) each need two devices at once.';
+const ALT_NOTES = { 26215692: ALT_NOTE_PAIA, 25935159: ALT_NOTE_BIAVIAN, 26343382: ALT_NOTE_LLON, 26120403: ALT_NOTE_TEXT, 26335295: ALT_NOTE_TEXT, 26362030: ALT_NOTE_TEXT, 15634894: ALT_NOTE_ADOBO, 20879746: ALT_NOTE_ADOBO };   // why a likely group is thought to be one person (shown on the Known Alts card)
 const KNOWN_ALT_GROUPS = [
   [12554124, 15480913], // Donald2O16Trump / Joe2024Biden
   [20168942, 12798178, 22701056, 25013161], // Combi I Chow / DS Chowde / DS_Chowde (PSN) / UxDora (FI2 JRC is not theirs: it only imitates F12 JRC)
@@ -849,7 +850,7 @@ const KNOWN_ALT_GROUPS = [
   [19283861, 11828362], // Beowolf4485 / Huskarls4
   [25666181, 14653704], // Slimsadie1831 / Sleeeepjoe
   [23009008, 23448013], // Pandaofpeace93 / pandosopoderoso
-  [15717181, 17719038], // KFC DIRECTOR / St0ned Cr0c
+  [15717181, 17719038, 26215692], // KFC DIRECTOR / St0ned Cr0c / PaIaEngin (PaIaEngin is unconfirmed but likely, see LIKELY_ALTS)
   [14132480, 16267636], // SWISH 2EZ / swisher
   [21657258, 12597326], // deathstar / Rowdy Squirrels
   [12630274, 23423875], // EaterOfAnts5997 / Mrs_Ants
