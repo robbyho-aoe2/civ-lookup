@@ -3,7 +3,6 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex">
 <title>Compare two accounts — AoE2 Auto Scout</title>
 <style>
 :root{--bg:#100E0C;--surf:#17130F;--surf2:#1F1A15;--border:#241F1A;--border2:#362E24;--amber:#3F9B72;--amberL:#5FB88C;
@@ -64,14 +63,13 @@ th{font-size:11px;color:var(--text2);}
     <a href="ccl.html">CCL</a>
     <a href="podcast.html">🎙️ Podcast</a>
     <a href="build-order.html">🛠️ Build Order</a>
+    <a href="compare.html" class="on">🔍 Compare</a>
     <a href="investigations.html">🕵️ Investigations</a>
     <a href="archive.html">🗄️ Archive</a>
   </nav>
   <script src="site-mode.js?v=1"></script>
 
-  <div class="card" id="closed" hidden><p style="margin:0">This page isn't open yet.</p></div>
-
-  <div id="tool" hidden>
+  <div id="tool">
     <div class="card">
       <div class="two">
         <div>
@@ -105,8 +103,6 @@ th{font-size:11px;color:var(--text2);}
 <script>
 (function () {
   const $ = id => document.getElementById(id);
-  if (!(window.SiteMode && window.SiteMode.preview)) { $('closed').hidden = false; return; }
-  $('tool').hidden = false;
 
   const API = 'https://data.aoe2companion.com/api';
   const PAGES = 10, DAY = 86400000;
