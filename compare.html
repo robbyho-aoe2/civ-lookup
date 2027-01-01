@@ -178,7 +178,7 @@ th{font-size:11px;color:var(--text2);}
       let me = null, team = null;
       (m.teams || []).forEach((t, i) => (t.players || []).forEach(p => { if (p.profileId === who.id) { me = p; team = i; } }));
       if (!me) continue;
-      games.push({ id: m.matchId, s, e, map: m.mapName, civ: me.civName, won: me.won, team,
+      games.push({ id: m.matchId, s, e, lb: m.leaderboardId || m.leaderboard, map: m.mapName, civ: me.civName, won: me.won, team,
         mates: (m.teams[team].players || []).filter(p => p.profileId > 0 && p.profileId !== who.id).map(p => [p.profileId, p.name]) });
     }
     games.sort((x, y) => x.s - y.s);
@@ -286,8 +286,108 @@ th{font-size:11px;color:var(--text2);}
     </table></div></div>`;
   }
 
+  // ---- habits, read from replays only when asked for ----
+  const REPLAYS = 6, TRIES = 14;
+  const secs = t => { const p = String(t).split(':').map(Number); return p[0] * 3600 + p[1] * 60 + p[2]; };
+  const median = v => { const s = [...v].sort((x, y) => x - y), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : null; };
+  const LADDER = { rm_1v1_console: 'console ranked 1v1', rm_team_console: 'console ranked team', rm_1v1: 'PC ranked 1v1', rm_team: 'PC ranked team', ew_1v1: 'PC Empire Wars 1v1', ew_team: 'PC Empire Wars team', ew_1v1_console: 'console Empire Wars 1v1', ew_team_console: 'console Empire Wars team' };
+
+  // the same ladder and map for both where there is one, since both change how a game opens
+  function sameGames(A, B) {
+    const usable = d => d.games.filter(g => LADDER[g.lb] && g.e - g.s > 8 * 60000).reverse();
+    const xa = usable(A), xb = usable(B);
+    for (const key of [g => g.lb + '|' + g.map, g => g.lb]) {
+      const count = list => list.reduce((c, g) => c.set(key(g), (c.get(key(g)) || 0) + 1), new Map());
+      const ca = count(xa), cb = count(xb);
+      const best = [...ca.keys()].filter(k => cb.has(k)).map(k => [k, Math.min(ca.get(k), cb.get(k))]).sort((x, y) => y[1] - x[1])[0];
+      if (best && best[1] >= 3) {
+        const [lb, map] = best[0].split('|');
+        return { a: xa.filter(g => key(g) === best[0]), b: xb.filter(g => key(g) === best[0]), note: `${LADDER[lb]} games${map ? ' on ' + map : ''}`, sameMap: !!map, sameLadder: true };
+      }
+    }
+    return { a: xa, b: xb, note: 'their latest ranked games', sameMap: false, sameLadder: false };
+  }
+
+  async function analysis(id) {
+    for (let k = 0; k < 3; k++) {
+      const r = await fetch(`${API}/matches/${id}/analysis?language=en`).catch(() => null);
+      if (r && r.ok) return r.json().catch(() => null);
+      if (!r || r.status !== 429) return null;
+      await wait(1000 * (Number(r.headers.get('Retry-After')) || 10));
+    }
+    return null;
+  }
+
+  function habitsOf(a, pid) {
+    const p = (a && a.players || []).find(x => x.profileId === pid);
+    if (!p || !p.eapm) return null;
+    const built = p.queuedBuildings || [], house = built.find(x => x.unit === 'House');
+    const tc = (p.objects || []).find(o => o.name === 'Town Center');
+    const age = {}; for (const u of p.uptimes || []) age[u.age] = secs(u.timestamp) / 60;
+    const loom = (p.queuedTechs || []).find(t => t.unit === 'Loom');
+    const perMin = p.eapmPerMinute || {};
+    return {
+      eapm: p.eapm,
+      early: Array.from({ length: 10 }, (_, i) => perMin[i] || 0).reduce((s, v) => s + v, 0) / 10,
+      houseAt: house ? secs(house.timestamp) : null,
+      houseFar: house && tc ? Math.hypot(house.position.x - tc.position.x, house.position.y - tc.position.y) : null,
+      vills: (p.queuedUnits || []).filter(q => q.unit === 'Villager' && secs(q.timestamp) < 10).reduce((s, q) => s + (q.amount || 1), 0),
+      built: built.filter(x => secs(x.timestamp) < 300).length,
+      loom: loom ? secs(loom.timestamp) / 60 : null,
+      feudal: age.feudal_age || null,
+      castle: age.castle_age || null,
+    };
+  }
+
+  const HABITS = [['eapm', 'eAPM (actions per minute that did something)', 0], ['early', 'eAPM, first 10 minutes', 0], ['vills', 'Villagers queued in the first 10 seconds', 0],
+    ['houseAt', 'First house placed (seconds)', 1], ['houseFar', 'First house, tiles from the Town Center', 1], ['built', 'Buildings in the first 5 minutes', 0],
+    ['loom', 'Loom started (minutes)', 1], ['feudal', 'Feudal Age reached (minutes)', 1], ['castle', 'Castle Age reached (minutes)', 1]];
+
+  function habitsCard(A, B, run) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `<h2>How they play</h2>
+      <p style="margin:0 0 12px;font-size:14px">eAPM and opening habits, read from ${REPLAYS} replays each.</p>
+      <button class="btn" type="button">Read their replays</button>
+      <p class="small">About 10 MB to download, and it takes half a minute or so.</p>`;
+    const button = card.querySelector('button'), line = card.querySelector('.small');
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      const pool = sameGames(A, B), got = [];
+      for (const [who, list] of [[A, pool.a], [B, pool.b]]) {
+        const rows = [];
+        for (const g of list.slice(0, TRIES)) {
+          if (rows.length >= REPLAYS || run !== current) break;
+          line.textContent = `Reading ${who.name}: replay ${rows.length + 1} of ${REPLAYS}…`;
+          const h = habitsOf(await analysis(g.id), who.id);
+          if (h) rows.push(h);
+          await wait(700);
+        }
+        got.push(rows);
+      }
+      if (run !== current) return;
+      const [ra, rb] = got;
+      if (ra.length < 3 || rb.length < 3) { line.textContent = `Not enough replays could be read (${ra.length} and ${rb.length}). Some are not available.`; button.disabled = false; return; }
+      let apart = 0;
+      const body = HABITS.map(([k, label, dp]) => {
+        const va = ra.map(r => r[k]).filter(v => v != null), vb = rb.map(r => r[k]).filter(v => v != null);
+        const show = v => v.length ? `<b>${median(v).toFixed(dp)}</b> <span style="color:var(--text2);font-size:11px">${Math.min(...v).toFixed(dp)}–${Math.max(...v).toFixed(dp)}</span>` : '–';
+        const differ = va.length >= 3 && vb.length >= 3 && (Math.min(...va) > Math.max(...vb) || Math.min(...vb) > Math.max(...va));
+        if (differ) apart++;
+        return `<tr${differ ? ' style="background:rgba(251,191,36,.1)"' : ''}><th>${label}${differ ? ' <span style="color:#fbbf24">· no overlap</span>' : ''}</th><td>${show(va)}</td><td>${show(vb)}</td></tr>`;
+      }).join('');
+      card.innerHTML = `<h2>How they play</h2>
+        <div class="scroll"><table><tr><th></th><th><span class="key ka"></span>${esc(A.name)}</th><th><span class="key kb"></span>${esc(B.name)}</th></tr>${body}</table></div>
+        <p class="verdict">${apart ? `${apart} of ${HABITS.length} do not overlap at all.` : 'None of these is clearly different.'}</p>
+        <p class="small">Middle value, then lowest to highest, from ${ra.length} and ${rb.length} of ${esc(pool.note)}.${pool.sameLadder ? '' : ' They share no ladder, so these are not a fair comparison.'}${pool.sameMap ? '' : ' Maps differ, which changes opening and age-up times.'} Plenty of unrelated players look alike here, so differences tell you more than likenesses.</p>`;
+    });
+    return card;
+  }
+
+  let current = 0;
   async function compare() {
     if (!(picked.a && picked.b)) return;
+    const run = ++current;
     $('go').disabled = true; $('out').innerHTML = '';
     try {
       const A = await load(picked.a), B = await load(picked.b);
@@ -295,6 +395,7 @@ th{font-size:11px;color:var(--text2);}
       await wait(20);
       $('out').innerHTML = overlapCard(A, B, overlapTest(A, B)) + togetherCard(A, B) + (A.games.length && B.games.length ? hoursCard(A, B) + factsCard(A, B) : '');
       $('status').textContent = '';
+      if (A.games.length && B.games.length) $('out').insertBefore(habitsCard(A, B, run), $('out').children[1] || null);
       if (window.tagImposters) window.tagImposters($('out'));
       const u = new URL(location.href); u.searchParams.set('a', A.id); u.searchParams.set('b', B.id); u.searchParams.delete('new'); history.replaceState(null, '', u);
     } catch (err) { $('status').textContent = err.message || 'Something went wrong. Try again.'; }
