@@ -457,7 +457,7 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
   // Stage 1 ranks by matches played, then match wins. Locked into the Gold League: a player has played all their matches
   // and at most 3 teammates can still finish with as many wins (a tie on both is counted against the player).
   const MATCHES = 8;
-  // places set by hand, over the ranking rule: [this player, sits above this player]. Same list in .github/scripts/coc-standings.js.
+  // decided by tiebreaker: [winner, sits above this player]. PoP beat Not a theist 2-0. Not a Stage 1 match, so it is not in STAGE1. Same list in .github/scripts/coc-standings.js.
   const PLACED_ABOVE = [['Prince of persia', 'Not a theist']];
   const locked = list => {
     const out = new Set();
@@ -487,7 +487,7 @@ const winnerOf = (m, bo) => decided(m, bo) ? (m[2] > m[3] ? m[0] : m[1]) : null;
   note.innerHTML = 'The dashed line is the cut: above it goes to the <b>Gold League</b>, below it to the <b>Silver League</b>. ' +
     '<span class="lock-key">Green rows</span> have locked a Gold League place: they have played all their matches and no more than three teammates can still finish with as many wins. ' +
     (lockedNames.length ? 'Locked so far: <b>' + lockedNames.map(esc).join(', ') + '</b>. ' : 'Nobody has locked a place yet. ') +
-    'Ranking is by matches played, then match wins, then individual games won. Players level on all three are listed by game difference, then name, as a placeholder. Prince of persia is placed above Not a theist.';
+    'Ranking is by matches played, then match wins, then individual games won. Players level on all three are listed by game difference, then name, as a placeholder. Tiebreaker: Prince of persia beat Not a theist 2-0, so ranks above.';
   document.getElementById('s1-tables').after(note);
 
   // grid
