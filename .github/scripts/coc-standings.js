@@ -171,7 +171,7 @@ function picture(d) {
   <div class="bar"><i style="width:${total ? Math.round(100 * played / total) : 0}%"></i></div>
   ${body}
   ${finals.length ? `<section class="nw"><h2>Finals</h2>${finals.map(([label, m]) => `<div class="final">${label}: <b>${esc(m[0])}</b> ${m[2]}–${m[3]} <b>${esc(m[1])}</b></div>`).join('')}</section>` : ''}
-  <div class="legend">${stage1 ? '<span>Ranked by matches played, then wins, then games won</span>' : ''}<span><i style="background:#4ade80"></i>Won</span><span><i style="background:#f87171"></i>Lost</span><span><i style="background:#3A3128"></i>Still to play</span></div>
+  <div class="legend">${stage1 ? '<span>Ranked by matches played, then wins, then games won</span><span>Prince of persia is placed above Not a theist</span>' : ''}<span><i style="background:#4ade80"></i>Won</span><span><i style="background:#f87171"></i>Lost</span><span><i style="background:#3A3128"></i>Still to play</span></div>
   <div class="url">aoe2autoscout.com/clash.html</div>
 </div>
 </body></html>`;
