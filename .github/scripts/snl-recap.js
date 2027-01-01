@@ -30,7 +30,15 @@ async function getJson(url) {
   }
 }
 
+// never let an error print the address
+async function discord(options) {
+  try { return await fetch(env.WEBHOOK, options); }
+  catch (e) { throw new Error('The saved webhook is not a working address.'); }
+}
+
 async function main() {
+  // asking for a webhook's details posts nothing, and shows whether the saved address is right
+  if (preview && env.WEBHOOK) console.log(`Webhook check: Discord answered ${(await discord()).status} (200 means it is good).`);
   const night = await getJson(`${WORKER}/snl?night=${nightAsked}`);
   if (night.night !== nightAsked) throw new Error(`${nightAsked} is not a Saturday that can be read yet`);
   const from = Date.parse(night.start), to = Date.parse(night.end), now = Date.now();
@@ -125,7 +133,7 @@ async function main() {
   console.log('--- message ---\n' + content + '\n---------------');
   if (preview) return console.log('Preview only: nothing posted.');
   if (!env.WEBHOOK) throw new Error('No webhook: add the repo secret SNL_DISCORD_WEBHOOK.');
-  const r = await fetch(env.WEBHOOK, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content, allowed_mentions: { parse: [] } }) });
+  const r = await discord({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content, allowed_mentions: { parse: [] } }) });
   if (!r.ok) throw new Error(`Discord answered ${r.status}`);   // never print the address
   console.log('Posted.');
 }
