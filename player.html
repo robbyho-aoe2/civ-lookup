@@ -1426,12 +1426,13 @@ function render(content, entry, player) {
       <h2>Known Alts</h2>
       <p class="desc">${LIKELY_ALTS[entry.profileId] ? `${escapeHtml(entry.name)} is likely, but not confirmed, to also play under ${altGroup.length > 2 ? 'these accounts' : 'this account'}.${altCaseLink}` : `${escapeHtml(entry.name)} is confirmed to also play under ${altGroup.length > 2 ? 'these accounts' : 'this account'}.` + (altGroup.some(id => id !== entry.profileId && LIKELY_ALTS[id]) ? ` Accounts marked “Unconfirmed but likely” are probable, not confirmed.${altCaseLink}` : '')}${altNote ? ' ' + escapeHtml(altNote) : ''}</p>
       <div class="similar-players" id="alts-players"></div>
+      <p class="desc" style="margin:10px 0 0">Check for yourself: ${altGroup.filter(id => id !== entry.profileId).map(id => `<a style="color:var(--amberL)" href="compare.html?a=${Number(entry.profileId)}&b=${id}">compare with ${escapeHtml((ALL_TRACKED.find(x => x.profileId === id) || {}).name || '#' + id)}</a>`).join(' · ')}</p>
     </div>` : '';
 
   const imposterEntry = findImposterEntry(entry.profileId);
   const imposterReal = imposterEntry ? ALL_TRACKED.find(p => p.profileId === imposterEntry.impersonating) : null;
   const imposterHintHtml = imposterEntry
-    ? `<div class="imposter-hint">⚠ Flagged as a possible impersonator of <a href="player.html?id=${imposterEntry.impersonating}">${escapeHtml(imposterReal ? imposterReal.name : (imposterEntry.realName || '#' + imposterEntry.impersonating))}</a> — not confirmed to be the same real person. ${escapeHtml(imposterEntry.note)}</div>`
+    ? `<div class="imposter-hint">⚠ Flagged as a possible impersonator of <a href="player.html?id=${imposterEntry.impersonating}">${escapeHtml(imposterReal ? imposterReal.name : (imposterEntry.realName || '#' + imposterEntry.impersonating))}</a> — not confirmed to be the same real person. ${escapeHtml(imposterEntry.note)} <a href="compare.html?a=${Number(entry.profileId)}&b=${imposterEntry.impersonating}">Compare the two</a></div>`
     : '';
 
   const impersonators = findImpersonators(entry.profileId);
@@ -1441,7 +1442,7 @@ function render(content, entry, player) {
     return `<a href="player.html?id=${e.id}">${escapeHtml(name)}</a>`;
   }).join(', ');
   const impersonatorsHintHtml = impersonators.length
-    ? `<div class="imposter-hint">⚠ ${impersonatorLinks} ${impersonators.length > 1 ? 'are NOT' : 'is NOT'} ${escapeHtml(entry.name)} — just a near-identical name. Flagged as a possible impersonator, not confirmed to be the same real person.</div>`
+    ? `<div class="imposter-hint">⚠ ${impersonatorLinks} ${impersonators.length > 1 ? 'are NOT' : 'is NOT'} ${escapeHtml(entry.name)} — just a near-identical name. Flagged as a possible impersonator, not confirmed to be the same real person. ${impersonators.map(e => `<a href="compare.html?a=${Number(entry.profileId)}&b=${e.id}">Compare${impersonators.length > 1 ? ' with ' + escapeHtml((ALL_TRACKED.find(x => x.profileId === e.id) || {}).name || '#' + e.id) : ' the two'}</a>`).join(' · ')}</div>`
     : '';
 
   // Possible (unconfirmed, unmerged) alts: shown on the flagged account and on the account/group it may belong to.
@@ -1492,6 +1493,7 @@ function render(content, entry, player) {
           <div class="player-name">${entry.countryIcon ? `<span class="country-flag" data-country="${escapeHtml(entry.countryName || '')}">${entry.countryIcon}</span> ` : ''}${escapeHtml(entry.name)}${typeof impTag === 'function' ? impTag(entry.profileId) : ''}</div>
           <div id="chl-hero"></div>
           <div class="player-badges" id="player-badges"></div>
+          <div style="margin-top:8px;font-size:12px;text-align:center"><a style="color:var(--amberL);text-decoration:none;font-weight:600" href="compare.html?a=${Number(entry.profileId)}">🔍 Compare with another account</a></div>
         </div>
         ${updatedNoteHtml}
       </div>
