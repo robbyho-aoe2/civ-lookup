@@ -23,6 +23,9 @@
     return null;
   }
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // which ladder a found game is on, in words (the feed sometimes sends a game with no details at all)
+  const LADDERS = { rm_1v1: 'PC ranked', rm_team: 'PC ranked', ew_1v1: 'PC Empire Wars', ew_team: 'PC Empire Wars', rm_1v1_console: 'Console ranked', rm_team_console: 'Console ranked' };
+  const ladderName = lb => (!lb ? 'details not sent' : LADDERS[lb] || (/^qp_vs_ai/.test(lb) ? 'against AI' : /^qp_/.test(lb) ? 'Quick play' : ''));
   const waited = since => { const s = Math.max(0, Math.floor((Date.now() - Date.parse(since)) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
   function styles() {
@@ -55,6 +58,7 @@
   // line from the player's profile. opt.note(): line under the heading. opt.empty(): text when nobody is searching.
   // opt.max: most cards to draw (found games first). opt.perCard: most names on a card, the rest counted as "+2".
   // opt.plain: team ratings as a bare number, for narrow cards that already say it is a team game.
+  // opt.ladderTag: say which ladder a found game is on. opt.started(ids): these players' game has just started.
   // opt.games(): the matches the page already knows about. The feed does not always say that a player left the queue, so a
   // search (or found game) is dropped once one of those shows the player in a game that began after it.
   function create(box, opt) {
@@ -82,6 +86,7 @@
       if (e.type === 'queueingRemoved') {
         // a cancelled game (someone dodged): the others go back into the queue, but the feed rarely says so, so keep them listed a while
         const was = entries.get(d.id);
+        if (was && d.reason === 'started' && opt.started) opt.started((was.players || []).map(p => p.profileId));
         if (was && was.status === 'matched' && d.reason === 'cancelled') entries.set(d.id, Object.assign(was, { status: 'cancelled', seen: Date.now() }));
         else entries.delete(d.id);
         return;
@@ -92,10 +97,10 @@
     }
 
     // team rating for a group, 1v1 for someone alone; console ladders for a console player, PC ladders otherwise
-    function fromProfile(id, party) {
+    function fromProfile(id, party, game) {   // game: the ladder of a found game, when known
       const l = ladders(id, draw);
       if (!l) return '';
-      const con = 'rm_1v1_console' in l || 'rm_team_console' in l;
+      const con = /_console$/.test(game || '') || (!/^(rm|ew)_(1v1|team)$/.test(game || '') && ('rm_1v1_console' in l || 'rm_team_console' in l));
       return ratingText(l[(party ? 'rm_team' : 'rm_1v1') + (con ? '_console' : '')], party);
     }
     const playerLine = (p, split) => `<div class="q-p${split ? ' split' : ''}">${p.icon || ''}<a href="player.html?id=${Number(p.id)}">${esc(p.name)}</a><em>${esc(p.text || '')}${p.tag || ''}</em></div>`;
@@ -139,11 +144,11 @@
     function gameRow(x) {
           const team = x.players.length > 2 || /team/.test(x.leaderboard || '');
           const players = x.players.filter(p => !opt.perCard || x.players.length === 2 || opt.keep(p)).sort((a, b) => a.team - b.team).map(p => {
-            const base = opt.player(p, team, () => '');   // the game carries its own ratings, so no profile look-up here
+            const base = opt.player(p, team, () => (p.rating > 0 ? '' : fromProfile(p.profileId, team, x.leaderboard)));   // look up only what the game did not send
             const text = p.rating > 0 ? (base.mine && /^you/.test(base.text || '') ? 'you · ' : '') + (team && opt.plain ? p.rating : ratingText(p.rating, team)) : base.text;
             return Object.assign({ id: p.profileId, name: p.name, side: p.team }, base, { text });
           });
-          return Object.assign({ map: x.mapName, team, players, ids: x.players.map(p => p.profileId), at: x.seen }, flags(players));
+          return Object.assign({ map: x.mapName, ladder: opt.ladderTag ? ladderName(x.leaderboard) : '', team, players, ids: x.players.map(p => p.profileId), at: x.seen }, flags(players));
     }
     function searchRows(taken, games) {
       return [...entries.values()]
@@ -162,7 +167,7 @@
       const max = opt.max || Infinity;
       const foundHtml = found.slice(0, max).map(r => `<div class="q-row found${r.mine ? ' mine' : ''}"><div class="q-who">` +
         cardLines(r.players, true) +
-        `</div><div class="q-side"><span class="q-found">Game found</span><span class="q-tag">${esc([r.map, r.team ? 'Team game' : '1v1'].filter(Boolean).join(' · '))}</span></div></div>`).join('');
+        `</div><div class="q-side"><span class="q-found">Game found</span><span class="q-tag">${esc([r.map, r.team ? 'Team game' : '1v1', r.ladder].filter(Boolean).join(' · '))}</span></div></div>`).join('');
       const againHtml = again.slice(0, Math.max(0, max - found.length)).map(r => `<div class="q-row cancelled${r.mine ? ' mine' : ''}"><div class="q-who">` +
         cardLines(r.players, true) +
         `</div><div class="q-side"><span class="q-tag">Game cancelled</span><span class="q-time" data-since="${new Date(r.at).toISOString()}" title="Time since the game was cancelled">${waited(new Date(r.at).toISOString())}</span><span class="q-tag">May be searching</span></div></div>`).join('');
