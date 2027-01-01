@@ -33,6 +33,8 @@ const line = ({ bo, m }) => {
 
 // Same order as the tables on the page. Stage 1 (qualifying): matches played, match wins, games won. Leagues: match wins, matches played.
 // Then game difference and name in both.
+// Places set by hand, over the ranking rule: [this player, sits above this player]. Same list in clash.html.
+const PLACED_ABOVE = [['Prince of persia', 'Not a theist']];
 function table(players, matches, bo, stage1) {
   const s = new Map(players.map(n => [n, { n, w: 0, l: 0, gw: 0, gl: 0, played: 0 }]));
   matches.forEach(m => {
@@ -44,7 +46,12 @@ function table(players, matches, bo, stage1) {
       if (decided(m, bo)) { p.played++; if (mine > theirs) p.w++; else p.l++; }
     });
   });
-  return [...s.values()].sort((x, y) => (stage1 ? y.played - x.played || y.w - x.w || y.gw - x.gw : y.w - x.w || y.played - x.played) || (y.gw - y.gl) - (x.gw - x.gl) || x.n.localeCompare(y.n));
+  const rows = [...s.values()].sort((x, y) => (stage1 ? y.played - x.played || y.w - x.w || y.gw - x.gw : y.w - x.w || y.played - x.played) || (y.gw - y.gl) - (x.gw - x.gl) || x.n.localeCompare(y.n));
+  if (stage1) PLACED_ABOVE.forEach(([up, under]) => {
+    const i = rows.findIndex(r => r.n === up), j = rows.findIndex(r => r.n === under);
+    if (j >= 0 && i > j) rows.splice(j, 0, rows.splice(i, 1)[0]);
+  });
+  return rows;
 }
 
 function block(title, rows, { cut, locked = new Set() } = {}) {
@@ -237,7 +244,7 @@ function message(d, fresh) {
       const rows = table(list, d.STAGE1, 3, true);
       parts.push(block(name, rows, { cut: 4, locked: lockedSet(rows) }));
     });
-    parts.push('Top four of each side go to the Gold League, ranked by matches played, then wins, then games won. ✓ = Gold League place locked.');
+    parts.push('Top four of each side go to the Gold League, ranked by matches played, then wins, then games won. Prince of persia is placed above Not a theist. ✓ = Gold League place locked.');
   }
   parts.push('<https://aoe2autoscout.com/clash.html>');
   return parts.join('\n\n');
