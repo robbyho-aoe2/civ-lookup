@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Compare two accounts — AoE2 Auto Scout</title>
+<style>
+:root{--bg:#100E0C;--surf:#17130F;--surf2:#1F1A15;--border:#241F1A;--border2:#362E24;--amber:#3F9B72;--amberL:#5FB88C;
+  --text:#EDE8DD;--text2:#8F8578;--a:#338ced;--b:#e76624;--radius:9px;}
+*{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;}
+.wrap{max-width:900px;margin:0 auto;padding:28px 16px 60px;}
+header h1{font-size:22px;margin:0 0 4px;}
+header p{font-size:13px;color:var(--text2);margin:0 0 16px;line-height:1.6;}
+.page-tabs{display:flex;gap:6px;margin:0 0 22px;border-bottom:1px solid var(--border);flex-wrap:wrap;}
+.page-tabs a{padding:10px 14px;font-size:13px;font-weight:600;color:var(--text2);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;}
+.card{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:18px;margin-bottom:18px;min-width:0;}
+.card h2{font-size:15px;margin:0 0 10px;color:var(--amberL);}
+.small{font-size:12px;color:var(--text2);line-height:1.6;margin:8px 0 0;}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}
+input{font:inherit;font-size:16px;height:40px;padding:0 12px;background:var(--bg);border:1px solid var(--border2);border-radius:var(--radius);color:var(--text);width:100%;min-width:0;}
+.btn{font:inherit;font-size:14px;font-weight:700;padding:11px 22px;border-radius:24px;border:1px solid var(--amber);background:var(--amber);color:#08130e;cursor:pointer;}
+.btn:disabled{opacity:.5;cursor:default;}
+.hits{display:flex;flex-direction:column;gap:6px;margin-top:8px;}
+.hit{font:inherit;font-size:13px;text-align:left;padding:7px 10px;border-radius:var(--radius);border:1px solid var(--border2);background:var(--surf2);color:var(--text);cursor:pointer;}
+.hit span{color:var(--text2);font-size:11px;margin-left:6px;}
+.picked{margin-top:8px;font-size:13px;}
+.picked b{font-size:15px;}
+.key{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;}
+.ka{background:var(--a);}.kb{background:var(--b);}
+.bars{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px;}
+.bars .lab{width:130px;flex:none;color:var(--text2);font-size:12px;}
+.bars .track{flex:1;min-width:0;display:flex;align-items:center;gap:8px;}
+.bar{height:14px;border-radius:0 4px 4px 0;min-width:2px;}
+.verdict{font-size:14px;line-height:1.6;margin:12px 0 0;}
+.scroll{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;}
+th,td{padding:7px 6px;text-align:left;border-bottom:1px solid var(--border2);vertical-align:top;}
+th{font-size:11px;color:var(--text2);}
+.hours{display:grid;grid-template-columns:62px repeat(2,minmax(0,1fr));gap:3px 10px;align-items:center;font-size:12px;color:var(--text2);}
+.hours .c{display:flex;align-items:center;gap:6px;min-width:0;}
+.hours .bar{height:10px;}
+#status{font-size:13px;color:var(--text2);margin:0 0 14px;}
+@media (max-width:560px){.two{grid-template-columns:minmax(0,1fr);}.bars .lab{width:92px;}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🔍 Compare two accounts</h1>
+    <p>Were two accounts ever on at once, and do they play alike?</p>
+  </header>
+  <nav class="page-tabs">
+    <a href="index.html">🏠 Auto Scout</a>
+    <a href="console-live.html">🎮 Console Live</a>
+    <a href="player.html">🔎 Player Spotlight</a>
+    <a href="snl.html">🌙 SNL</a>
+    <a href="clash.html">⚔️ Clash of Continents</a>
+    <a href="quiz.html">🧠 Quiz</a>
+    <a href="insights.html">📊 Console Insights</a>
+    <a href="leaderboard.html">🏆 Leaderboard</a>
+    <a href="civ-insights.html">🧮 Civ Insights</a>
+    <a href="ccl.html">CCL</a>
+    <a href="podcast.html">🎙️ Podcast</a>
+    <a href="build-order.html">🛠️ Build Order</a>
+    <a href="investigations.html">🕵️ Investigations</a>
+    <a href="archive.html">🗄️ Archive</a>
+  </nav>
+  <script src="site-mode.js?v=1"></script>
+
+  <div class="card" id="closed" hidden><p style="margin:0">This page isn't open yet.</p></div>
+
+  <div id="tool" hidden>
+    <div class="card">
+      <div class="two">
+        <div>
+          <h2><span class="key ka"></span>First account</h2>
+          <input id="qa" type="search" placeholder="Gamertag or profile number" autocomplete="off" aria-label="First account">
+          <div class="hits" id="hits-a"></div>
+          <div class="picked" id="picked-a"></div>
+        </div>
+        <div>
+          <h2><span class="key kb"></span>Second account</h2>
+          <input id="qb" type="search" placeholder="Gamertag or profile number" autocomplete="off" aria-label="Second account">
+          <div class="hits" id="hits-b"></div>
+          <div class="picked" id="picked-b"></div>
+        </div>
+      </div>
+      <p style="margin:14px 0 0"><button class="btn" id="go" type="button" disabled>Compare</button></p>
+      <p class="small">Looks at each account's last 500 games.</p>
+    </div>
+
+    <p id="status" aria-live="polite"></p>
+    <div id="out"></div>
+
+    <p class="small">This shows how two accounts have behaved. It can't tell you who is holding the controller, so please don't accuse anyone from it.</p>
+    <p class="small">Game data from <a style="color:var(--amberL)" href="https://www.aoe2companion.com" target="_blank" rel="noopener">AoE2 Companion</a>.</p>
+  </div>
+</div>
+
+<script src="imposters.js?v=24"></script>
+<script src="/visit-count.js"></script>
+<script data-goatcounter="https://robbyho.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  if (!(window.SiteMode && window.SiteMode.preview)) { $('closed').hidden = false; return; }
+  $('tool').hidden = false;
+
+  const API = 'https://data.aoe2companion.com/api';
+  const PAGES = 10, DAY = 86400000;
+  const picked = { a: null, b: null };
+  const cache = new Map();
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const pct = (n, d) => (d ? Math.round(100 * n / d) : 0);
+  const date = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+  async function getJson(url) {
+    for (let k = 0; k < 4; k++) {
+      const r = await fetch(url).catch(() => null);
+      if (r && r.ok) return r.json();
+      if (r && r.status === 404) return null;
+      await wait(2000 * (k + 1));
+    }
+    throw new Error('AoE2 Companion did not answer. Try again in a minute.');
+  }
+
+  // ---- picking the two accounts ----
+  function pick(side, id, name) {
+    picked[side] = { id: Number(id), name };
+    $('hits-' + side).innerHTML = '';
+    $('q' + side).value = name;
+    $('picked-' + side).innerHTML = `<b>${esc(name)}</b> <a style="color:var(--amberL);font-size:12px" href="player.html?id=${Number(id)}">player page</a>`;
+    $('go').disabled = !(picked.a && picked.b && picked.a.id !== picked.b.id);
+    if (window.tagImposters) window.tagImposters($('picked-' + side));
+  }
+  for (const side of ['a', 'b']) {
+    let timer = null, asked = '';
+    $('q' + side).addEventListener('input', e => {
+      const q = e.target.value.trim();
+      picked[side] = null; $('picked-' + side).innerHTML = ''; $('go').disabled = true;
+      clearTimeout(timer);
+      if (q.length < 3) { $('hits-' + side).innerHTML = ''; return; }
+      timer = setTimeout(async () => {
+        asked = q;
+        let list = [];
+        try {
+          if (/^\d{4,}$/.test(q)) { const p = await getJson(`${API}/profiles/${q}?language=en`); if (p && p.name) list = [p]; }
+          else list = ((await getJson(`${API}/profiles?search=${encodeURIComponent(q)}`)) || {}).profiles || [];
+        } catch (err) { $('status').textContent = err.message; return; }
+        if (asked !== q || $('q' + side).value.trim() !== q) return;
+        $('hits-' + side).innerHTML = list.slice(0, 6).map(p =>
+          `<button class="hit" type="button" data-id="${Number(p.profileId)}" data-name="${esc(p.name)}">${esc(p.name)}<span>${esc([p.platformName, p.games ? p.games + ' games' : ''].filter(Boolean).join(' · '))}</span></button>`).join('')
+          || '<span class="small">No player found.</span>';
+      }, 400);
+    });
+    $('hits-' + side).addEventListener('click', e => { const b = e.target.closest('.hit'); if (b) pick(side, b.dataset.id, b.dataset.name); });
+  }
+
+  // ---- loading ----
+  async function load(who) {
+    if (cache.has(who.id)) return cache.get(who.id);
+    const profile = await getJson(`${API}/profiles/${who.id}?language=en`);
+    const matches = [], seen = new Set();
+    let capped = false;
+    for (let page = 1; ; page++) {
+      if (page > PAGES) { capped = true; break; }
+      $('status').textContent = `Loading ${who.name}: ${matches.length} games…`;
+      const list = ((await getJson(`${API}/matches?profile_ids=${who.id}&page=${page}&per_page=50`)) || {}).matches || [];
+      let fresh = 0;
+      for (const m of list) if (!seen.has(m.matchId)) { seen.add(m.matchId); matches.push(m); fresh++; }
+      if (!fresh || list.length < 20) break;
+      await wait(250);
+    }
+    const games = [];
+    for (const m of matches) {
+      const s = Date.parse(m.started);
+      if (!s) continue;
+      const e = m.finished ? Date.parse(m.finished) : Math.min(Date.now(), s + 30 * 60000);
+      let me = null, team = null;
+      (m.teams || []).forEach((t, i) => (t.players || []).forEach(p => { if (p.profileId === who.id) { me = p; team = i; } }));
+      if (!me) continue;
+      games.push({ id: m.matchId, s, e, map: m.mapName, civ: me.civName, won: me.won, team,
+        mates: (m.teams[team].players || []).filter(p => p.profileId > 0 && p.profileId !== who.id).map(p => [p.profileId, p.name]) });
+    }
+    games.sort((x, y) => x.s - y.s);
+    const data = { id: who.id, name: (profile && profile.name) || who.name, profile, games, capped };
+    cache.set(who.id, data);
+    return data;
+  }
+
+  // ---- the overlap test ----
+  // How many of A's games ran while B was in a different game, and what the same count gives with B's games
+  // moved by whole days (same hours of the day, so only the day-to-day link between the two is broken).
+  function overlapTest(A, B) {
+    const shared = new Set(B.games.map(g => g.id));
+    const onlyA = A.games.filter(g => !shared.has(g.id));
+    const ids = new Set(A.games.map(g => g.id));
+    const onlyB = B.games.filter(g => !ids.has(g.id));
+    if (!A.games.length || !B.games.length) return { none: true };
+    const lo = Math.max(A.games[0].s, B.games[0].s), hi = Math.min(A.games[A.games.length - 1].e, B.games[B.games.length - 1].e);
+    const days = Math.ceil((hi - lo) / DAY);
+    const xs = onlyA.filter(g => g.s >= lo && g.s <= hi), ys = onlyB.filter(g => g.s >= lo && g.s <= hi);
+    if (hi <= lo || days < 14 || xs.length < 20 || ys.length < 20) return { short: true, lo, hi, days: Math.max(0, days), nA: xs.length, nB: ys.length };
+    const span = days * DAY;
+    const count = shift => {
+      const moved = shift ? ys.map(g => { const s = lo + (((g.s - lo + shift * DAY) % span) + span) % span; return { s, e: s + (g.e - g.s) }; }) : ys;
+      let n = 0;
+      for (const x of xs) for (const y of moved) if (Math.min(x.e, y.e) - Math.max(x.s, y.s) > 120000) { n++; break; }
+      return n;
+    };
+    const shifts = [];
+    if (days >= 29) for (let d = -14; d <= 14; d++) { if (d) shifts.push(d); }
+    else for (let d = 1; d < days; d++) shifts.push(d);
+    const runs = shifts.map(count).sort((x, y) => x - y);
+    return { real: count(0), expected: runs[Math.floor(runs.length / 2)], min: runs[0], max: runs[runs.length - 1], runs: runs.length, lo, hi, nA: xs.length, nB: ys.length };
+  }
+
+  function verdict(t) {
+    if (t.expected < 5) return `Chance alone would give only about ${t.expected}, which is too few to judge.`;
+    if (t.real < t.min && t.real <= t.expected * 0.4) return 'Much rarer than chance. That fits one person switching between the two, or two people who share a setup and take turns. It does not prove either.';
+    if (t.real < t.min) return 'A bit rarer than chance, but not by enough to mean much.';
+    if (t.real > t.max) return 'More often than chance. They tend to be on together, which points to two separate people.';
+    return 'About what chance gives. Nothing here suggests the two are one person.';
+  }
+
+  // ---- drawing ----
+  const bars = (label, value, max, cls) => `<div class="bars"><span class="lab">${label}</span><span class="track"><span class="bar ${cls}" style="width:${max ? Math.max(0.5, 80 * value / max) : 0.5}%"></span>${value}</span></div>`;
+
+  function overlapCard(A, B, t) {
+    let body;
+    if (t.none) body = '<p class="verdict">One of these accounts has no games.</p>';
+    else if (t.short) body = `<p class="verdict">Not enough to test: the two need at least two weeks and 20 games each over the same stretch of time. ${t.hi > t.lo ? `They share ${t.days} days, with ${t.nA} and ${t.nB} games.` : 'They were never active over the same stretch.'}</p>
+      <p class="small">${esc(A.name)}: ${date(A.games[0].s)} to ${date(A.games[A.games.length - 1].s)}. ${esc(B.name)}: ${date(B.games[0].s)} to ${date(B.games[B.games.length - 1].s)}. Someone can switch accounts and never use both again, which this test can't see.</p>`;
+    else {
+      const max = Math.max(t.real, t.expected, 1);
+      body = bars('Happened', t.real, max, 'ka') + bars('Expected by chance', t.expected, max, 'kb') +
+        `<p class="verdict">${esc(verdict(t))}</p>
+         <p class="small">${date(t.lo)} to ${date(t.hi)}, ${t.nA} and ${t.nB} games. "Expected" is the middle result of ${t.runs} tries with one account's games moved by whole days; those ran from ${t.min} to ${t.max}.</p>`;
+    }
+    return `<div class="card"><h2>Times on at once, in separate games</h2>${body}</div>`;
+  }
+
+  function togetherCard(A, B) {
+    const other = new Map(B.games.map(g => [g.id, g]));
+    const both = A.games.filter(g => other.has(g.id));
+    const same = both.filter(g => other.get(g.id).team === g.team).length;
+    const mates = d => { const c = new Map(); for (const g of d.games) for (const [id, name] of g.mates) if (id !== A.id && id !== B.id) c.set(id, { name, n: ((c.get(id) || {}).n || 0) + 1 }); return c; };
+    const ma = mates(A), mb = mates(B);
+    const common = [...ma.keys()].filter(id => mb.has(id)).sort((x, y) => Math.min(ma.get(y).n, mb.get(y).n) - Math.min(ma.get(x).n, mb.get(x).n));
+    return `<div class="card"><h2>Each other and friends</h2>
+      <p style="margin:0;font-size:14px">In the same game ${both.length} time${both.length === 1 ? '' : 's'}${both.length ? ` (${same} as teammates, ${both.length - same} as opponents)` : ''}.</p>
+      ${both.length ? '<p class="small">Two accounts in one game need two devices.</p>' : ''}
+      <p style="margin:12px 0 0;font-size:14px">${common.length} teammate${common.length === 1 ? '' : 's'} in common.</p>
+      ${common.length ? `<div class="scroll"><table><tr><th>Teammate</th><th>With ${esc(A.name)}</th><th>With ${esc(B.name)}</th></tr>${common.slice(0, 6).map(id => `<tr><td><a style="color:var(--text)" href="player.html?id=${id}">${esc(ma.get(id).name)}</a></td><td>${ma.get(id).n}</td><td>${mb.get(id).n}</td></tr>`).join('')}</table></div>` : ''}</div>`;
+  }
+
+  function hoursCard(A, B) {
+    const hist = d => { const h = new Array(24).fill(0); for (const g of d.games) h[new Date(g.s).getHours()]++; return h.map(n => n / (d.games.length || 1)); };
+    const ha = hist(A), hb = hist(B);
+    const common = Math.round(100 * ha.reduce((s, v, i) => s + Math.min(v, hb[i]), 0));
+    const block = (h, i) => Math.round(100 * (h[i] + h[i + 1] + h[i + 2]));
+    const blocks = [0, 3, 6, 9, 12, 15, 18, 21];
+    const top = Math.max(1, ...blocks.map(i => Math.max(block(ha, i), block(hb, i))));
+    const cell = (v, cls) => `<div class="c"><span class="bar ${cls}" style="width:${75 * v / top}%"></span>${v}%</div>`;
+    const pad = n => String(n % 24).padStart(2, '0');
+    return `<div class="card"><h2>Hours they play (your time)</h2>
+      <div class="hours">${blocks.map(i => `<div>${pad(i)}–${pad(i + 3)}</div>${cell(block(ha, i), 'ka')}${cell(block(hb, i), 'kb')}`).join('')}</div>
+      <p class="verdict">${common}% of their hours line up.</p>
+      <p class="small">Unrelated players often share 60 to 80%, so a high number means little by itself. A low one is more telling.</p></div>`;
+  }
+
+  function factsCard(A, B) {
+    const top = (d, key) => { const c = {}; for (const g of d.games) if (g[key]) c[g[key]] = (c[g[key]] || 0) + 1; return Object.entries(c).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([k, n]) => `${esc(k)} ${pct(n, d.games.length)}%`).join('<br>') || '–'; };
+    const record = list => { const done = list.filter(g => g.won === true || g.won === false); return done.length ? `${pct(done.filter(g => g.won).length, done.length)}% of ${done.length}` : '–'; };
+    const names = { rm_1v1_console: '1v1 console', rm_team_console: 'Team console', rm_1v1: '1v1 PC', rm_team: 'Team PC' };
+    const ratings = d => ((d.profile && d.profile.leaderboards) || []).filter(l => names[l.leaderboardId]).map(l => `${names[l.leaderboardId]} ${l.rating}`).join('<br>') || '–';
+    const row = (label, f) => `<tr><th>${label}</th><td>${f(A)}</td><td>${f(B)}</td></tr>`;
+    return `<div class="card"><h2>Side by side</h2><div class="scroll"><table>
+      <tr><th></th><th><span class="key ka"></span>${esc(A.name)}</th><th><span class="key kb"></span>${esc(B.name)}</th></tr>
+      ${row('Games looked at', d => d.games.length + (d.capped ? ' (latest only)' : ''))}
+      ${row('Earliest of them', d => d.games.length ? date(d.games[0].s) : '–')}
+      ${row('Ratings now', ratings)}
+      ${row('Games won', d => record(d.games))}
+      ${row('First 20 games', d => d.capped ? 'not loaded' : record(d.games.slice(0, 20)))}
+      ${row('Civs', d => top(d, 'civ'))}
+      ${row('Maps', d => top(d, 'map'))}
+    </table></div></div>`;
+  }
+
+  async function compare() {
+    if (!(picked.a && picked.b)) return;
+    $('go').disabled = true; $('out').innerHTML = '';
+    try {
+      const A = await load(picked.a), B = await load(picked.b);
+      $('status').textContent = 'Comparing…';
+      await wait(20);
+      $('out').innerHTML = overlapCard(A, B, overlapTest(A, B)) + togetherCard(A, B) + (A.games.length && B.games.length ? hoursCard(A, B) + factsCard(A, B) : '');
+      $('status').textContent = '';
+      if (window.tagImposters) window.tagImposters($('out'));
+      const u = new URL(location.href); u.searchParams.set('a', A.id); u.searchParams.set('b', B.id); u.searchParams.delete('new'); history.replaceState(null, '', u);
+    } catch (err) { $('status').textContent = err.message || 'Something went wrong. Try again.'; }
+    $('go').disabled = false;
+  }
+  $('go').addEventListener('click', compare);
+
+  // a shared link names both accounts: ?a=<profile number>&b=<profile number>
+  (async () => {
+    const qs = new URLSearchParams(location.search), a = Number(qs.get('a')), b = Number(qs.get('b'));
+    if (!(a > 0 && b > 0)) return;
+    for (const [side, id] of [['a', a], ['b', b]]) {
+      const p = await getJson(`${API}/profiles/${id}?language=en`).catch(() => null);
+      if (p && p.name) pick(side, id, p.name);
+    }
+    compare();
+  })();
+})();
+</script>
+</body>
+</html>
