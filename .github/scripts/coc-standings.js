@@ -120,7 +120,7 @@ function picture(d) {
     const locked = sec.locks ? lockedSet(rows) : new Set();
     return `<section class="${sec.side}"><h2>${esc(sec.title)}</h2>
       <div class="cols"><span></span><span>Matches</span><span>Games</span><span>Left</span></div>
-      ${rows.map((r, i) => (sec.cut && sec.above && i === sec.cut ? `<div class="cut"><span>▲ ${sec.above} &nbsp;·&nbsp; ${sec.below} ▼</span></div>` : '') + playerRow(sec, r, i, locked.has(r.n))).join('')}
+      ${rows.map((r, i) => (sec.cut && sec.above && i === sec.cut && (stage1 || sec.matches.some(m => decided(m, sec.bo))) ? `<div class="cut"><span>▲ ${sec.above} &nbsp;·&nbsp; ${sec.below} ▼</span></div>` : '') + playerRow(sec, r, i, locked.has(r.n))).join('')}
     </section>`;
   }).join('');
   const finals = [...d.SEMIS.map(m => ['Semifinal', m, 5]), ...(d.FINAL ? [['Grand Final', d.FINAL, 7]] : [])];
