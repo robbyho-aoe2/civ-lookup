@@ -163,6 +163,7 @@ function picture(d) {
   .cut span { position: relative; top: -13px; background: #17130F; padding: 0 16px; font-size: 17px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #F2C865; }
   .final { font-size: 30px; padding: 16px 24px; border-top: 1px solid #2A231C; }
   .legend { display: flex; justify-content: center; gap: 30px; margin-top: 24px; font-size: 21px; color: #B9AF9F; }
+  .legend { flex-wrap: wrap; row-gap: 10px; } .legend .tie { flex-basis: 100%; text-align: center; }
   .legend i { display: inline-block; width: 30px; height: 10px; border-radius: 5px; margin-right: 8px; vertical-align: 2px; }
   .url { text-align: center; margin-top: 14px; font-size: 23px; color: #5FB88C; }
 </style></head><body><div id="card">
@@ -171,7 +172,7 @@ function picture(d) {
   <div class="bar"><i style="width:${total ? Math.round(100 * played / total) : 0}%"></i></div>
   ${body}
   ${finals.length ? `<section class="nw"><h2>Finals</h2>${finals.map(([label, m]) => `<div class="final">${label}: <b>${esc(m[0])}</b> ${m[2]}–${m[3]} <b>${esc(m[1])}</b></div>`).join('')}</section>` : ''}
-  <div class="legend">${stage1 ? '<span>Ranked by matches played, then wins, then games won</span><span>Tiebreaker: Prince of persia beat Not a theist 2-0</span>' : ''}<span><i style="background:#4ade80"></i>Won</span><span><i style="background:#f87171"></i>Lost</span><span><i style="background:#3A3128"></i>Still to play</span></div>
+  <div class="legend">${stage1 ? '<span>Ranked by matches played, then wins, then games won</span>' : ''}<span><i style="background:#4ade80"></i>Won</span><span><i style="background:#f87171"></i>Lost</span><span><i style="background:#3A3128"></i>Still to play</span>${stage1 ? '<span class="tie">Tiebreaker: Prince of persia beat Not a theist 2-0</span>' : ''}</div>
   <div class="url">aoe2autoscout.com/clash.html</div>
 </div>
 </body></html>`;
