@@ -24,10 +24,16 @@ input{font:inherit;font-size:16px;height:40px;padding:0 12px;background:var(--bg
 .hits{display:flex;flex-direction:column;gap:6px;margin-top:8px;}
 .hit{font:inherit;font-size:13px;text-align:left;padding:7px 10px;border-radius:var(--radius);border:1px solid var(--border2);background:var(--surf2);color:var(--text);cursor:pointer;}
 .hit span{color:var(--text2);font-size:11px;margin-left:6px;}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;}
-@media (max-width:560px){#pick .chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;}#pick .chip{flex:none;}}
-.chip{font:inherit;font-size:12px;font-weight:600;padding:7px 12px;border-radius:20px;border:1px solid var(--border2);background:var(--surf2);color:var(--text);cursor:pointer;}
-.chip.on{background:var(--amber);border-color:var(--amber);color:#08130e;}
+.controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin:0 0 8px;}
+.controls[hidden]{display:none;}
+.seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--border2);border-radius:18px;background:var(--surf2);}
+.seg button{font:inherit;font-size:12px;font-weight:600;padding:4px 12px;border:0;border-radius:15px;background:transparent;color:var(--text2);cursor:pointer;white-space:nowrap;}
+.seg button.on{background:var(--amber);color:#08130e;}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 10px;}
+.chip{font:inherit;font-size:11px;font-weight:600;padding:3px 9px;border-radius:14px;border:1px solid var(--border2);background:transparent;color:var(--text2);cursor:pointer;white-space:nowrap;}
+.chip.on{border-color:var(--amber);color:var(--amberL);background:var(--surf2);}
+.chip span{opacity:.6;margin-left:4px;font-weight:400;}
+@media (max-width:560px){#maps{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;}#maps .chip{flex:none;}}
 .head{display:flex;gap:14px;align-items:center;flex-wrap:wrap;}
 .overall{width:64px;height:64px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;flex:none;}
 .head .who{flex:1;min-width:180px;}
@@ -83,8 +89,11 @@ body.embed #tool{display:flow-root;}
       <div class="hits" id="hits"></div>
     </div>
     <p id="status" aria-live="polite"></p>
-    <div id="pick"></div>
-    <div class="chips" id="vs" hidden><button type="button" class="chip on" data-vs="all">Against all console players</button><button type="button" class="chip" data-vs="near">Against players near my rating</button></div>
+    <div class="controls" id="controls" hidden>
+      <div class="seg" id="ladder" role="group" aria-label="1v1 or team games"></div>
+      <div class="seg" id="vs" role="group" aria-label="Compared with"><button type="button" data-vs="all">All players</button><button type="button" data-vs="near">Near my rating</button></div>
+    </div>
+    <div class="chips" id="maps"></div>
     <div id="out"></div>
     <p class="small">Game data from <a style="color:var(--amberL)" href="https://www.aoe2companion.com" target="_blank" rel="noopener">AoE2 Companion</a>. Reading replays can take half a minute the first time.</p>
   </div>
@@ -220,9 +229,11 @@ body.embed #tool{display:flow-root;}
     return { v, pct: 100 * beaten / weight(theirs), mid: middle(theirs), norm };
   }
 
-  // key is 'all', or 'ladder|map'
+  // key is 'ladder' for all its maps, or 'ladder|map'
   function cardFor(key, games, read) {
-    const [lb, map] = key === 'all' ? [] : key.split('|');
+    const [lb, map] = key.split('|');
+    const day = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    const when = read.map(r => r.s);
     const done = games.filter(g => g.won === true || g.won === false).slice(0, 50);
     const winRate = done.length ? Math.round(100 * done.filter(g => g.won).length / done.length) : null;
     const rows = STATS.filter(s => baseline.keys.includes(s.key)).map(s => {
@@ -240,13 +251,12 @@ body.embed #tool{display:flow-root;}
       ? `<div class="row"><div class="g gn">–</div><div><div class="lab">${r.s.label}</div><div class="sub">Not enough to judge from these replays.</div></div><div></div></div>`
       : `<div class="row"><div class="g g${r.g}">${r.g}</div><div><div class="lab">${r.s.label}</div><div class="sub">${r.s.what}. Ahead of ${r.pct}%.</div></div>
            <div class="val">${r.s.shape(r.me)}<span>typical ${r.s.shape(r.mid)}</span></div><div class="meter" role="img" aria-label="Ahead of ${r.pct}%"><u></u><i style="left:${Math.min(98, Math.max(2, r.pct))}%"></i></div></div>`;
-    const ratings = Object.entries(LADDERS).filter(([l]) => player.ratings[l]).map(([l, name]) => `${name === '1v1' ? '1v1' : 'team'} ${player.ratings[l]}`).join(', ');
-    const title = key === 'all' ? `All maps · ${ratings}` : `${LADDERS[lb]} on ${esc(map)} · rated ${player.ratings[lb]}`;
+    const title = `${LADDERS[lb]}, ${map ? esc(map) : 'all maps'} · rated ${player.ratings[lb]}`;
 
     const near = vs === 'near', on = read.map(r => peers(r.lb, r.map, player.ratings[r.lb], vs)).filter(Boolean);
     const who = near ? 'console players rated near you' : 'console players of every rating, counted to match how many are at each on the ladder';
     let source;
-    if (key === 'all') {
+    if (!map) {
       const count = new Map();
       for (const r of read) count.set(r.map, (count.get(r.map) || 0) + 1);
       source = `From your ${read.length} latest readable replays (${[...count].sort((a, b) => b[1] - a[1]).map(([m, n]) => `${n} ${esc(m)}`).join(', ')}). Each game is measured against sampled ${who}, on its own map${on.some(n => n.anyMap) ? ' where enough were sampled' : ''}. "Typical" is the middle of those.`;
@@ -258,7 +268,8 @@ body.embed #tool{display:flow-root;}
         <div class="head">
           ${overall == null ? '' : `<div class="overall g${grade(overall)}" title="Average of the grades">${grade(overall)}</div>`}
           <div class="who"><b><a style="color:var(--text);text-decoration:none" href="player.html?id=${player.id}" target="_top">${esc(player.name)}</a></b>
-            <div class="sub">${title}${winRate == null ? '' : ` · won ${winRate}% of the last ${done.length}`}</div></div>
+            <div class="sub">${title}${winRate == null ? '' : ` · won ${winRate}% of the last ${done.length}`}</div>
+            <div class="sub">Recent form: ${read.length} games, ${day(Math.min(...when))} to ${day(Math.max(...when))}</div></div>
           <button class="btn quiet" type="button" id="share">Copy link</button>
         </div>
         <div style="margin-top:14px">${rows.map(rowHtml).join('')}</div>
@@ -268,12 +279,12 @@ body.embed #tool{display:flow-root;}
       <p class="small">${source} Sampled ${esc(baseline.built)}. The dot shows where you sit; the line in the middle is the halfway player. ${baseline.keys.includes('v10') ? 'Villagers are counted as queued, so cancelled ones are included. ' : ''}These are habits, not skill: a grade says nothing about fights or decisions.</p>`;
   }
 
-  const inView = key => player.games.filter(g => (key === 'all' ? LADDERS[g.lb] && player.ratings[g.lb] : g.lb + '|' + g.map === key));
+  const inView = key => { const [lb, map] = key.split('|'); return player.games.filter(g => g.lb === lb && (!map || g.map === map)); };
 
   async function report(key) {
     const mine = ++run;
-    shown = null; $('vs').hidden = true;
-    const games = inView(key), want = key === 'all' ? REPLAYS_ALL : REPLAYS;
+    shown = null;
+    const games = inView(key), want = key.includes('|') ? REPLAYS : REPLAYS_ALL;
     $('out').innerHTML = '';
     const read = [];
     try {
@@ -288,11 +299,11 @@ body.embed #tool{display:flow-root;}
           if (h) keep(store, h);
           await wait(700);
         }
-        if (h) read.push({ h, lb: g.lb, map: g.map });
+        if (h) read.push({ h, lb: g.lb, map: g.map, s: g.s });
       }
     } catch (err) { if (mine === run) $('status').textContent = err.message; return; }
     if (mine !== run) return;
-    if (read.length < MIN_READ) { $('status').textContent = `Only ${read.length} of these games had a replay that could be read.${key === 'all' ? '' : ' Try another map.'}`; return; }
+    if (read.length < MIN_READ) { $('status').textContent = `Only ${read.length} of these games had a replay that could be read.${key.includes('|') ? ' Try all maps.' : ''}`; return; }
     shown = { key, games, read };
     draw();
   }
@@ -301,12 +312,12 @@ body.embed #tool{display:flow-root;}
   function draw() {
     const { key, games, read } = shown;
     $('status').textContent = '';
-    $('vs').hidden = false;
     $('out').innerHTML = cardFor(key, games, read);
-    const [lb, map] = key === 'all' ? [] : key.split('|');
+    const [lb, map] = key.split('|');
     const note = u => {
       u.searchParams.set('id', player.id);
-      if (lb) { u.searchParams.set('lb', lb); u.searchParams.set('map', map); } else { u.searchParams.delete('lb'); u.searchParams.delete('map'); }
+      u.searchParams.set('lb', lb);
+      if (map) u.searchParams.set('map', map); else u.searchParams.delete('map');
       if (vs === 'near') u.searchParams.set('vs', 'near'); else u.searchParams.delete('vs');
       return u;
     };
@@ -320,34 +331,49 @@ body.embed #tool{display:flow-root;}
     history.replaceState(null, '', note(new URL(location.href)));
   }
 
+  const markVs = () => { for (const c of $('vs').children) c.classList.toggle('on', c.dataset.vs === vs); };
   $('vs').addEventListener('click', e => {
-    const b = e.target.closest('.chip'); if (!b || !shown) return;
+    const b = e.target.closest('button'); if (!b) return;
     vs = b.dataset.vs;
-    for (const c of $('vs').children) c.classList.toggle('on', c === b);
-    draw();
+    markVs();
+    if (shown) draw();
   });
-  for (const c of $('vs').children) c.classList.toggle('on', c.dataset.vs === vs);
+  markVs();
 
-  // "All maps" first, then one button per ladder and map with at least three recent games, busiest first
-  function choose(wantLb, wantMap) {
+  // "All maps" first, then the maps of this ladder with at least three recent games, busiest first
+  function showLadder(lb, wantMap) {
     const count = new Map();
-    for (const g of inView('all')) count.set(g.lb + '|' + g.map, (count.get(g.lb + '|' + g.map) || 0) + 1);
-    if (inView('all').length < MIN_READ) { $('pick').innerHTML = ''; $('status').textContent = 'No recent console ranked games to read for this player. The report card is console only for now.'; return; }
+    for (const g of inView(lb)) count.set(g.map, (count.get(g.map) || 0) + 1);
     const list = [...count].filter(([, n]) => n >= MIN_READ).sort((a, b) => b[1] - a[1]).slice(0, 8);
-    const first = list.some(([k]) => k === wantLb + '|' + wantMap) ? wantLb + '|' + wantMap : 'all';
-    const chip = (k, text) => `<button type="button" class="chip${k === first ? ' on' : ''}" data-k="${esc(k)}">${text}</button>`;
-    $('pick').innerHTML = `<div class="chips">${chip('all', 'All maps')}${list.map(([k, n]) => { const [lb, map] = k.split('|'); return chip(k, `${LADDERS[lb]} · ${esc(map)} (${n})`); }).join('')}</div>`;
-    report(first);
+    const map = list.some(([m]) => m === wantMap) ? wantMap : '';
+    const chip = (m, text) => `<button type="button" class="chip${m === map ? ' on' : ''}" data-map="${esc(m)}">${text}</button>`;
+    $('maps').innerHTML = chip('', 'All maps') + list.map(([m, n]) => chip(m, `${esc(m)}<span>${n}</span>`)).join('');
+    $('maps').dataset.lb = lb;
+    for (const c of $('ladder').children) c.classList.toggle('on', c.dataset.lb === lb);
+    report(map ? lb + '|' + map : lb);
   }
-  $('pick').addEventListener('click', e => {
+
+  // opens on the ladder they have been playing most lately
+  function choose(wantLb, wantMap) {
+    const have = Object.keys(LADDERS).filter(lb => player.ratings[lb] && inView(lb).length >= MIN_READ);
+    if (!have.length) { $('controls').hidden = true; $('maps').innerHTML = ''; $('status').textContent = 'No recent console ranked games to read for this player. The report card is console only for now.'; return; }
+    const latest = player.games.filter(g => have.includes(g.lb)).slice(0, 50);
+    const busiest = [...have].sort((a, b) => latest.filter(g => g.lb === b).length - latest.filter(g => g.lb === a).length)[0];
+    $('ladder').innerHTML = have.map(lb => `<button type="button" data-lb="${lb}">${lb === 'rm_1v1_console' ? '1v1' : 'Teams'}</button>`).join('');
+    $('controls').hidden = false;
+    showLadder(have.includes(wantLb) ? wantLb : busiest, wantMap);
+  }
+  $('ladder').addEventListener('click', e => { const b = e.target.closest('button'); if (b) showLadder(b.dataset.lb); });
+  $('maps').addEventListener('click', e => {
     const b = e.target.closest('.chip'); if (!b) return;
-    for (const c of $('pick').querySelectorAll('.chip')) c.classList.toggle('on', c === b);
-    report(b.dataset.k);
+    for (const c of $('maps').children) c.classList.toggle('on', c === b);
+    const lb = $('maps').dataset.lb;
+    report(b.dataset.map ? lb + '|' + b.dataset.map : lb);
   });
 
   async function open(id, wantLb, wantMap) {
     const mine = ++run;
-    $('hits').innerHTML = ''; $('pick').innerHTML = ''; $('out').innerHTML = ''; shown = null; $('vs').hidden = true;
+    $('hits').innerHTML = ''; $('maps').innerHTML = ''; $('out').innerHTML = ''; shown = null; $('controls').hidden = true;
     $('status').textContent = 'Loading their games…';
     try {
       const profile = await getJson(`${API}/profiles/${id}?language=en`);
