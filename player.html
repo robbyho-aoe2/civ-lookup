@@ -67,6 +67,9 @@ header .back:hover{color:var(--amberL);}
 .badge.rating{background:var(--amberBg);color:var(--amberL);border-color:var(--amber);}
 .nc-link-a{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:8px 16px;border-radius:20px;border:1px solid var(--amber);background:var(--amberBg);color:var(--amberL);font-size:12px;font-weight:700;text-decoration:none;}
 .nc-link-a:hover{background:var(--amber);color:var(--bg);}
+.rc-btn{font:inherit;font-size:13px;font-weight:700;padding:9px 18px;border-radius:22px;border:1px solid var(--amber);background:transparent;color:var(--amberL);cursor:pointer;}
+.rc-btn.on{background:var(--amber);color:#08130e;}
+.rc-slot iframe{display:block;width:100%;border:0;margin-top:14px;height:120px;}
 /* Follow / Make my player: small and quiet, under the rating badges */
 .me-wrap{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;margin-top:8px;}
 .mini-btn{font-family:inherit;font-size:11px;font-weight:600;line-height:1.4;padding:2px 10px;border-radius:12px;border:1px solid var(--border2);background:none;color:var(--text3);cursor:pointer;}
@@ -1494,9 +1497,11 @@ function render(content, entry, player) {
           <div id="chl-hero"></div>
           <div class="player-badges" id="player-badges"></div>
           <div style="margin-top:8px;font-size:12px;text-align:center"><a style="color:var(--amberL);text-decoration:none;font-weight:600" href="compare.html?a=${Number(entry.profileId)}">🔍 Compare with another player</a></div>
+          <div style="margin-top:8px;text-align:center"><button type="button" class="rc-btn" data-id="${Number(entry.profileId)}">📝 Report card</button></div>
         </div>
         ${updatedNoteHtml}
       </div>
+      <div class="rc-slot" data-id="${Number(entry.profileId)}"></div>
       ${entry.live ? `<div class="tracker-hint">Not part of the permanent AoE2 Auto Scout roster — this page was fetched live from AoE2Companion and won't be saved or refreshed automatically. <a href="${requestTrackingUrl(entry.name, entry.profileId)}" target="_blank" rel="noopener">Request ${escapeHtml(entry.name)} be tracked permanently</a> (form pre-filled), or ask in the <a href="https://discord.gg/9TtshCneKs" target="_blank" rel="noopener">Discord</a> or a <a href="https://www.youtube.com/@Fastcastleandchill" target="_blank" rel="noopener">Fast Castle and Chill</a> video comment.</div>` : ''}
       ${entry.partial ? `<div class="tracker-hint"><b>Some older games are missing.</b> AoE2 Companion stopped answering part way through, so these numbers cover only the games that loaded. <a href="#" onclick="location.reload(); return false">Reload</a> in a minute to try again.</div>` : ''}
       ${entry.formerName ? `<div class="tracker-hint">🏷️ <b>Name change.</b> This account is now called <b>${escapeHtml(entry.name)}</b>. Auto Scout had it saved as <b>${escapeHtml(entry.formerName)}</b>, so older videos, posts and results may use that name.</div>` : ''}
@@ -2742,6 +2747,44 @@ function render(content, entry, player) {
 })();
 
 loadAndRender();
+</script>
+<script>
+// The report card opens under the player's name, and reads replays only once it is asked for. A shared link
+// (?report=1, with the ladder and map) opens it straight away. The page redraws itself as data arrives, so the
+// open card is put back whenever its slot is new.
+(function () {
+  let open = 0;
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('report') === '1') open = Number(qs.get('id')) || 0;
+  function fill() {
+    const slot = document.querySelector('.rc-slot');
+    if (!slot) return;
+    const id = Number(slot.dataset.id), btn = document.querySelector('.rc-btn'), want = open === id;
+    if (btn) btn.classList.toggle('on', want);
+    if (!want) { if (slot.firstChild) slot.textContent = ''; return; }
+    if (slot.firstChild) return;
+    const src = new URL('report.html', location.href);
+    src.searchParams.set('embed', '1');
+    src.searchParams.set('id', id);
+    if (qs.get('report') === '1' && Number(qs.get('id')) === id) for (const k of ['lb', 'map', 'vs']) if (qs.get(k)) src.searchParams.set(k, qs.get(k));
+    const frame = document.createElement('iframe');
+    frame.title = 'Report card';
+    frame.allow = 'clipboard-write';
+    frame.src = src;
+    slot.appendChild(frame);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.rc-btn'); if (!b) return;
+    open = open === Number(b.dataset.id) ? 0 : Number(b.dataset.id);
+    fill();
+  });
+  addEventListener('message', e => {
+    const frame = document.querySelector('.rc-slot iframe');
+    if (frame && e.source === frame.contentWindow && e.origin === location.origin && e.data && e.data.reportHeight) frame.style.height = e.data.reportHeight + 'px';
+  });
+  new MutationObserver(fill).observe(document.body, { childList: true, subtree: true });
+  fill();
+})();
 </script>
 </body>
 </html>
