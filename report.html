@@ -158,32 +158,58 @@ body.embed #tool{display:flow-root;}
     try { d.transaction('replays', 'readwrite').objectStore('replays').put(value, key); } catch (e) {}
   }
 
+  // Auto eco (console) sends farm orders in floods and more than doubles eAPM from then on. A person placing
+  // farms doesn't get near either mark. Returns the second it starts, or null.
+  function autoEcoFrom(p) {
+    const farms = (p.queuedBuildings || []).filter(x => x.unit === 'Farm' && x.position)
+      .map(x => [secs(x.timestamp), Math.round(x.position.x) + ',' + Math.round(x.position.y)]).sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < farms.length; i++) {
+      const tiles = {}; let most = 0;
+      for (let j = i; j < farms.length && farms[j][0] < farms[i][0] + 180; j++) {
+        most = Math.max(most, tiles[farms[j][1]] = (tiles[farms[j][1]] || 0) + 1);
+        if (j - i + 1 >= 45 || most >= 8) return farms[i][0];
+      }
+    }
+    return null;
+  }
+  // eAPM for the game and for its first 10 minutes, counting nothing auto eco did. null where too little is left.
+  function cleanEapm(p) {
+    const perMin = p.eapmPerMinute || {}, mean = n => Array.from({ length: n }, (_, i) => perMin[i] || 0).reduce((s, v) => s + v, 0) / n;
+    const from = autoEcoFrom(p), early = mean(10);
+    if (from == null) return { eapm: p.eapm, early, auto: false };
+    const before = Math.floor(from / 60);
+    // a busy first 10 minutes in an auto eco game means it was already on
+    if (before < 10 || early >= 45) return { eapm: null, early: null, auto: true };
+    return { eapm: mean(before), early, auto: true };
+  }
+
   function habitsOf(a, pid) {
     const p = (a && a.players || []).find(x => x.profileId === pid);
     if (!p || !p.eapm) return null;
     const built = p.queuedBuildings || [], house = built.find(x => x.unit === 'House');
     const age = {}; for (const u of p.uptimes || []) age[u.age] = secs(u.timestamp) / 60;
-    const perMin = p.eapmPerMinute || {};
     return {
-      eapm: p.eapm,
-      early: Array.from({ length: 10 }, (_, i) => perMin[i] || 0).reduce((s, v) => s + v, 0) / 10,
+      ...cleanEapm(p),
       houseAt: house ? secs(house.timestamp) : null,
       feudal: age.feudal_age || null,
       castle: age.castle_age || null,
     };
   }
 
+  // Maps that start you with houses or no Town Center, or (MegaRandom) with something different every game
+  const OWN_START = ['Fortress', 'Michi', 'Pilgrims', 'Nomad', 'MegaRandom'];
   // low: a smaller number is ahead. shape: how a number is written.
+  // sameMap: only ever compared with games on the same map, since the map changes it. skip: maps where it says nothing.
   const STATS = [
     { key: 'early', label: 'eAPM, first 10 minutes', what: 'Useful actions a minute while the opening is set up', shape: v => Math.round(v),
       tip: 'Give the Dark Age a fixed loop: Town Center, idle villagers, scout, then around again.' },
     { key: 'eapm', label: 'eAPM, whole game', what: 'Useful actions a minute from start to finish', shape: v => Math.round(v),
       tip: 'Your pace over the whole game is behind. Learn the quick selects for idle villagers, Town Centers and military buildings so switching costs less.' },
-    { key: 'houseAt', label: 'First house placed', what: 'Seconds after the game starts', low: true, shape: v => v.toFixed(1) + 's',
+    { key: 'houseAt', sameMap: true, skip: OWN_START, label: 'First house placed', what: 'Seconds after the game starts', low: true, shape: v => v.toFixed(1) + 's',
       tip: 'Learn your first ten seconds by heart: villagers queued, houses down, scout moving.' },
-    { key: 'feudal', label: 'Feudal Age reached', what: 'Earlier is not always better: it depends on the plan', low: true, shape: clock,
+    { key: 'feudal', sameMap: true, skip: ['MegaRandom'], label: 'Feudal Age reached', what: 'Earlier is not always better: it depends on the plan', low: true, shape: clock,
       tip: 'Pick one build order for each map you play and repeat it until the Feudal click comes at the same villager count every game.' },
-    { key: 'castle', label: 'Castle Age reached', what: 'A fast time matters most on closed maps', low: true, shape: clock,
+    { key: 'castle', sameMap: true, skip: ['MegaRandom'], label: 'Castle Age reached', what: 'A fast time matters most on closed maps', low: true, shape: clock,
       tip: 'Have food and gold villagers set before Feudal finishes, so the Castle Age click is not waiting on either.' },
   ];
 
@@ -194,12 +220,12 @@ body.embed #tool{display:flow-root;}
   // "all": everyone sampled, each counted so the mix of ratings matches the ladder's (the sample has extra strong players).
   // "near": only those close to your rating.
   const band = r => Math.floor(r / 200);
-  function peers(lb, map, rating, vs) {
+  function peers(lb, map, rating, vs, sameMap) {
     const own = baseline.sets[lb + '|' + map] || [];
     const all = Object.entries(baseline.sets).filter(([k]) => k.startsWith(lb + '|')).flatMap(([, v]) => v);
-    for (const [rows, anyMap] of [[own, false], [all, true]]) {
+    for (const [rows, anyMap] of sameMap ? [[own, false]] : [[own, false], [all, true]]) {
       if (vs === 'all') {
-        if (rows.length < 30) continue;
+        if (rows.length < (sameMap ? 15 : 30)) continue;
         const dist = (baseline.dist || {})[lb], sampled = {};
         for (const r of rows) sampled[band(r[0])] = (sampled[band(r[0])] || 0) + 1;
         return { rows, weights: rows.map(r => (dist ? (dist[band(r[0])] || 0) / sampled[band(r[0])] : 1)), anyMap };
@@ -217,7 +243,8 @@ body.embed #tool{display:flow-root;}
   let run = 0, player = null, vs = new URLSearchParams(location.search).get('vs') === 'near' ? 'near' : 'all', shown = null;
   // one game's number against the players sampled on that game's map
   function against(r, s) {
-    const norm = peers(r.lb, r.map, player.ratings[r.lb], vs), v = r.h[s.key];
+    if (s.skip && s.skip.includes(r.map)) return null;
+    const norm = peers(r.lb, r.map, player.ratings[r.lb], vs, s.sameMap), v = r.h[s.key];
     const theirs = norm && v != null ? column(norm, s.key) : [];
     if (theirs.length < 12) return null;
     const weight = list => list.reduce((t, p) => t + p[1], 0);
@@ -234,7 +261,7 @@ body.embed #tool{display:flow-root;}
     const winRate = done.length ? Math.round(100 * done.filter(g => g.won).length / done.length) : null;
     const rows = STATS.filter(s => baseline.keys.includes(s.key)).map(s => {
       const got = read.map(r => against(r, s)).filter(Boolean);
-      if (got.length < MIN_READ) return { s, none: true };
+      if (got.length < MIN_READ) return { s, none: true, why: map && s.skip && s.skip.includes(map) ? `Not graded on ${esc(map)}: ${map === 'MegaRandom' ? 'every game starts differently' : 'the start it gives you decides this'}.` : s.sameMap ? 'Not enough games on maps where this can be compared.' : 'Not enough to judge from these replays.' };
       const pct = Math.round(median(got.map(g => g.pct)));
       return { s, me: median(got.map(g => g.v)), pct, mid: median(got.map(g => g.mid)), g: grade(pct) };
     });
@@ -244,7 +271,7 @@ body.embed #tool{display:flow-root;}
     // the ages depend on the plan, so the advice looks at the other four first
     const behind = [...scored].filter(r => r.pct < 40).sort((a, b) => (['feudal', 'castle'].includes(a.s.key) - ['feudal', 'castle'].includes(b.s.key)) || a.pct - b.pct)[0];
     const rowHtml = r => r.none
-      ? `<div class="row"><div class="g gn">–</div><div><div class="lab">${r.s.label}</div><div class="sub">Not enough to judge from these replays.</div></div><div></div></div>`
+      ? `<div class="row"><div class="g gn">–</div><div><div class="lab">${r.s.label}</div><div class="sub">${r.why}</div></div><div></div></div>`
       : `<div class="row"><div class="g g${r.g}">${r.g}</div><div><div class="lab">${r.s.label}</div><div class="sub">${r.s.what}. Ahead of ${r.pct}%.</div></div>
            <div class="val">${r.s.shape(r.me)}<span>typical ${r.s.shape(r.mid)}</span></div><div class="meter" role="img" aria-label="Ahead of ${r.pct}%"><u></u><i style="left:${Math.min(98, Math.max(2, r.pct))}%"></i></div></div>`;
     const title = `${LADDERS[lb]}, ${map ? esc(map) : 'all maps'} · rated ${player.ratings[lb]}`;
@@ -272,7 +299,7 @@ body.embed #tool{display:flow-root;}
       </div>
       <div class="card"><h2>One thing to work on</h2><p class="tip">${behind ? `<b>${behind.s.label}.</b> ${behind.s.tip}` : 'Nothing here is clearly behind the players you are measured against. The next gains are likely in decisions these numbers do not show.'}</p></div>
       ${best && best.pct >= 60 ? `<div class="card"><h2>What you do well</h2><p class="tip"><b>${best.s.label}.</b> Ahead of ${best.pct}% of ${near ? 'players near you' : 'console players'}.</p></div>` : ''}
-      <p class="small">${source} Sampled ${esc(baseline.built)}. The dot shows where you sit; the line in the middle is the halfway player. These are habits, not skill: a grade says nothing about fights or decisions.</p>`;
+      <p class="small">${source}${read.some(r => r.h.auto) ? ` Auto eco was spotted in ${read.filter(r => r.h.auto).length} of these games, so their eAPM counts only the minutes before it started.` : ''} Sampled ${esc(baseline.built)}. Age times and the first house are only compared with the same map, and left out where its start would skew them. The dot shows where you sit; the line in the middle is the halfway player. These are habits, not skill: a grade says nothing about fights or decisions.</p>`;
   }
 
   const inView = key => { const [lb, map] = key.split('|'); return player.games.filter(g => g.lb === lb && (!map || g.map === map)); };
@@ -284,10 +311,10 @@ body.embed #tool{display:flow-root;}
     $('out').innerHTML = '';
     const read = [];
     try {
-      if (!baseline) baseline = await getJson('compare-baseline.json?v=3');
+      if (!baseline) baseline = await getJson('compare-baseline.json?v=4');
       for (const g of games.slice(0, want * 2)) {
         if (read.length >= want || mine !== run) break;
-        const store = `r1:${g.id}:${player.id}`;
+        const store = `r2:${g.id}:${player.id}`;
         let h = await kept(store);
         if (!h) {
           $('status').textContent = `Reading replay ${read.length + 1} of ${Math.min(want, games.length)}…`;
