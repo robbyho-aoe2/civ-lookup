@@ -257,7 +257,7 @@ html,body{overflow-anchor:none;}   /* keepPlace() holds the reading position its
 <script src="civ-castle.js?v=2"></script>
 <meta name="description" content="Console AoE2 games and lobbies happening right now, filtered to top players or your own rating range.">
 <style>
-/* banner under the queue list on Console Live: the channel's latest video. Swap the id (twice) and the title for a new one. */
+/* banner under the queue list on Console Live: the channel's latest video, kept current by latest-video.json */
 .ad-slot{margin:14px auto 16px;max-width:728px;}
 .ad-slot .ad-tag{display:block;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--text3);margin-bottom:4px;}
 .ad-box{display:flex;align-items:center;gap:14px;min-height:90px;box-sizing:border-box;padding:8px 14px 8px 8px;border:1px solid var(--border2);border-radius:10px;background:linear-gradient(100deg,#141b22,#0d1217);text-decoration:none;}
@@ -381,7 +381,17 @@ html,body{overflow-anchor:none;}   /* keepPlace() holds the reading position its
     <div id="notice"></div>
     <div id="stream-box" hidden></div>
     <div id="queue-box" hidden></div>
-    <div class="ad-slot"><span class="ad-tag">Latest video</span><a class="ad-box" href="https://youtu.be/8urqXue5Za4" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/8urqXue5Za4/mqdefault.jpg" alt="" width="128" height="72"><b>13-1 on Michi: Can PC Players Stop This Console Tower and Trebuchet Strat?</b><span class="ad-cta">▶ Watch</span></a></div>
+    <div class="ad-slot"><span class="ad-tag">Latest video</span><a class="ad-box" href="https://youtu.be/w-wRcvGpekM" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/w-wRcvGpekM/mqdefault.jpg" alt="" width="128" height="72"><b>Idle Villagers Ep 5 Special Guest VolcanLoup An Age of Empires 2 Podcast</b><span class="ad-cta">▶ Watch</span></a></div>
+    <script>
+    // the newest upload, written to latest-video.json by a scheduled job; the link above stands in until it loads
+    fetch('latest-video.json?t=' + Math.floor(Date.now() / 600000)).then(r => (r.ok ? r.json() : null)).then(v => {
+      if (!v || !/^[\w-]{11}$/.test(v.id)) return;
+      const a = document.querySelector('.ad-box');
+      a.href = 'https://youtu.be/' + v.id;
+      a.querySelector('img').src = `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`;
+      a.querySelector('b').textContent = v.title;
+    }).catch(() => {});
+    </script>
     <div id="active-wrap" hidden>
       <div class="active-head"><div class="sec-title" id="active-title">Active players now</div>
         <label style="font-size:11px;color:var(--text3)">finished a game in the last <select id="active-min"><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label></div>
