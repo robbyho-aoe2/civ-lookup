@@ -47,6 +47,7 @@ h1.mt{font-size:26px;margin:0 0 4px;font-weight:800;}
 .pl .nm{font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .pl .nm a{color:var(--text);text-decoration:none;} .pl .nm a:hover{color:var(--amberL);}
 .pl .cv{font-size:12px;color:var(--text2);}
+.pl .eco{display:inline-block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#fbbf24;border:1px solid rgba(251,191,36,.45);border-radius:8px;padding:0 6px;margin-left:4px;white-space:nowrap;}
 .pl .rt{text-align:right;font-weight:700;font-size:15px;white-space:nowrap;}
 .pl .rt small{display:block;font-size:12px;font-weight:700;}
 .up{color:var(--green);} .dn{color:var(--red);}
@@ -298,6 +299,20 @@ const MIL_BUILD = new Set(['Barracks', 'Archery Range', 'Stable', 'Siege Worksho
 const MIL_TECH = /Armor|Mail|Fletching|Bodkin|Bracer|Forging|Iron Casting|Blast Furnace|Barding|Bloodlines|Husbandry|Ballistics|Siege|Chemistry|Squires|Arson|Conscription|Elite|Champion|Pikeman|Halberdier|Swordsman|Light Cavalry|Hussar|Heavy|Cavalier|Paladin|Crossbowman|Arbalester|Parthian|Thumb Ring|Gambesons|Logistica|Plate|Padded|Leather|Ring Archer|Supplies|Shipwright|Bearded|Redemption|Atonement|Sanctity|Fervor|Illumination|Devotion|Block Printing|Theocracy|Faith|Herbal|Heresy|Warwolf|Furor|Anarchy|Marauders|Yeomen|Kataparuto|Zealotry/;
 const AGE_TECH = /^(Feudal|Castle|Imperial) Age$/;
 
+// Auto eco (console) sends farm orders in floods and more than doubles eAPM from then on. A person placing
+// farms doesn't get near either mark. Returns the second it starts, or null. Same rule as report.html and compare.html.
+function autoEcoFrom(p) {
+  const farms = (p.queuedBuildings || []).filter(x => x.unit === 'Farm' && x.position)
+    .map(x => [secs(x.timestamp), Math.round(x.position.x) + ',' + Math.round(x.position.y)]).sort((a, b) => a[0] - b[0]);
+  for (let i = 0; i < farms.length; i++) {
+    const tiles = {}; let most = 0;
+    for (let j = i; j < farms.length && farms[j][0] < farms[i][0] + 180; j++) {
+      most = Math.max(most, tiles[farms[j][1]] = (tiles[farms[j][1]] || 0) + 1);
+      if (j - i + 1 >= 45 || most >= 8) return farms[i][0];
+    }
+  }
+  return null;
+}
 function enrich(ap) {
   const up = {}; (ap.uptimes || []).forEach(u => { up[u.age] = secs(u.timestamp); });
   const ts = (ap.timeseries || []).map(r => ({ t: secs(r.timestamp), res: r.totalResources, obj: r.totalObjects })).filter(r => r.t != null);
@@ -312,7 +327,7 @@ function enrich(ap) {
   const eapm = []; Object.keys(ap.eapmPerMinute || {}).forEach(k => eapm.push([((+k) + 0.5) * 60, ap.eapmPerMinute[k]]));
   eapm.sort((a, b) => a[0] - b[0]);
   return {
-    num: ap.number, up, ts, units, techs, blds, mkt, ageOf, eapmSeries: eapm, eapmAvg: ap.eapm,
+    num: ap.number, up, ts, units, techs, blds, mkt, ageOf, eapmSeries: eapm, eapmAvg: ap.eapm, autoEco: autoEcoFrom(ap),
     resign: ap.resignation ? secs(ap.resignation.timestamp) : null,
     villagers: units.filter(u => u.name === 'Villager').reduce((s, u) => s + u.n, 0),
     tcs: 1 + blds.filter(b => b.name === 'Town Center').length,
@@ -394,7 +409,7 @@ function playerHtml(p) {
   const d = p.ratingDiff;
   return `<div class="pl"><span class="pc" style="background:${p.col}"></span>
     <img class="civ" src="${civImg(p.civName)}" alt="" onerror="this.style.visibility='hidden'">
-    <div class="who"><div class="nm">${p.profileId != null ? `<a href="player.html?id=${p.profileId}">${esc(p.name)}</a>` : esc(p.name)}</div><div class="cv">${esc(p.civName || '')}</div></div>
+    <div class="who"><div class="nm">${p.profileId != null ? `<a href="player.html?id=${p.profileId}">${esc(p.name)}</a>` : esc(p.name)}</div><div class="cv">${esc(p.civName || '')}${p.an && p.an.autoEco != null ? ` <span class="eco" title="Auto eco seen from about ${clk(p.an.autoEco)} on the game clock. It handles the economy itself, which pushes eAPM well up.">Auto eco</span>` : ''}</div></div>
     <div class="rt">${p.rating != null ? p.rating : ''}${rankTag(M.leaderboardId, p.profileId)}${d != null && d !== 0 ? `<small class="${d > 0 ? 'up' : 'dn'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</small>` : ''}</div></div>`;
 }
 function sideHtml(t) {
@@ -504,7 +519,7 @@ function numbersHtml() {
     ${ageRow('feudal_age', 'Reached Feudal Age')}${ageRow('castle_age', 'Reached Castle Age')}${ageRow('imperial_age', 'Reached Imperial Age')}
     ${row('Villagers trained', (a, p) => villCell(p))}${row('Town Centers', a => a.tcs)}
     ${row('Military buildings', a => a.milBuildings)}${row('First military building', a => a.firstMil ? `${esc(a.firstMil.name)} · ${clk(a.firstMil.t)}` : '—')}
-    ${row('Castles built', a => a.castles)}${row('Market trades', a => a.trades)}${row('Average eAPM', a => a.eapmAvg != null ? a.eapmAvg : '—')}
+    ${row('Castles built', a => a.castles)}${row('Market trades', a => a.trades)}${row('Average eAPM', a => (a.eapmAvg != null ? a.eapmAvg : '—') + (a.autoEco != null ? `<span class="dl" style="display:block;margin:0;white-space:nowrap">auto eco ${clk(a.autoEco)}+</span>` : ''))}
     ${row('Objects at the end', a => a.last ? a.last.obj : '—')}${row('Resources held at the end', a => a.last ? a.last.res.toLocaleString() : '—')}
     ${ps.some(p => p.an.resign != null) ? row('Resigned', a => a.resign != null ? clk(a.resign) : '—') : ''}
     </tbody></table></div></div>`;
@@ -586,7 +601,7 @@ function chartsHtml() {
     <div class="card"><h2>Objects</h2><p class="desc">How many things each player owns: villagers, army, buildings. A steadily rising line is a growing empire.</p>${legendHtml(ps)}<div class="chart" id="ch-obj"></div></div>
     ${leadOk ? `<div class="card"><div class="head-row"><div><h2>Who's ahead</h2><p class="desc">Above the line is <b style="color:${teams[0].players[0].col}">${esc(names(teams[0]))}</b>, below it is <b style="color:${teams[1].players[0].col}">${esc(names(teams[1]))}</b>.</p></div>
       <div class="seg" id="lead-seg"><button data-m="res" class="on">Resources</button><button data-m="obj">Objects</button></div></div><div class="chart" id="ch-lead"></div></div>` : ''}
-    <div class="card"><h2>Actions per minute</h2><p class="desc">Effective actions per minute (eAPM): commands that actually did something, counted each game minute.${apmNote}</p>${legendHtml(ps)}<div class="chart" id="ch-apm"></div></div>`;
+    <div class="card"><h2>Actions per minute</h2><p class="desc">Effective actions per minute (eAPM): commands that actually did something, counted each game minute.${apmNote}${ps.some(p => p.an.autoEco != null) ? ` Auto eco adds many of its own: ${ps.filter(p => p.an.autoEco != null).map(p => `${esc(p.name)} from about ${clk(p.an.autoEco)}`).join(', ')}.` : ''}</p>${legendHtml(ps)}<div class="chart" id="ch-apm"></div></div>`;
 }
 function leadCfg() {
   const tm = teams.map(t => t.players.filter(p => p.an));
