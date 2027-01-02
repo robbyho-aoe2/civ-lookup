@@ -104,7 +104,7 @@ body.embed #tool{display:flow-root;}
   }
 
   const API = 'https://data.aoe2companion.com/api';
-  const REPLAYS = 8, TRIES = 16, MIN_READ = 3;
+  const REPLAYS = 8, REPLAYS_ALL = 10, MIN_READ = 3;
   const LADDERS = { rm_1v1_console: '1v1', rm_team_console: 'Team games' };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -177,7 +177,7 @@ body.embed #tool{display:flow-root;}
     { key: 'houseAt', label: 'First house placed', what: 'Seconds after the game starts', low: true, shape: v => v.toFixed(1) + 's',
       tip: 'Learn your first ten seconds by heart: villagers queued, houses down, scout moving.' },
     { key: 'feudal', label: 'Feudal Age reached', what: 'Earlier is not always better: it depends on the plan', low: true, shape: clock,
-      tip: 'Pick one build order for this map and repeat it until the Feudal click comes at the same villager count every game.' },
+      tip: 'Pick one build order for each map you play and repeat it until the Feudal click comes at the same villager count every game.' },
     { key: 'castle', label: 'Castle Age reached', what: 'A fast time matters most on closed maps', low: true, shape: clock,
       tip: 'Have food and gold villagers set before Feudal finishes, so the Castle Age click is not waiting on either.' },
   ];
@@ -210,17 +210,26 @@ body.embed #tool{display:flow-root;}
   const middle = pairs => { const s = [...pairs].sort((x, y) => x[0] - y[0]), half = s.reduce((t, p) => t + p[1], 0) / 2; let sum = 0; for (const [v, w] of s) { sum += w; if (sum >= half) return v; } return null; };
 
   let run = 0, player = null, vs = new URLSearchParams(location.search).get('vs') === 'near' ? 'near' : 'all', shown = null;
-  function cardFor(lb, map, games, read, norm, rating) {
+  // one game's number against the players sampled on that game's map
+  function against(r, s) {
+    const norm = peers(r.lb, r.map, player.ratings[r.lb], vs), v = r.h[s.key];
+    const theirs = norm && v != null ? column(norm, s.key) : [];
+    if (theirs.length < 12) return null;
+    const weight = list => list.reduce((t, p) => t + p[1], 0);
+    const beaten = weight(theirs.filter(([x]) => (s.low ? x > v : x < v))) + weight(theirs.filter(([x]) => x === v)) / 2;
+    return { v, pct: 100 * beaten / weight(theirs), mid: middle(theirs), norm };
+  }
+
+  // key is 'all', or 'ladder|map'
+  function cardFor(key, games, read) {
+    const [lb, map] = key === 'all' ? [] : key.split('|');
     const done = games.filter(g => g.won === true || g.won === false).slice(0, 50);
     const winRate = done.length ? Math.round(100 * done.filter(g => g.won).length / done.length) : null;
     const rows = STATS.filter(s => baseline.keys.includes(s.key)).map(s => {
-      const mine = read.map(h => h[s.key]).filter(v => v != null), theirs = column(norm, s.key);
-      if (mine.length < MIN_READ || theirs.length < 12) return { s, none: true };
-      const me = median(mine);
-      const weight = list => list.reduce((t, p) => t + p[1], 0);
-      const beaten = weight(theirs.filter(([v]) => (s.low ? v > me : v < me))) + weight(theirs.filter(([v]) => v === me)) / 2;
-      const pct = Math.round(100 * beaten / weight(theirs));
-      return { s, me, pct, mid: middle(theirs), g: grade(pct) };
+      const got = read.map(r => against(r, s)).filter(Boolean);
+      if (got.length < MIN_READ) return { s, none: true };
+      const pct = Math.round(median(got.map(g => g.pct)));
+      return { s, me: median(got.map(g => g.v)), pct, mid: median(got.map(g => g.mid)), g: grade(pct) };
     });
     const scored = rows.filter(r => !r.none);
     const overall = scored.length ? Math.round(scored.reduce((t, r) => t + r.pct, 0) / scored.length) : null;
@@ -231,62 +240,84 @@ body.embed #tool{display:flow-root;}
       ? `<div class="row"><div class="g gn">–</div><div><div class="lab">${r.s.label}</div><div class="sub">Not enough to judge from these replays.</div></div><div></div></div>`
       : `<div class="row"><div class="g g${r.g}">${r.g}</div><div><div class="lab">${r.s.label}</div><div class="sub">${r.s.what}. Ahead of ${r.pct}%.</div></div>
            <div class="val">${r.s.shape(r.me)}<span>typical ${r.s.shape(r.mid)}</span></div><div class="meter" role="img" aria-label="Ahead of ${r.pct}%"><u></u><i style="left:${Math.min(98, Math.max(2, r.pct))}%"></i></div></div>`;
+    const ratings = Object.entries(LADDERS).filter(([l]) => player.ratings[l]).map(([l, name]) => `${name === '1v1' ? '1v1' : 'team'} ${player.ratings[l]}`).join(', ');
+    const title = key === 'all' ? `All maps · ${ratings}` : `${LADDERS[lb]} on ${esc(map)} · rated ${player.ratings[lb]}`;
+
+    const near = vs === 'near', on = read.map(r => peers(r.lb, r.map, player.ratings[r.lb], vs)).filter(Boolean);
+    const who = near ? 'console players rated near you' : 'console players of every rating, counted to match how many are at each on the ladder';
+    let source;
+    if (key === 'all') {
+      const count = new Map();
+      for (const r of read) count.set(r.map, (count.get(r.map) || 0) + 1);
+      source = `From your ${read.length} latest readable replays (${[...count].sort((a, b) => b[1] - a[1]).map(([m, n]) => `${n} ${esc(m)}`).join(', ')}). Each game is measured against sampled ${who}, on its own map${on.some(n => n.anyMap) ? ' where enough were sampled' : ''}. "Typical" is the middle of those.`;
+    } else {
+      const n = on[0];
+      source = `From ${read.length} of your replays, against ${n ? n.rows.length : 0} sampled ${who}${n && n.anyMap ? ', on any map (too few on ' + esc(map) + ' alone)' : ', on ' + esc(map)}.`;
+    }
     return `<div class="card">
         <div class="head">
           ${overall == null ? '' : `<div class="overall g${grade(overall)}" title="Average of the grades">${grade(overall)}</div>`}
           <div class="who"><b><a style="color:var(--text);text-decoration:none" href="player.html?id=${player.id}" target="_top">${esc(player.name)}</a></b>
-            <div class="sub">${LADDERS[lb]} on ${esc(map)} · rated ${rating}${winRate == null ? '' : ` · won ${winRate}% of the last ${done.length}`}</div></div>
+            <div class="sub">${title}${winRate == null ? '' : ` · won ${winRate}% of the last ${done.length}`}</div></div>
           <button class="btn quiet" type="button" id="share">Copy link</button>
         </div>
         <div style="margin-top:14px">${rows.map(rowHtml).join('')}</div>
       </div>
       <div class="card"><h2>One thing to work on</h2><p class="tip">${behind ? `<b>${behind.s.label}.</b> ${behind.s.tip}` : 'Nothing here is clearly behind the players you are measured against. The next gains are likely in decisions these numbers do not show.'}</p></div>
-      ${best && best.pct >= 60 ? `<div class="card"><h2>What you do well</h2><p class="tip"><b>${best.s.label}.</b> Ahead of ${best.pct}% of ${norm.width ? 'players near you' : 'console players'}.</p></div>` : ''}
-      <p class="small">From ${read.length} of your replays, against ${norm.rows.length} sampled console players ${norm.width ? `rated within ${norm.width} of ${rating}` : 'of every rating, counted to match how many are at each on the ladder'}${norm.anyMap ? ', on any map (too few on ' + esc(map) + ' alone)' : ', on ' + esc(map)}, sampled ${esc(baseline.built)}. The dot shows where you sit; the line in the middle is the halfway player. ${baseline.keys.includes('v10') ? 'Villagers are counted as queued, so cancelled ones are included. ' : ''}These are habits, not skill: a grade says nothing about fights or decisions.</p>`;
+      ${best && best.pct >= 60 ? `<div class="card"><h2>What you do well</h2><p class="tip"><b>${best.s.label}.</b> Ahead of ${best.pct}% of ${near ? 'players near you' : 'console players'}.</p></div>` : ''}
+      <p class="small">${source} Sampled ${esc(baseline.built)}. The dot shows where you sit; the line in the middle is the halfway player. ${baseline.keys.includes('v10') ? 'Villagers are counted as queued, so cancelled ones are included. ' : ''}These are habits, not skill: a grade says nothing about fights or decisions.</p>`;
   }
 
-  async function report(lb, map) {
+  const inView = key => player.games.filter(g => (key === 'all' ? LADDERS[g.lb] && player.ratings[g.lb] : g.lb + '|' + g.map === key));
+
+  async function report(key) {
     const mine = ++run;
     shown = null; $('vs').hidden = true;
-    const games = player.games.filter(g => g.lb === lb && g.map === map);
-    const rating = player.ratings[lb];
+    const games = inView(key), want = key === 'all' ? REPLAYS_ALL : REPLAYS;
     $('out').innerHTML = '';
     const read = [];
     try {
       if (!baseline) baseline = await getJson('compare-baseline.json?v=2');
-      for (const g of games.slice(0, TRIES)) {
-        if (read.length >= REPLAYS || mine !== run) break;
-        const key = `r1:${g.id}:${player.id}`;
-        let h = await kept(key);
+      for (const g of games.slice(0, want * 2)) {
+        if (read.length >= want || mine !== run) break;
+        const store = `r1:${g.id}:${player.id}`;
+        let h = await kept(store);
         if (!h) {
-          $('status').textContent = `Reading replay ${read.length + 1} of ${Math.min(REPLAYS, games.length)}…`;
+          $('status').textContent = `Reading replay ${read.length + 1} of ${Math.min(want, games.length)}…`;
           h = habitsOf(await analysis(g.id), player.id);
-          if (h) keep(key, h);
+          if (h) keep(store, h);
           await wait(700);
         }
-        if (h) read.push(h);
+        if (h) read.push({ h, lb: g.lb, map: g.map });
       }
     } catch (err) { if (mine === run) $('status').textContent = err.message; return; }
     if (mine !== run) return;
-    if (read.length < MIN_READ) { $('status').textContent = `Only ${read.length} of these games had a replay that could be read. Try another map.`; return; }
-    shown = { lb, map, games, read, rating };
+    if (read.length < MIN_READ) { $('status').textContent = `Only ${read.length} of these games had a replay that could be read.${key === 'all' ? '' : ' Try another map.'}`; return; }
+    shown = { key, games, read };
     draw();
   }
 
   // drawn apart from the loading, so switching who you are measured against needs no downloads
   function draw() {
-    const { lb, map, games, read, rating } = shown;
-    const norm = peers(lb, map, rating, vs);
-    if (!norm) { $('out').innerHTML = ''; $('status').textContent = 'There are too few sampled players to compare with here yet.'; return; }
+    const { key, games, read } = shown;
     $('status').textContent = '';
     $('vs').hidden = false;
-    $('out').innerHTML = cardFor(lb, map, games, read, norm, rating);
+    $('out').innerHTML = cardFor(key, games, read);
+    const [lb, map] = key === 'all' ? [] : key.split('|');
+    const note = u => {
+      u.searchParams.set('id', player.id);
+      if (lb) { u.searchParams.set('lb', lb); u.searchParams.set('map', map); } else { u.searchParams.delete('lb'); u.searchParams.delete('map'); }
+      if (vs === 'near') u.searchParams.set('vs', 'near'); else u.searchParams.delete('vs');
+      return u;
+    };
     $('share').addEventListener('click', async e => {
-      const url = `${location.origin}${location.pathname.replace('report.html', 'player.html')}?id=${player.id}&report=1&lb=${lb}&map=${encodeURIComponent(map)}${vs === 'near' ? '&vs=near' : ''}`;
+      const link = new URL('player.html', location.href);
+      link.searchParams.set('report', '1');
+      const url = note(link).href;
       try { await navigator.clipboard.writeText(url); e.target.textContent = 'Copied'; } catch (err) { e.target.textContent = url; }
     });
     if (window.tagImposters) window.tagImposters($('out'));
-    const u = new URL(location.href); u.searchParams.set('id', player.id); u.searchParams.set('lb', lb); u.searchParams.set('map', map); if (vs === 'near') u.searchParams.set('vs', 'near'); else u.searchParams.delete('vs'); history.replaceState(null, '', u);
+    history.replaceState(null, '', note(new URL(location.href)));
   }
 
   $('vs').addEventListener('click', e => {
@@ -297,20 +328,21 @@ body.embed #tool{display:flow-root;}
   });
   for (const c of $('vs').children) c.classList.toggle('on', c.dataset.vs === vs);
 
-  // one button per ladder and map with at least three recent games, busiest first
+  // "All maps" first, then one button per ladder and map with at least three recent games, busiest first
   function choose(wantLb, wantMap) {
     const count = new Map();
-    for (const g of player.games) if (LADDERS[g.lb] && player.ratings[g.lb]) count.set(g.lb + '|' + g.map, (count.get(g.lb + '|' + g.map) || 0) + 1);
+    for (const g of inView('all')) count.set(g.lb + '|' + g.map, (count.get(g.lb + '|' + g.map) || 0) + 1);
+    if (inView('all').length < MIN_READ) { $('pick').innerHTML = ''; $('status').textContent = 'No recent console ranked games to read for this player. The report card is console only for now.'; return; }
     const list = [...count].filter(([, n]) => n >= MIN_READ).sort((a, b) => b[1] - a[1]).slice(0, 8);
-    if (!list.length) { $('pick').innerHTML = ''; $('status').textContent = 'No recent console ranked games to read for this player. The report card is console only for now.'; return; }
-    const first = list.find(([k]) => k === wantLb + '|' + wantMap) || list[0];
-    $('pick').innerHTML = `<div class="chips">${list.map(([k, n]) => { const [lb, map] = k.split('|'); return `<button type="button" class="chip${k === first[0] ? ' on' : ''}" data-lb="${lb}" data-map="${esc(map)}">${LADDERS[lb]} · ${esc(map)} (${n})</button>`; }).join('')}</div>`;
-    report(...first[0].split('|'));
+    const first = list.some(([k]) => k === wantLb + '|' + wantMap) ? wantLb + '|' + wantMap : 'all';
+    const chip = (k, text) => `<button type="button" class="chip${k === first ? ' on' : ''}" data-k="${esc(k)}">${text}</button>`;
+    $('pick').innerHTML = `<div class="chips">${chip('all', 'All maps')}${list.map(([k, n]) => { const [lb, map] = k.split('|'); return chip(k, `${LADDERS[lb]} · ${esc(map)} (${n})`); }).join('')}</div>`;
+    report(first);
   }
   $('pick').addEventListener('click', e => {
     const b = e.target.closest('.chip'); if (!b) return;
     for (const c of $('pick').querySelectorAll('.chip')) c.classList.toggle('on', c === b);
-    report(b.dataset.lb, b.dataset.map);
+    report(b.dataset.k);
   });
 
   async function open(id, wantLb, wantMap) {
