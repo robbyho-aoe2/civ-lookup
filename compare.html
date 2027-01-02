@@ -380,6 +380,31 @@ th{font-size:11px;color:var(--text2);}
     return null;
   }
 
+  // Auto eco (console) sends farm orders in floods and more than doubles eAPM from then on. A person placing
+  // farms doesn't get near either mark. Returns the second it starts, or null.
+  function autoEcoFrom(p) {
+    const farms = (p.queuedBuildings || []).filter(x => x.unit === 'Farm' && x.position)
+      .map(x => [secs(x.timestamp), Math.round(x.position.x) + ',' + Math.round(x.position.y)]).sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < farms.length; i++) {
+      const tiles = {}; let most = 0;
+      for (let j = i; j < farms.length && farms[j][0] < farms[i][0] + 180; j++) {
+        most = Math.max(most, tiles[farms[j][1]] = (tiles[farms[j][1]] || 0) + 1);
+        if (j - i + 1 >= 45 || most >= 8) return farms[i][0];
+      }
+    }
+    return null;
+  }
+  // eAPM for the game and for its first 10 minutes, counting nothing auto eco did. null where too little is left.
+  function cleanEapm(p) {
+    const perMin = p.eapmPerMinute || {}, mean = n => Array.from({ length: n }, (_, i) => perMin[i] || 0).reduce((s, v) => s + v, 0) / n;
+    const from = autoEcoFrom(p), early = mean(10);
+    if (from == null) return { eapm: p.eapm, early, auto: false };
+    const before = Math.floor(from / 60);
+    // a busy first 10 minutes in an auto eco game means it was already on
+    if (before < 10 || early >= 45) return { eapm: null, early: null, auto: true };
+    return { eapm: mean(before), early, auto: true };
+  }
+
   function habitsOf(a, pid) {
     const p = (a && a.players || []).find(x => x.profileId === pid);
     if (!p || !p.eapm) return null;
@@ -387,10 +412,8 @@ th{font-size:11px;color:var(--text2);}
     const tc = (p.objects || []).find(o => o.name === 'Town Center');
     const age = {}; for (const u of p.uptimes || []) age[u.age] = secs(u.timestamp) / 60;
     const loom = (p.queuedTechs || []).find(t => t.unit === 'Loom');
-    const perMin = p.eapmPerMinute || {};
     return {
-      eapm: p.eapm,
-      early: Array.from({ length: 10 }, (_, i) => perMin[i] || 0).reduce((s, v) => s + v, 0) / 10,
+      ...cleanEapm(p),
       houseAt: house ? secs(house.timestamp) : null,
       houseFar: house && tc ? Math.hypot(house.position.x - tc.position.x, house.position.y - tc.position.y) : null,
       vills: (p.queuedUnits || []).filter(q => q.unit === 'Villager' && secs(q.timestamp) < 10).reduce((s, q) => s + (q.amount || 1), 0),
@@ -408,7 +431,7 @@ th{font-size:11px;color:var(--text2);}
   let baseline = null;
   async function typical(A, B, pool) {
     if (!pool.lb || !/_console$/.test(pool.lb)) return null;
-    if (!baseline) baseline = await fetch('compare-baseline.json?v=1').then(r => (r.ok ? r.json() : null)).catch(() => null);
+    if (!baseline) baseline = await fetch('compare-baseline.json?v=4').then(r => (r.ok ? r.json() : null)).catch(() => null);
     const ratings = [A, B].map(d => (((d.profile && d.profile.leaderboards) || []).find(l => l.leaderboardId === pool.lb) || {}).rating).filter(Boolean);
     if (!baseline || !ratings.length) return null;
     const target = Math.round(ratings.reduce((s, v) => s + v, 0) / ratings.length);
@@ -418,7 +441,9 @@ th{font-size:11px;color:var(--text2);}
       for (const width of [150, 250, 400]) {
         const near = rows.filter(r => Math.abs(r[0] - target) <= width);
         if (near.length >= 15) return { target, width, anyMap, built: baseline.built, n: near.length,
-          of: key => { const i = baseline.keys.indexOf(key) + 1; const v = near.map(r => r[i]).filter(x => x != null).sort((x, y) => x - y);
+          // everything but eAPM depends on the map, so it is only shown against the same one, and not where the start makes it meaningless
+          of: key => { if (!['eapm', 'early'].includes(key) && (anyMap || pool.map === 'MegaRandom' || (/^house|^built$/.test(key) && ['Fortress', 'Michi', 'Pilgrims', 'Nomad'].includes(pool.map)))) return null;
+            const i = baseline.keys.indexOf(key) + 1; const v = near.map(r => r[i]).filter(x => x != null).sort((x, y) => x - y);
             return v.length >= 8 ? { mid: median(v), low: v[Math.floor(v.length / 4)], high: v[Math.floor(3 * v.length / 4)] } : null; } };
       }
     }
@@ -440,7 +465,7 @@ th{font-size:11px;color:var(--text2);}
         const rows = [];
         for (const g of list.slice(0, TRIES)) {
           if (rows.length >= REPLAYS || run !== current) break;
-          const key = `h1:${g.id}:${who.id}`;
+          const key = `h2:${g.id}:${who.id}`;
           let h = ((await kept('replays', key)) || {}).h;
           if (!h) {
             line.textContent = `Reading ${who.name}: replay ${rows.length + 1} of ${REPLAYS}…`;
@@ -468,9 +493,10 @@ th{font-size:11px;color:var(--text2);}
       card.innerHTML = `<h2>How they play</h2>
         <div class="scroll"><table><tr><th></th><th><span class="key ka"></span>${esc(A.name)}</th><th><span class="key kb"></span>${esc(B.name)}</th>${C ? `<th><span class="key kc"></span>${esc(C.name)} (control)</th>` : ''}${norm ? `<th>Typical near ${norm.target}</th>` : ''}</tr>${body}</table></div>
         <p class="verdict">${apart ? `${apart} of ${HABITS.length} do not overlap at all.` : 'None of these is clearly different.'}</p>
+        ${[ra, rb, rc || []].some(l => l.some(r => r.auto)) ? `<p class="small">Auto eco was spotted in ${[[A, ra], [B, rb], ...(C ? [[C, rc]] : [])].map(([w, l]) => `${l.filter(r => r.auto).length} of ${l.length} for ${esc(w.name)}`).join(', ')}. Their eAPM counts only the minutes before it started.</p>` : ''}
         <p class="small">Middle value, then lowest to highest, from ${ra.length} and ${rb.length} of ${esc(pool.note)}.${pool.sameLadder ? '' : ' They share no ladder, so these are not a fair comparison.'}${pool.sameMap ? '' : ' Maps differ, which changes opening and age-up times.'} Plenty of unrelated players look alike here, so differences tell you more than likenesses.</p>
         ${C && rc.length < 3 ? `<p class="small">The control has too few replays of these games to compare.</p>` : ''}
-        <p class="small">${norm ? `"Typical" is ${norm.n} console players rated within ${norm.width} of ${norm.target}${norm.anyMap ? ', on any map' : ''}: the middle one, then the middle half, sampled ${esc(norm.built)}. A likeness counts for more when both accounts sit well away from it.` : 'Typical numbers for a rating are only available for console ranked games so far.'}</p>`;
+        <p class="small">${norm ? `"Typical" is ${norm.n} console players rated within ${norm.width} of ${norm.target}${norm.anyMap ? ', on any map, so only eAPM has a typical number' : ''}: the middle one, then the middle half, sampled ${esc(norm.built)}. A likeness counts for more when both accounts sit well away from it.` : 'Typical numbers for a rating are only available for console ranked games so far.'}</p>`;
     });
     return card;
   }
