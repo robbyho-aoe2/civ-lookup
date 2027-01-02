@@ -164,12 +164,10 @@ body.embed #tool{display:flow-root;}
     const built = p.queuedBuildings || [], house = built.find(x => x.unit === 'House');
     const age = {}; for (const u of p.uptimes || []) age[u.age] = secs(u.timestamp) / 60;
     const perMin = p.eapmPerMinute || {};
-    const vills = (p.queuedUnits || []).filter(q => q.unit === 'Villager');
     return {
       eapm: p.eapm,
       early: Array.from({ length: 10 }, (_, i) => perMin[i] || 0).reduce((s, v) => s + v, 0) / 10,
       houseAt: house ? secs(house.timestamp) : null,
-      v10: vills.filter(q => secs(q.timestamp) < 600).reduce((s, q) => s + (q.amount || 1), 0),
       feudal: age.feudal_age || null,
       castle: age.castle_age || null,
     };
@@ -177,8 +175,6 @@ body.embed #tool{display:flow-root;}
 
   // low: a smaller number is ahead. shape: how a number is written.
   const STATS = [
-    { key: 'v10', label: 'Villagers queued by 10 minutes', what: 'How steadily the Town Center keeps working', shape: v => Math.round(v),
-      tip: 'Keep the Town Center busy. Queue the next villager before the last one pops, and check it every time you look back at home.' },
     { key: 'early', label: 'eAPM, first 10 minutes', what: 'Useful actions a minute while the opening is set up', shape: v => Math.round(v),
       tip: 'Give the Dark Age a fixed loop: Town Center, idle villagers, scout, then around again.' },
     { key: 'eapm', label: 'eAPM, whole game', what: 'Useful actions a minute from start to finish', shape: v => Math.round(v),
@@ -276,7 +272,7 @@ body.embed #tool{display:flow-root;}
       </div>
       <div class="card"><h2>One thing to work on</h2><p class="tip">${behind ? `<b>${behind.s.label}.</b> ${behind.s.tip}` : 'Nothing here is clearly behind the players you are measured against. The next gains are likely in decisions these numbers do not show.'}</p></div>
       ${best && best.pct >= 60 ? `<div class="card"><h2>What you do well</h2><p class="tip"><b>${best.s.label}.</b> Ahead of ${best.pct}% of ${near ? 'players near you' : 'console players'}.</p></div>` : ''}
-      <p class="small">${source} Sampled ${esc(baseline.built)}. The dot shows where you sit; the line in the middle is the halfway player. ${baseline.keys.includes('v10') ? 'Villagers are counted as queued, so cancelled ones are included. ' : ''}These are habits, not skill: a grade says nothing about fights or decisions.</p>`;
+      <p class="small">${source} Sampled ${esc(baseline.built)}. The dot shows where you sit; the line in the middle is the halfway player. These are habits, not skill: a grade says nothing about fights or decisions.</p>`;
   }
 
   const inView = key => { const [lb, map] = key.split('|'); return player.games.filter(g => g.lb === lb && (!map || g.map === map)); };
