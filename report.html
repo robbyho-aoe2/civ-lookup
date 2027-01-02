@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Player report card — AoE2 Auto Scout</title>
+<style>
+:root{--bg:#100E0C;--surf:#17130F;--surf2:#1F1A15;--border:#241F1A;--border2:#362E24;--amber:#3F9B72;--amberL:#5FB88C;
+  --text:#EDE8DD;--text2:#8F8578;--radius:9px;}
+*{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;}
+.wrap{max-width:720px;margin:0 auto;padding:28px 16px 60px;}
+header h1{font-size:22px;margin:0 0 4px;}
+header p{font-size:13px;color:var(--text2);margin:0 0 16px;line-height:1.6;}
+.page-tabs{display:flex;gap:6px;margin:0 0 22px;border-bottom:1px solid var(--border);flex-wrap:wrap;}
+.page-tabs a{padding:10px 14px;font-size:13px;font-weight:600;color:var(--text2);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;}
+.card{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:18px;margin-bottom:18px;min-width:0;}
+.card h2{font-size:15px;margin:0 0 10px;color:var(--amberL);}
+.small{font-size:12px;color:var(--text2);line-height:1.6;margin:8px 0 0;}
+input{font:inherit;font-size:16px;height:40px;padding:0 12px;background:var(--bg);border:1px solid var(--border2);border-radius:var(--radius);color:var(--text);width:100%;min-width:0;}
+.btn{font:inherit;font-size:14px;font-weight:700;padding:11px 22px;border-radius:24px;border:1px solid var(--amber);background:var(--amber);color:#08130e;cursor:pointer;}
+.btn:disabled{opacity:.5;cursor:default;}
+.btn.quiet{background:transparent;color:var(--amberL);padding:7px 14px;font-size:12px;}
+.hits{display:flex;flex-direction:column;gap:6px;margin-top:8px;}
+.hit{font:inherit;font-size:13px;text-align:left;padding:7px 10px;border-radius:var(--radius);border:1px solid var(--border2);background:var(--surf2);color:var(--text);cursor:pointer;}
+.hit span{color:var(--text2);font-size:11px;margin-left:6px;}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;}
+@media (max-width:560px){#pick .chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;}#pick .chip{flex:none;}}
+.chip{font:inherit;font-size:12px;font-weight:600;padding:7px 12px;border-radius:20px;border:1px solid var(--border2);background:var(--surf2);color:var(--text);cursor:pointer;}
+.chip.on{background:var(--amber);border-color:var(--amber);color:#08130e;}
+.head{display:flex;gap:14px;align-items:center;flex-wrap:wrap;}
+.overall{width:64px;height:64px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;flex:none;}
+.head .who{flex:1;min-width:180px;}
+.head .who b{font-size:19px;}
+.row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:11px 0;border-top:1px solid var(--border2);}
+.g{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;}
+.gA{background:#2f8f63;color:#fff;}.gB{background:#6f9b3d;color:#fff;}.gC{background:#c58b22;color:#160f03;}.gD{background:#b5523b;color:#fff;}.gn{background:var(--surf2);color:var(--text2);}
+.lab{font-size:14px;font-weight:600;}
+.sub{font-size:12px;color:var(--text2);margin-top:2px;line-height:1.5;}
+.val{text-align:right;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;}
+.val span{display:block;font-size:11px;font-weight:400;color:var(--text2);}
+.meter{grid-column:2 / 4;height:6px;border-radius:3px;background:var(--surf2);position:relative;}
+.meter i{position:absolute;top:-3px;width:12px;height:12px;border-radius:50%;background:var(--text);transform:translateX(-50%);}
+.meter u{position:absolute;left:50%;top:-2px;width:2px;height:10px;background:var(--text2);opacity:.6;}
+.tip{font-size:14px;line-height:1.65;margin:0;}
+#status{font-size:13px;color:var(--text2);margin:0 0 14px;}
+/* shown inside a player page: just the card, the page around it supplies the rest */
+body.embed{background:transparent;}
+body.embed > :not(.wrap), body.embed .wrap > :not(#tool), body.embed #search{display:none !important;}
+body.embed .wrap{padding:0;}
+body.embed #tool{display:flow-root;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>📝 Player report card</h1>
+    <p>How your opening and pace compare with other console players, read from your own replays.</p>
+  </header>
+  <nav class="page-tabs">
+    <a href="index.html">🏠 Auto Scout</a>
+    <a href="console-live.html">🎮 Console Live</a>
+    <a href="player.html">🔎 Player Spotlight</a>
+    <a href="snl.html">🌙 SNL</a>
+    <a href="clash.html">⚔️ Clash of Continents</a>
+    <a href="quiz.html">🧠 Quiz</a>
+    <a href="insights.html">📊 Console Insights</a>
+    <a href="leaderboard.html">🏆 Leaderboard</a>
+    <a href="civ-insights.html">🧮 Civ Insights</a>
+    <a href="ccl.html">CCL</a>
+    <a href="podcast.html">🎙️ Podcast</a>
+    <a href="build-order.html">🛠️ Build Order</a>
+    <a href="compare.html">🔍 Compare</a>
+    <a href="investigations.html">🕵️ Investigations</a>
+    <a href="archive.html">🗄️ Archive</a>
+  </nav>
+  <script src="site-mode.js?v=1"></script>
+
+  <div id="tool">
+    <div class="card" id="search">
+      <h2>Player</h2>
+      <input id="q" type="search" placeholder="Gamertag or profile number" autocomplete="off" aria-label="Player">
+      <div class="hits" id="hits"></div>
+    </div>
+    <p id="status" aria-live="polite"></p>
+    <div id="pick"></div>
+    <div class="chips" id="vs" hidden><button type="button" class="chip on" data-vs="all">Against all console players</button><button type="button" class="chip" data-vs="near">Against players near my rating</button></div>
+    <div id="out"></div>
+    <p class="small">Game data from <a style="color:var(--amberL)" href="https://www.aoe2companion.com" target="_blank" rel="noopener">AoE2 Companion</a>. Reading replays can take half a minute the first time.</p>
+  </div>
+</div>
+
+<script src="imposters.js?v=24"></script>
+<script src="/visit-count.js"></script>
+<script data-goatcounter="https://robbyho.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const embed = new URLSearchParams(location.search).get('embed') === '1';
+  if (embed) {
+    document.body.classList.add('embed');
+    // tell the player page how tall the card is, so it needs no scroll bar of its own
+    new ResizeObserver(() => parent.postMessage({ reportHeight: Math.ceil($('tool').getBoundingClientRect().height) }, location.origin)).observe($('tool'));
+  }
+
+  const API = 'https://data.aoe2companion.com/api';
+  const REPLAYS = 8, TRIES = 16, MIN_READ = 3;
+  const LADDERS = { rm_1v1_console: '1v1', rm_team_console: 'Team games' };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const secs = t => { const p = String(t).split(':').map(Number); return p[0] * 3600 + p[1] * 60 + p[2]; };
+  const median = v => { const s = [...v].sort((x, y) => x - y), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : null; };
+  const clock = m => { const t = Math.round(m * 60); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+
+  async function getJson(url) {
+    for (let k = 0; k < 4; k++) {
+      const r = await fetch(url).catch(() => null);
+      if (r && r.ok) return r.json();
+      if (r && r.status === 404) return null;
+      await wait(2000 * (k + 1));
+    }
+    throw new Error('AoE2 Companion did not answer. Try again in a minute.');
+  }
+  async function analysis(id) {
+    for (let k = 0; k < 3; k++) {
+      const r = await fetch(`${API}/matches/${id}/analysis?language=en`).catch(() => null);
+      if (r && r.ok) return r.json().catch(() => null);
+      if (!r || r.status !== 429) return null;
+      await wait(1000 * (Number(r.headers.get('Retry-After')) || 10));
+    }
+    return null;
+  }
+
+  // ---- replay numbers, kept in this browser so a replay is only downloaded once ----
+  const db = new Promise(done => {
+    try {
+      const q = indexedDB.open('autoscout-report', 1);
+      q.onupgradeneeded = () => q.result.createObjectStore('replays');
+      q.onsuccess = () => done(q.result);
+      q.onerror = q.onblocked = () => done(null);
+    } catch (e) { done(null); }
+  });
+  async function kept(key) {
+    const d = await db; if (!d) return null;
+    return new Promise(done => { try { const r = d.transaction('replays').objectStore('replays').get(key); r.onsuccess = () => done(r.result || null); r.onerror = () => done(null); } catch (e) { done(null); } });
+  }
+  async function keep(key, value) {
+    const d = await db; if (!d) return;
+    try { d.transaction('replays', 'readwrite').objectStore('replays').put(value, key); } catch (e) {}
+  }
+
+  function habitsOf(a, pid) {
+    const p = (a && a.players || []).find(x => x.profileId === pid);
+    if (!p || !p.eapm) return null;
+    const built = p.queuedBuildings || [], house = built.find(x => x.unit === 'House');
+    const age = {}; for (const u of p.uptimes || []) age[u.age] = secs(u.timestamp) / 60;
+    const perMin = p.eapmPerMinute || {};
+    const vills = (p.queuedUnits || []).filter(q => q.unit === 'Villager');
+    return {
+      eapm: p.eapm,
+      early: Array.from({ length: 10 }, (_, i) => perMin[i] || 0).reduce((s, v) => s + v, 0) / 10,
+      houseAt: house ? secs(house.timestamp) : null,
+      v10: vills.filter(q => secs(q.timestamp) < 600).reduce((s, q) => s + (q.amount || 1), 0),
+      feudal: age.feudal_age || null,
+      castle: age.castle_age || null,
+    };
+  }
+
+  // low: a smaller number is ahead. shape: how a number is written.
+  const STATS = [
+    { key: 'v10', label: 'Villagers queued by 10 minutes', what: 'How steadily the Town Center keeps working', shape: v => Math.round(v),
+      tip: 'Keep the Town Center busy. Queue the next villager before the last one pops, and check it every time you look back at home.' },
+    { key: 'early', label: 'eAPM, first 10 minutes', what: 'Useful actions a minute while the opening is set up', shape: v => Math.round(v),
+      tip: 'Give the Dark Age a fixed loop: Town Center, idle villagers, scout, then around again.' },
+    { key: 'eapm', label: 'eAPM, whole game', what: 'Useful actions a minute from start to finish', shape: v => Math.round(v),
+      tip: 'Your pace over the whole game is behind. Learn the quick selects for idle villagers, Town Centers and military buildings so switching costs less.' },
+    { key: 'houseAt', label: 'First house placed', what: 'Seconds after the game starts', low: true, shape: v => v.toFixed(1) + 's',
+      tip: 'Learn your first ten seconds by heart: villagers queued, houses down, scout moving.' },
+    { key: 'feudal', label: 'Feudal Age reached', what: 'Earlier is not always better: it depends on the plan', low: true, shape: clock,
+      tip: 'Pick one build order for this map and repeat it until the Feudal click comes at the same villager count every game.' },
+    { key: 'castle', label: 'Castle Age reached', what: 'A fast time matters most on closed maps', low: true, shape: clock,
+      tip: 'Have food and gold villagers set before Feudal finishes, so the Castle Age click is not waiting on either.' },
+  ];
+
+  const grade = p => p >= 75 ? 'A' : p >= 50 ? 'B' : p >= 25 ? 'C' : 'D';
+
+  let baseline = null;
+  // Who you are measured against, on the same map where there are enough (any map of the ladder when not).
+  // "all": everyone sampled, each counted so the mix of ratings matches the ladder's (the sample has extra strong players).
+  // "near": only those close to your rating.
+  const band = r => Math.floor(r / 200);
+  function peers(lb, map, rating, vs) {
+    const own = baseline.sets[lb + '|' + map] || [];
+    const all = Object.entries(baseline.sets).filter(([k]) => k.startsWith(lb + '|')).flatMap(([, v]) => v);
+    for (const [rows, anyMap] of [[own, false], [all, true]]) {
+      if (vs === 'all') {
+        if (rows.length < 30) continue;
+        const dist = (baseline.dist || {})[lb], sampled = {};
+        for (const r of rows) sampled[band(r[0])] = (sampled[band(r[0])] || 0) + 1;
+        return { rows, weights: rows.map(r => (dist ? (dist[band(r[0])] || 0) / sampled[band(r[0])] : 1)), anyMap };
+      }
+      for (const width of [100, 150, 250, 400]) {
+        const near = rows.filter(r => Math.abs(r[0] - rating) <= width);
+        if (near.length >= 15) return { rows: near, weights: near.map(() => 1), width, anyMap };
+      }
+    }
+    return null;
+  }
+  const column = (norm, key) => { const i = baseline.keys.indexOf(key) + 1; return i ? norm.rows.map((r, n) => [r[i], norm.weights[n]]).filter(([v, w]) => v != null && w > 0) : []; };
+  const middle = pairs => { const s = [...pairs].sort((x, y) => x[0] - y[0]), half = s.reduce((t, p) => t + p[1], 0) / 2; let sum = 0; for (const [v, w] of s) { sum += w; if (sum >= half) return v; } return null; };
+
+  let run = 0, player = null, vs = new URLSearchParams(location.search).get('vs') === 'near' ? 'near' : 'all', shown = null;
+  function cardFor(lb, map, games, read, norm, rating) {
+    const done = games.filter(g => g.won === true || g.won === false).slice(0, 50);
+    const winRate = done.length ? Math.round(100 * done.filter(g => g.won).length / done.length) : null;
+    const rows = STATS.filter(s => baseline.keys.includes(s.key)).map(s => {
+      const mine = read.map(h => h[s.key]).filter(v => v != null), theirs = column(norm, s.key);
+      if (mine.length < MIN_READ || theirs.length < 12) return { s, none: true };
+      const me = median(mine);
+      const weight = list => list.reduce((t, p) => t + p[1], 0);
+      const beaten = weight(theirs.filter(([v]) => (s.low ? v > me : v < me))) + weight(theirs.filter(([v]) => v === me)) / 2;
+      const pct = Math.round(100 * beaten / weight(theirs));
+      return { s, me, pct, mid: middle(theirs), g: grade(pct) };
+    });
+    const scored = rows.filter(r => !r.none);
+    const overall = scored.length ? Math.round(scored.reduce((t, r) => t + r.pct, 0) / scored.length) : null;
+    const best = [...scored].sort((a, b) => b.pct - a.pct)[0];
+    // the ages depend on the plan, so the advice looks at the other four first
+    const behind = [...scored].filter(r => r.pct < 40).sort((a, b) => (['feudal', 'castle'].includes(a.s.key) - ['feudal', 'castle'].includes(b.s.key)) || a.pct - b.pct)[0];
+    const rowHtml = r => r.none
+      ? `<div class="row"><div class="g gn">–</div><div><div class="lab">${r.s.label}</div><div class="sub">Not enough to judge from these replays.</div></div><div></div></div>`
+      : `<div class="row"><div class="g g${r.g}">${r.g}</div><div><div class="lab">${r.s.label}</div><div class="sub">${r.s.what}. Ahead of ${r.pct}%.</div></div>
+           <div class="val">${r.s.shape(r.me)}<span>typical ${r.s.shape(r.mid)}</span></div><div class="meter" role="img" aria-label="Ahead of ${r.pct}%"><u></u><i style="left:${Math.min(98, Math.max(2, r.pct))}%"></i></div></div>`;
+    return `<div class="card">
+        <div class="head">
+          ${overall == null ? '' : `<div class="overall g${grade(overall)}" title="Average of the grades">${grade(overall)}</div>`}
+          <div class="who"><b><a style="color:var(--text);text-decoration:none" href="player.html?id=${player.id}" target="_top">${esc(player.name)}</a></b>
+            <div class="sub">${LADDERS[lb]} on ${esc(map)} · rated ${rating}${winRate == null ? '' : ` · won ${winRate}% of the last ${done.length}`}</div></div>
+          <button class="btn quiet" type="button" id="share">Copy link</button>
+        </div>
+        <div style="margin-top:14px">${rows.map(rowHtml).join('')}</div>
+      </div>
+      <div class="card"><h2>One thing to work on</h2><p class="tip">${behind ? `<b>${behind.s.label}.</b> ${behind.s.tip}` : 'Nothing here is clearly behind the players you are measured against. The next gains are likely in decisions these numbers do not show.'}</p></div>
+      ${best && best.pct >= 60 ? `<div class="card"><h2>What you do well</h2><p class="tip"><b>${best.s.label}.</b> Ahead of ${best.pct}% of ${norm.width ? 'players near you' : 'console players'}.</p></div>` : ''}
+      <p class="small">From ${read.length} of your replays, against ${norm.rows.length} sampled console players ${norm.width ? `rated within ${norm.width} of ${rating}` : 'of every rating, counted to match how many are at each on the ladder'}${norm.anyMap ? ', on any map (too few on ' + esc(map) + ' alone)' : ', on ' + esc(map)}, sampled ${esc(baseline.built)}. The dot shows where you sit; the line in the middle is the halfway player. ${baseline.keys.includes('v10') ? 'Villagers are counted as queued, so cancelled ones are included. ' : ''}These are habits, not skill: a grade says nothing about fights or decisions.</p>`;
+  }
+
+  async function report(lb, map) {
+    const mine = ++run;
+    shown = null; $('vs').hidden = true;
+    const games = player.games.filter(g => g.lb === lb && g.map === map);
+    const rating = player.ratings[lb];
+    $('out').innerHTML = '';
+    const read = [];
+    try {
+      if (!baseline) baseline = await getJson('compare-baseline.json?v=2');
+      for (const g of games.slice(0, TRIES)) {
+        if (read.length >= REPLAYS || mine !== run) break;
+        const key = `r1:${g.id}:${player.id}`;
+        let h = await kept(key);
+        if (!h) {
+          $('status').textContent = `Reading replay ${read.length + 1} of ${Math.min(REPLAYS, games.length)}…`;
+          h = habitsOf(await analysis(g.id), player.id);
+          if (h) keep(key, h);
+          await wait(700);
+        }
+        if (h) read.push(h);
+      }
+    } catch (err) { if (mine === run) $('status').textContent = err.message; return; }
+    if (mine !== run) return;
+    if (read.length < MIN_READ) { $('status').textContent = `Only ${read.length} of these games had a replay that could be read. Try another map.`; return; }
+    shown = { lb, map, games, read, rating };
+    draw();
+  }
+
+  // drawn apart from the loading, so switching who you are measured against needs no downloads
+  function draw() {
+    const { lb, map, games, read, rating } = shown;
+    const norm = peers(lb, map, rating, vs);
+    if (!norm) { $('out').innerHTML = ''; $('status').textContent = 'There are too few sampled players to compare with here yet.'; return; }
+    $('status').textContent = '';
+    $('vs').hidden = false;
+    $('out').innerHTML = cardFor(lb, map, games, read, norm, rating);
+    $('share').addEventListener('click', async e => {
+      const url = `${location.origin}${location.pathname.replace('report.html', 'player.html')}?id=${player.id}&report=1&lb=${lb}&map=${encodeURIComponent(map)}${vs === 'near' ? '&vs=near' : ''}`;
+      try { await navigator.clipboard.writeText(url); e.target.textContent = 'Copied'; } catch (err) { e.target.textContent = url; }
+    });
+    if (window.tagImposters) window.tagImposters($('out'));
+    const u = new URL(location.href); u.searchParams.set('id', player.id); u.searchParams.set('lb', lb); u.searchParams.set('map', map); if (vs === 'near') u.searchParams.set('vs', 'near'); else u.searchParams.delete('vs'); history.replaceState(null, '', u);
+  }
+
+  $('vs').addEventListener('click', e => {
+    const b = e.target.closest('.chip'); if (!b || !shown) return;
+    vs = b.dataset.vs;
+    for (const c of $('vs').children) c.classList.toggle('on', c === b);
+    draw();
+  });
+  for (const c of $('vs').children) c.classList.toggle('on', c.dataset.vs === vs);
+
+  // one button per ladder and map with at least three recent games, busiest first
+  function choose(wantLb, wantMap) {
+    const count = new Map();
+    for (const g of player.games) if (LADDERS[g.lb] && player.ratings[g.lb]) count.set(g.lb + '|' + g.map, (count.get(g.lb + '|' + g.map) || 0) + 1);
+    const list = [...count].filter(([, n]) => n >= MIN_READ).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    if (!list.length) { $('pick').innerHTML = ''; $('status').textContent = 'No recent console ranked games to read for this player. The report card is console only for now.'; return; }
+    const first = list.find(([k]) => k === wantLb + '|' + wantMap) || list[0];
+    $('pick').innerHTML = `<div class="chips">${list.map(([k, n]) => { const [lb, map] = k.split('|'); return `<button type="button" class="chip${k === first[0] ? ' on' : ''}" data-lb="${lb}" data-map="${esc(map)}">${LADDERS[lb]} · ${esc(map)} (${n})</button>`; }).join('')}</div>`;
+    report(...first[0].split('|'));
+  }
+  $('pick').addEventListener('click', e => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    for (const c of $('pick').querySelectorAll('.chip')) c.classList.toggle('on', c === b);
+    report(b.dataset.lb, b.dataset.map);
+  });
+
+  async function open(id, wantLb, wantMap) {
+    const mine = ++run;
+    $('hits').innerHTML = ''; $('pick').innerHTML = ''; $('out').innerHTML = ''; shown = null; $('vs').hidden = true;
+    $('status').textContent = 'Loading their games…';
+    try {
+      const profile = await getJson(`${API}/profiles/${id}?language=en`);
+      if (!profile || !profile.name) { $('status').textContent = 'No player with that number.'; return; }
+      const matches = [];
+      for (let page = 1; page <= 4; page++) {
+        const list = ((await getJson(`${API}/matches?profile_ids=${id}&page=${page}&per_page=50`)) || {}).matches || [];
+        matches.push(...list);
+        if (list.length < 20) break;
+        await wait(250);
+      }
+      if (mine !== run) return;
+      const games = [], seen = new Set();
+      for (const m of matches) {
+        const s = Date.parse(m.started), e = Date.parse(m.finished);
+        if (!s || !e || e - s < 8 * 60000 || seen.has(m.matchId)) continue;
+        seen.add(m.matchId);
+        const me = (m.teams || []).flatMap(t => t.players || []).find(p => p.profileId === id);
+        if (me) games.push({ id: m.matchId, s, lb: m.leaderboardId || m.leaderboard, map: m.mapName, won: me.won });
+      }
+      games.sort((a, b) => b.s - a.s);
+      const ratings = {};
+      for (const l of profile.leaderboards || []) ratings[l.leaderboardId] = l.rating;
+      player = { id, name: profile.name, games, ratings };
+      $('q').value = profile.name;
+      choose(wantLb, wantMap);
+    } catch (err) { $('status').textContent = err.message || 'Something went wrong. Try again.'; }
+  }
+
+  let timer = null, asked = '';
+  $('q').addEventListener('input', e => {
+    const q = e.target.value.trim();
+    clearTimeout(timer);
+    if (q.length < 3) { $('hits').innerHTML = ''; return; }
+    timer = setTimeout(async () => {
+      asked = q;
+      let list = [];
+      try {
+        if (/^\d{4,}$/.test(q)) { const p = await getJson(`${API}/profiles/${q}?language=en`); if (p && p.name) list = [p]; }
+        else list = ((await getJson(`${API}/profiles?search=${encodeURIComponent(q)}`)) || {}).profiles || [];
+      } catch (err) { $('status').textContent = err.message; return; }
+      if (asked !== q || $('q').value.trim() !== q) return;
+      $('hits').innerHTML = list.slice(0, 6).map(p =>
+        `<button class="hit" type="button" data-id="${Number(p.profileId)}">${esc(p.name)}<span>${esc([p.platformName, p.games ? p.games + ' games' : ''].filter(Boolean).join(' · '))}</span></button>`).join('')
+        || '<span class="small">No player found.</span>';
+    }, 400);
+  });
+  $('hits').addEventListener('click', e => { const b = e.target.closest('.hit'); if (b) open(Number(b.dataset.id)); });
+
+  // ?id=<profile number> names the player; without it, the one saved with "Set my player"
+  const qs = new URLSearchParams(location.search);
+  let id = Number(qs.get('id'));
+  if (!(id > 0)) {
+    try { id = Number(((JSON.parse(localStorage.getItem('autoscout-start-2')) || {}).me || JSON.parse(localStorage.getItem('autoscout-cl-me')) || {}).id); } catch (e) {}
+  }
+  if (id > 0) open(id, qs.get('lb'), qs.get('map'));
+})();
+</script>
+</body>
+</html>
